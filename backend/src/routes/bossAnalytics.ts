@@ -994,6 +994,22 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
         )
       ).rows;
 
+      const adAccountMetaRows = (
+        await client.query<{
+          code: string;
+          platform: string | null;
+          low_balance_threshold_usd: string | null;
+          is_active: boolean;
+        }>(
+          `SELECT code,
+                  platform,
+                  low_balance_threshold_usd::numeric(14,2)::text AS low_balance_threshold_usd,
+                  is_active
+             FROM ad_accounts`
+        )
+      ).rows;
+      const adAccountMeta = new Map(adAccountMetaRows.map((a) => [a.code, a]));
+
       await client.query("COMMIT");
 
       const active: OpsRecord[] = rawRows.map((r) => ({
@@ -1044,7 +1060,23 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
         partial: date === today,
         ...computeOpsTotals(scoped.filter((r) => r.businessDate === date))
       }));
-      const accountBalances = computeOpsBalances(active, scoped, period.to);
+      const accountBalances = computeOpsBalances(active, scoped, period.to).map((item) => {
+        const meta = adAccountMeta.get(item.account);
+        const thresholdUsd = meta?.low_balance_threshold_usd ?? "50.00";
+        const isActive = meta ? meta.is_active !== false : true;
+        const lowBalance =
+          isActive &&
+          item.status === "ready" &&
+          item.amountUsd !== null &&
+          Number(item.amountUsd) < Number(thresholdUsd);
+        return {
+          ...item,
+          platform: meta?.platform || "",
+          thresholdUsd,
+          isActive,
+          lowBalance,
+        };
+      });
       const totalUsd = accountBalances.length && accountBalances.every((a) => a.amountUsd != null)
         ? centsToMoney(accountBalances.reduce((sum, a) => sum + moneyToCents(a.amountUsd!), 0n))
         : null;

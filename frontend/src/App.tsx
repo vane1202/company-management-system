@@ -5,6 +5,7 @@ import FinanceHome from "./demo/FinanceHome";
 import { isServiceAccount } from './serviceAccounts';
 import { AdAccountsWorkspace } from "./AdAccountsWorkspace";
 import { OpsAdAccounts } from "./OpsAdAccounts";
+import { countLowBalanceAccounts } from "./demo/opsFillModel";
 import { SalaryWorkspace } from "./SalaryWorkspace";
 import { WorkspaceBackbar, useWorkspaceNavigation } from "./WorkspaceNavigation";
 import {LiveBusinessOverview} from './LiveBusinessOverview';
@@ -81,6 +82,7 @@ export function App() {
   const [pageErrors, setPageErrors] = useState<Partial<Record<Page, string>>>({});
   const [financeSub, setFinanceSub] = useState<{ label: string; onBack?: () => void } | null>(null);
   const [bossOrdersTick, setBossOrdersTick] = useState(0);
+  const [opsLowBalanceCount, setOpsLowBalanceCount] = useState(0);
   const handleFinanceSub = useCallback((sub: { label: string; onBack?: () => void } | null) => setFinanceSub(sub), []);
   const entry = fillEntryFromPath(window.location.pathname);
   const hasUserRef = useRef(false);
@@ -122,6 +124,28 @@ export function App() {
   useEffect(() => {
     if (user) api.modules().then((data) => setModules(data.modules)).catch((err) => setError(toErrorMessage(err, "加载模块配置失败")));
   }, [user?.id]);
+
+  useEffect(() => {
+    if (user?.role !== "ops") {
+      setOpsLowBalanceCount(0);
+      return;
+    }
+    let active = true;
+    const refreshAlerts = () => {
+      void api
+        .adAccounts()
+        .then((res) => {
+          if (active) setOpsLowBalanceCount(countLowBalanceAccounts(res.accounts));
+        })
+        .catch(() => {});
+    };
+    refreshAlerts();
+    window.addEventListener("cms:ad-accounts-updated", refreshAlerts);
+    return () => {
+      active = false;
+      window.removeEventListener("cms:ad-accounts-updated", refreshAlerts);
+    };
+  }, [user?.id, user?.role, page]);
 
   useEffect(() => {
     setUnauthorizedHandler((message) => {
@@ -268,7 +292,15 @@ export function App() {
         <div className="sidebar-brand-row"><button type="button" onClick={() => navigation.up({ page: rootPage })} className="sidebar-brand" aria-label="返回工作台首页"><span className="sidebar-brand-mark"><DashboardIcon name="home" /></span><span><b>翠管家</b><small>公司日常工作台</small></span></button>{compactMobileShell && <div className="mobile-identity"><IdentityName name={user.displayName} hidden={identityPrivacy.hidden} onToggle={identityPrivacy.toggle} /></div>}{compactMobileShell && (!canChangePassword ? <button type="button" className="mobile-menu-toggle secondary" onClick={logout}>{user.role === "cs_supervisor" ? "退出登录" : "退出"}</button> : <button type="button" className="mobile-menu-toggle secondary" aria-expanded={mobileNavOpen} aria-controls="workspace-navigation" onClick={() => setMobileNavOpen(open => !open)}>{mobileNavOpen ? (accountOnlyMobileNav ? "收起" : "收起菜单") : (accountOnlyMobileNav ? "账号" : "全部菜单")}</button>)}</div>
         {sidebarItems.length > 0 && <span className="nav-section-label">工作空间</span>}
         {(sidebarItems.length > 0 || (compactMobileShell && canChangePassword)) && <nav id="workspace-navigation" className="nav" aria-label="主要导航">
-          {sidebarItems.map((item) => <button key={item.id} aria-current={navCurrent === item.id ? "page" : undefined} className={navCurrent === item.id ? "active" : ""} onClick={() => goTo(item.id)}><DashboardIcon name={item.id} /><span>{item.label}</span></button>)}
+          {sidebarItems.map((item) => (
+            <button key={item.id} aria-current={navCurrent === item.id ? "page" : undefined} className={navCurrent === item.id ? "active" : ""} onClick={() => goTo(item.id)}>
+              <DashboardIcon name={item.id} />
+              <span>{item.label}</span>
+              {item.id === "opsAccounts" && opsLowBalanceCount > 0 && (
+                <span className="nav-alert-badge" title={`${opsLowBalanceCount} 户低余额`}>低余 {opsLowBalanceCount}</span>
+              )}
+            </button>
+          ))}
           {compactMobileShell && canChangePassword && <button type="button" className="mobile-menu-logout" onClick={() => { setMobileNavOpen(false); setPasswordOpen(true); window.scrollTo?.({ top: 0, behavior: "smooth" }); }}>修改密码</button>}
           {compactMobileShell && <button type="button" className="mobile-menu-logout" onClick={logout}>退出登录</button>}
         </nav>}
@@ -312,7 +344,7 @@ export function App() {
       {pagePanel("teamReimbursements", user.role === "cs_supervisor" ? <ReimbursementWorkspace today={today} mode="supervisor" currentUserId={user.id} currentUserName={user.displayName} /> : null)}
       {pagePanel("reportHistory", user.role === "cs_supervisor" ? <Suspense fallback={<p role="status">正在读取填报历史…</p>}><DemoReportHistory today={today} supervisor /></Suspense> : null)}
       {pagePanel("orders", user.role === 'cs_supervisor' ? <Suspense fallback={<p role="status">正在读取本组业绩…</p>}><DemoSupervisorPerformance today={today} user={user} selectedId={navigation.views.orders?.orderId ?? ''} onSelectOrder={id => navigation.navigate({page:'orders',orderId:id})} /></Suspense> : user.role==='boss'?<><div hidden={!!navigation.views.orders?.orderId||!!navigation.views.orders?.orderList}><LiveBusinessOverview today={today} tick={bossOrdersTick} context={businessContext} onOpenBusiness={live=>navigation.navigate({page:'orders',live})} onOpenOrder={id=>navigation.navigate({page:'orders',live:businessContext,orderId:id})} onOpenOrders={()=>navigation.navigate({page:'orders',live:businessContext,orderList:true})}/></div>{(navigation.views.orders?.orderId||navigation.views.orders?.orderList)&&<OrderWorkspace today={today} user={user} selectedId={navigation.views.orders.orderId??''} onSelectOrder={id=>navigation.navigate({...navigation.views.orders!,orderId:id})} onOrdersChanged={()=>setBossOrdersTick(t=>t+1)}/>}</>:<OrderWorkspace today={today} user={user} selectedId={navigation.views.orders?.orderId ?? ""} onSelectOrder={id => navigation.navigate({ page: "orders", orderId: id })} />)}
-      {user.role === "ops" && DemoOpsFeedback && pagePanel("opsFeedback", <Suspense fallback={<p role="status">Loading...</p>}><DemoOpsFeedback today={today}/></Suspense>)}
+      {user.role === "ops" && DemoOpsFeedback && pagePanel("opsFeedback", <Suspense fallback={<p role="status">正在打开反馈与建议…</p>}><DemoOpsFeedback today={today}/></Suspense>)}
       {user.role === "ops" && pagePanel("opsAccounts", <OpsAdAccounts today={today} />)}
       {pagePanel("ops", user.role==='boss'?<Suspense fallback={<p role="status">正在读取投放分析…</p>}><DemoOpsAnalysis today={today} context={navigation.views.ops?.ops}/></Suspense>:<OpsPage today={today} onError={pageError("ops")} readOnly={false} />)}
       {pagePanel("editor", user.role==='boss'?<Suspense fallback={<p role="status">正在读取拍剪汇总…</p>}><DemoEditorOverview today={today}/></Suspense>:modules?.editor===false?<section className="card"><h2>拍剪模块已停用</h2><p>请联系管理员重新启用，历史数据仍保留。</p></section>:<EditorPage today={today} onError={pageError("editor")} readOnly={false} editorName={user.displayName} />)}
@@ -331,6 +363,9 @@ export function App() {
           <button key={item.id} type="button" aria-current={navCurrent === item.id ? "page" : undefined} className={navCurrent === item.id ? "active" : ""} onClick={() => goTo(item.id)}>
             <DashboardIcon name={item.id} />
             <span>{item.label}</span>
+            {item.id === "opsAccounts" && opsLowBalanceCount > 0 && (
+              <span className="nav-alert-badge is-compact">{opsLowBalanceCount}</span>
+            )}
           </button>
         ))}
       </nav>}
@@ -495,7 +530,7 @@ function Home({
   onNavigate: (page: Page) => void;
   onOpenBusiness:(view:LiveView)=>void;
 }) {
-  if (DemoOpsAnalysis && user.role === "ops") return <Suspense fallback={<p role="status">正在读取运营工作台…</p>}><DemoOpsAnalysis today={today} onOpenReports={()=>onNavigate("ops")} onOpenFeedback={import.meta.env.MODE==="demo"?(account)=>{try{sessionStorage.setItem("cms-demo-ops-feedback-context",account||"");}catch{}onNavigate("opsFeedback");}:undefined}/></Suspense>;
+  if (DemoOpsAnalysis && user.role === "ops") return <Suspense fallback={<p role="status">正在读取运营工作台…</p>}><DemoOpsAnalysis today={today} closeSignal={active} onOpenReports={()=>onNavigate("ops")} onOpenFeedback={import.meta.env.MODE==="demo"?(account)=>{try{sessionStorage.setItem("cms-demo-ops-feedback-context",account||"");}catch{}onNavigate("opsFeedback");}:undefined}/></Suspense>;
   if (user.role === "warehouse") return <WarehouseWorkspace today={today} userId={user.id}/>;
   if (user.role === "finance") return <FinanceHome today={today} active={active} onOpen={(section,task)=>{if(task)sessionStorage.setItem('cms-demo-finance-task',task);onNavigate(section);}}/>;
   if (user.role === "boss") return <DashboardHome today={today} onNavigate={onNavigate} onOpenBusiness={onOpenBusiness} />;

@@ -381,9 +381,9 @@ export type ChargeRecord = {cost_cny?:string;costs_completed_at?:string|null;mar
 export type CompanyExpense = ExpenseRecord & {order_id:string;order_ref:string;customer_label:string;persona_name:string;persona_code:string;live_room_code:string;host_name:string;customer_code:string;operator_name:string;wechat_id:string;material_ref:string;item_label:string;item_sourcing_no_settle?:boolean;paid_cny:string;pending_cny:string|null;paymentState:string};
 export type SupplierPayment = {id:string;expense_id:string;paid_on:string;payee:string;account:string;reference:string;amount_cny:string;note:string;voided_at:string|null;void_reason?:string};
 export type PayablesData = {expenses:CompanyExpense[];payments:SupplierPayment[];summary:{costCny:string;paidCny:string;pendingCny:string;unknownCount:number}};
-export type AdAccount = {code:string;name:string;opened_on:string;opening_usd:string;topped_usd:string;spent_usd:string;balance_usd:string};
+export type AdAccount = {code:string;name:string;opened_on:string;opening_usd:string;topped_usd:string;spent_usd:string;balance_usd:string;platform?:string;low_balance_threshold_usd?:string;is_active?:boolean};
 export type AdTopup = {id:string;account_ref:string;paid_on:string;credited_usd:string;paid_cny:string;payment_account:string;reference:string;note:string;voided_at:string|null;void_reason?:string};
-export type AdAccountsData = {accounts:AdAccount[];topups:AdTopup[];summary:{paidCny:string;creditedUsd:string;spentUsd:string;balanceUsd:string}};
+export type AdAccountsData = {accounts:AdAccount[];topups:AdTopup[];summary:{paidCny:string;creditedUsd:string;spentUsd:string;balanceUsd:string;lowBalanceCount?:number}};
 export type OrderRecord = {
   legacy:boolean;
   order:{id:string;order_ref:string;customer_label:string;business_date:string;amount:string;status:string;historical_team_access?:boolean;performance_team_id?:string|null;performance_team_name?:string|null;cancelled?:boolean;wechat_id?:string;display_name:string;note?:string;custom_product_cost:string;labor_cost:string;shipping_cost:string;material_cost_cny?:string|null;material_lot_no?:string|null};

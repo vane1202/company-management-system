@@ -27,7 +27,7 @@
     const category = text('category', 30);
     if (!['lead_quality', 'creative', 'strategy', 'page', 'other'].includes(category)) throw Error('请选择反馈类型');
     const attachments = input.attachments || [];
-    if (!Array.isArray(attachments) || attachments.length > 3 || attachments.some(file => typeof file.name !== 'string' || file.name.length > 120 || typeof file.data !== 'string' || file.data.length > 420000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(file.data))) throw Error('最多3张PNG、JPEG或WebP截图，每张不超过300KB');
+    if (!Array.isArray(attachments) || attachments.length > 3 || attachments.some(file => typeof file.name !== 'string' || file.name.length > 120 || typeof file.data !== 'string' || file.data.length > 11500000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(file.data))) throw Error('最多3张PNG、JPEG或WebP截图，每张不超过8MB');
     return { account, persona, from, to, date, category, problem: text('problem', 1500, true), suggestion: text('suggestion', 1500, true), attachments };
   }
   return { people, rowsFor, accountsOf, validateFeedback };

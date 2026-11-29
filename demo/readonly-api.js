@@ -115,7 +115,11 @@
   const ownOps = () => window.CmsOpsWorkspace ? window.CmsOpsWorkspace.rowsFor(opsPerson(),ops) : ops.filter(row => row.userId === currentUser().id);
   const ownAdAccounts = () => window.CmsOpsWorkspace ? window.CmsOpsWorkspace.accountsOf(ownOps()) : [];
   const feedbackKey = "cms-demo-ops-feedback-v1";
-  function allFeedback() { try { const data=JSON.parse(window.sessionStorage.getItem(feedbackKey)||"[]");return Array.isArray(data)?data:[]; } catch { return []; } }
+  let feedbackMemory = null;
+  function allFeedback() {
+    if (Array.isArray(feedbackMemory)) return feedbackMemory;
+    try { const data=JSON.parse(window.sessionStorage.getItem(feedbackKey)||"[]");return Array.isArray(data)?data:[]; } catch { return []; }
+  }
   const opsAdAccountKey = "cms-demo-ops-ad-accounts-v1";
   function allOpsAdAccountState() {
     try {
@@ -132,16 +136,27 @@
     const entry = allOpsAdAccountState()[opsPersonId] || {};
     const created = Array.isArray(entry.created) ? entry.created : [];
     const renamed = entry.renamed && typeof entry.renamed === "object" ? entry.renamed : {};
-    const accounts = [...base.accounts, ...created].map(row => (
-      typeof renamed[row.code] === "string" && renamed[row.code].trim() ? { ...row, name: renamed[row.code].trim() } : { ...row }
-    ));
+    const overrides = entry.overrides && typeof entry.overrides === "object" ? entry.overrides : {};
+    const accounts = [...base.accounts, ...created].map(row => {
+      const ov = overrides[row.code] && typeof overrides[row.code] === "object" ? overrides[row.code] : {};
+      const nextName = typeof ov.name === "string" && ov.name.trim() ? ov.name.trim() : typeof renamed[row.code] === "string" && renamed[row.code].trim() ? renamed[row.code].trim() : row.name;
+      return {
+        ...row,
+        name: nextName,
+        platform: typeof ov.platform === "string" ? ov.platform : row.platform ?? "",
+        low_balance_threshold_usd: typeof ov.low_balance_threshold_usd === "string" ? ov.low_balance_threshold_usd : row.low_balance_threshold_usd ?? "50.00",
+        is_active: typeof ov.is_active === "boolean" ? ov.is_active : row.is_active !== false
+      };
+    });
+    const lowBalanceCount = accounts.filter(row => row.is_active !== false && cents(row.balance_usd) < cents(row.low_balance_threshold_usd || "50.00")).length;
     return {
       ...base,
       accounts,
       summary: {
         ...base.summary,
         spentUsd: sumMoney(accounts, "spent_usd"),
-        balanceUsd: sumMoney(accounts, "balance_usd")
+        balanceUsd: sumMoney(accounts, "balance_usd"),
+        lowBalanceCount
       }
     };
   }
@@ -287,7 +302,7 @@
     const expenses=orders.filter(o=>o.workflowEnabled).flatMap(o=>orderRecord(o).expenses.filter(e=>!e.voided_at&&!e.fromReimbursement).map(e=>{const total=paid.filter(p=>p.expense_id===e.id&&!p.voided_at).reduce((n,p)=>n+cents(p.amount_cny),0n),remaining=cents(e.amount_cny)-total;return {...e,order_id:o.id,order_ref:o.orderRef,customer_label:o.customerLabel,persona_name:o.personaName,persona_code:o.personaCode,live_room_code:o.liveRoomCode,host_name:o.hostName,customer_code:o.customerCode,operator_name:o.operatorName,wechat_id:o.wechatId,material_ref:o.materialLotNo||'DEMO-JADE-'+(orders.indexOf(o)+1),item_label:'Demo item',paid_cny:money(total),pending_cny:money(remaining),paymentState:remaining===0n?'paid':total>0n?'partial':'unpaid'};}));
     return {expenses,payments:paid,summary:{costCny:sumMoney(expenses,'amount_cny'),paidCny:sumMoney(paid.filter(p=>!p.voided_at),'amount_cny'),pendingCny:sumMoney(expenses,'pending_cny'),unknownCount:0}};
   }
-  const adLedger={accounts:[{code:'DEMO-ADS-01',name:'演示 Facebook 共享广告户',opened_on:today,opening_usd:'73.00',topped_usd:'50.00',spent_usd:'22.20',balance_usd:'100.80'},{code:'DEMO-ADS-02',name:'演示 TikTok 共享广告户',opened_on:today,opening_usd:'27.00',topped_usd:'0.00',spent_usd:'7.00',balance_usd:'20.00'}],topups:[{id:'demo-topup-1',account_ref:'DEMO-ADS-01',paid_on:today,credited_usd:'50.00',paid_cny:'360.00',payment_account:'演示公司付款户',reference:'DEMO-AD-PAY-001',note:'虚构充值，实付和美元入账独立记录',voided_at:null}],summary:{paidCny:'360.00',creditedUsd:'50.00',spentUsd:'29.20',balanceUsd:'120.80'}};
+  const adLedger={accounts:[{code:'DEMO-ADS-01',name:'演示 Facebook 共享广告户',platform:'Facebook',opened_on:today,opening_usd:'73.00',topped_usd:'50.00',spent_usd:'22.20',balance_usd:'100.80',low_balance_threshold_usd:'50.00',is_active:true},{code:'DEMO-ADS-02',name:'演示 TikTok 共享广告户',platform:'TikTok',opened_on:today,opening_usd:'27.00',topped_usd:'0.00',spent_usd:'7.00',balance_usd:'20.00',low_balance_threshold_usd:'50.00',is_active:true}],topups:[{id:'demo-topup-1',account_ref:'DEMO-ADS-01',paid_on:today,credited_usd:'50.00',paid_cny:'360.00',payment_account:'演示公司付款户',reference:'DEMO-AD-PAY-001',note:'虚构充值，实付和美元入账独立记录',voided_at:null}],summary:{paidCny:'360.00',creditedUsd:'50.00',spentUsd:'29.20',balanceUsd:'120.80',lowBalanceCount:1}};
   const fanTotals = (rows) => {
     const latest=Object.values(rows.reduce((result,row)=>{const key=row.userId+row.pageName;if(!result[key]||row.businessDate>result[key].businessDate)result[key]=row;return result;},{}));
     return {...Object.fromEntries(["msToday","wsToday","validToday","commReplied","commReadNoReply","commUnread","commInvalid"].map((key)=>[key,sum(rows,key)])),msMonth:sum(latest,"msMonth"),wsMonth:sum(latest,"wsMonth")};
@@ -821,8 +836,8 @@
           const fields=window.CmsOpsWorkspace.validateFeedback(input,ownAdAccounts(),today);
           records.push({...fields,id:'feedback-'+Date.now()+'-'+Math.random().toString(36).slice(2,9),authorId:opsPersonId,authorName:opsPerson().name,status:'pending',followup:'',createdAt:new Date().toISOString()});
         }
-        const saved=JSON.stringify(records);if(saved.length>2400000)throw Error('本次截图容量已满，请减少附件');
-        window.sessionStorage.setItem(feedbackKey,saved);
+        feedbackMemory = records;
+        try { window.sessionStorage.setItem(feedbackKey, JSON.stringify(records)); } catch { /* Retain in memory when attachments exceed sessionStorage quota. */ }
         return json({records:records.filter(row=>row.authorId===opsPersonId),message:'反馈已保存到本次浏览器演练，未写入服务器'});
       }catch(error){return json({error:error.message||'反馈保存失败'},400);}
     }
@@ -832,29 +847,55 @@
       try{
         const input=JSON.parse(options.body||'{}');
         const action=input.action;
-        if(action!=='create'&&action!=='rename')return json({error:'不支持的广告户操作'},400);
+        if(!['create','rename','update','status'].includes(action))return json({error:'不支持的广告户操作'},400);
         const code=typeof input.code==='string'?input.code.trim():'';
-        const name=typeof input.name==='string'?input.name.trim():'';
         if(!code||code.length>64)return json({error:'广告账户编号不能为空且不超过64字'},400);
-        if(!name||name.length>128)return json({error:'广告账户名称不能为空且不超过128字'},400);
         const ledger=opsAdLedger();
         const state=allOpsAdAccountState();
         const bucket=state[opsPersonId]&&typeof state[opsPersonId]==='object'?state[opsPersonId]:{};
         const created=Array.isArray(bucket.created)?[...bucket.created]:[];
         const renamed=bucket.renamed&&typeof bucket.renamed==='object'?{...bucket.renamed}:{};
+        const overrides=bucket.overrides&&typeof bucket.overrides==='object'?{...bucket.overrides}:{};
+        const parseMoneyField=(raw,fallback,label)=>{
+          const s=raw===undefined||raw===null||String(raw).trim()===''?fallback:String(raw).trim();
+          if(!/^\d+(\.\d{1,2})?$/.test(s))throw Error(label+'必须为非负数字（最多两位小数）');
+          return Number(s).toFixed(2);
+        };
         if(action==='create'){
+          const name=typeof input.name==='string'?input.name.trim():'';
+          if(!name||name.length>128)return json({error:'广告账户名称不能为空且不超过128字'},400);
           if(ledger.accounts.some(row=>row.code===code))return json({error:'广告账户编号已存在'},409);
           const openedOn=typeof input.openedOn==='string'&&input.openedOn.trim()?input.openedOn.trim():today;
           if(!/^\d{4}-\d{2}-\d{2}$/.test(openedOn)||openedOn>today)return json({error:'期初日期无效或晚于今日'},400);
-          const rawOpening=input.openingUsd===undefined||input.openingUsd===null||String(input.openingUsd).trim()===''?'0.00':String(input.openingUsd).trim();
-          if(!/^\d+(\.\d{1,2})?$/.test(rawOpening))return json({error:'期初余额必须为非负数字（最多两位小数）'},400);
-          const openingUsd=Number(rawOpening).toFixed(2);
-          created.push({code,name,opened_on:openedOn,opening_usd:openingUsd,topped_usd:'0.00',spent_usd:'0.00',balance_usd:openingUsd});
+          const openingUsd=parseMoneyField(input.openingUsd,'0.00','期初余额');
+          const platform=typeof input.platform==='string'?input.platform.trim().slice(0,64):'';
+          const thresholdUsd=parseMoneyField(input.lowBalanceThresholdUsd,'50.00','低余额预警线');
+          created.push({code,name,platform,opened_on:openedOn,opening_usd:openingUsd,topped_usd:'0.00',spent_usd:'0.00',balance_usd:openingUsd,low_balance_threshold_usd:thresholdUsd,is_active:true});
         }else{
-          if(!ledger.accounts.some(row=>row.code===code))return json({error:'广告账户不存在'},404);
-          renamed[code]=name;
+          const existing=ledger.accounts.find(row=>row.code===code);
+          if(!existing)return json({error:'广告账户不存在'},404);
+          const prevOv=overrides[code]&&typeof overrides[code]==='object'?overrides[code]:{};
+          if(action==='status'){
+            if(typeof input.isActive!=='boolean')return json({error:'广告账户启用状态无效'},400);
+            overrides[code]={...prevOv,is_active:input.isActive};
+          }else{
+            const nextOv={...prevOv};
+            if(action==='rename'||input.name!==undefined){
+              const name=typeof input.name==='string'?input.name.trim():'';
+              if(!name||name.length>128)return json({error:'广告账户名称不能为空且不超过128字'},400);
+              nextOv.name=name;
+              renamed[code]=name;
+            }
+            if(input.platform!==undefined){
+              nextOv.platform=typeof input.platform==='string'?input.platform.trim().slice(0,64):'';
+            }
+            if(input.lowBalanceThresholdUsd!==undefined){
+              nextOv.low_balance_threshold_usd=parseMoneyField(input.lowBalanceThresholdUsd,'50.00','低余额预警线');
+            }
+            overrides[code]=nextOv;
+          }
         }
-        state[opsPersonId]={created,renamed};
+        state[opsPersonId]={created,renamed,overrides};
         window.sessionStorage.setItem(opsAdAccountKey,JSON.stringify(state));
         return json({code});
       }catch(error){return json({error:error.message||'广告户保存失败'},400);}
@@ -985,12 +1026,22 @@
       try{
         const people=window.CmsOpsWorkspace?.people||[{id:'demo-ops',name:identityNames.ops}];
         const rows=role==='ops'?ownOps():ops.map(row=>({...row,operatorName:people[Math.max(0,['A','B','C','D'].indexOf(row.personaName.slice(-1)))%people.length].name}));
-        return json(window.CmsOpsAnalysis.build({rows,rates:demoFxRates},Object.fromEntries(q),{today}));
+        const result=window.CmsOpsAnalysis.build({rows,rates:demoFxRates},Object.fromEntries(q),{today});
+        const ledgerAccounts=(role==='ops'?opsAdLedger():adLedger).accounts;
+        result.balances.accounts=result.balances.accounts.map(b=>{
+          const meta=ledgerAccounts.find(a=>a.code===b.account);
+          const thresholdUsd=meta?.low_balance_threshold_usd??'50.00';
+          const isActive=meta?meta.is_active!==false:true;
+          const lowBalance=isActive&&b.status==='ready'&&b.amountUsd!==null&&Number(b.amountUsd)<Number(thresholdUsd);
+          return {...b,platform:meta?.platform||'',thresholdUsd,isActive,lowBalance};
+        });
+        return json(result);
       }catch{return json({error:'投放分析日期或维度无效'},400);}
     }
     if(role==='ops'){
       if(path==='/api/ops-reports')return json({reports:ownOps()});
       if(path==='/api/ad-accounts')return json(opsAdLedger());
+      if(path==='/api/editor-reports/personas'||path==='/api/order-records/persona-options')return json({personas:editorPersonaDict()});
       return json({error:'运营演示仅开放本人投放日报、投放分析和广告台账'},403);
     }
     if(role==="admin"&&!/^\/api\/admin(\/|$)/.test(path))return json({error:"演示管理员仅管理系统；接待账号由本组客服主管管理"},403);
