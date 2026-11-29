@@ -47,6 +47,7 @@
   height: 46px; min-height: 46px; margin: 0; padding: 8px 12px; width: 100%;
   background-color: #fff; color: #15211e; border-color: transparent; font-size: 16px;
 }
+:root main.customer-fill .fill-account select { padding-right: 32px; }
 :root main.customer-fill .fill-account :is(select, input):focus { box-shadow: 0 0 0 3px rgba(143, 227, 204, 0.45); }
 :root main.customer-fill .fill-account select:disabled { background-color: rgba(255, 255, 255, 0.82); color: #5b6964; }
 :root main.customer-fill .fill-identity-selectors { gap: 10px; }

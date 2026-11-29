@@ -26,6 +26,19 @@ export function createPeopleWorkbenchRouter(db: Pool, _config: AppConfig): Route
     try {
       const actor = req.actor;
       if (!actor) throw new HttpError(401, "unauthorized");
+      if (actor.role === "ops") {
+        const today = businessToday(new Date(), _config.businessTimezone);
+        res.set("Cache-Control", "private, no-store").json({
+          version: "assessment-foundation/v1",
+          demo: false,
+          today,
+          view: "invalid",
+          invalid: [],
+          sourceAds: [],
+          note: "广告户与客资来源的负责关系待补，暂不计算个人范围的无效粉汇总。"
+        });
+        return;
+      }
       const visible = await scope(db, actor);
       const today = businessToday(new Date(), _config.businessTimezone);
       const teams = (await query<{ id: string; name: string }>(db,

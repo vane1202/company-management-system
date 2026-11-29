@@ -422,7 +422,15 @@ export type Metrics = {
   editCount?: number; sentToOpsCount?: number; msToday?: number; wsToday?: number; msMonth?: number; wsMonth?: number; validToday?: number; commReplied?: number; commReadNoReply?: number; commUnread?: number; commInvalid?: number; legacyUnclassifiedAdded?: number; statsIncomplete?: boolean;
 };
 
-export type Team = { id: string; name: string; wechatGroupNote?: string | null };
+export type Team = {
+  id: string;
+  name: string;
+  wechatGroupNote?: string | null;
+  supervisors?: { id: string; displayName: string; crossGrant?: boolean }[];
+  memberCount?: number;
+  hasRecords?: boolean;
+  canDelete?: boolean;
+};
 export type AdminUser = {
   id: string;
   username: string;

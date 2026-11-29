@@ -27,7 +27,25 @@ export function createAdminRouter(db: Pool): Router {
       const teams = await query(
         db,
         `SELECT t.id, t.name, t.wechat_group_note, t.is_active, t.created_at,
-                COALESCE(s.supervisors, '[]'::json) AS supervisors
+                COALESCE(s.supervisors, '[]'::json) AS supervisors,
+                (
+                  SELECT count(DISTINCT tm.user_id)::int
+                    FROM team_memberships tm
+                    JOIN users u ON u.id = tm.user_id
+                   WHERE tm.team_id = t.id
+                     AND tm.end_date IS NULL
+                     AND u.is_active = TRUE
+                     AND u.employee_removed_at IS NULL
+                     AND NOT u.payroll_only
+                ) AS member_count,
+                (
+                  EXISTS(SELECT 1 FROM team_memberships WHERE team_id = t.id)
+                  OR EXISTS(SELECT 1 FROM supervisor_scopes WHERE team_id = t.id)
+                  OR EXISTS(SELECT 1 FROM fan_reports WHERE team_id = t.id)
+                  OR EXISTS(SELECT 1 FROM fan_leads WHERE team_id = t.id)
+                  OR EXISTS(SELECT 1 FROM cs_registration_codes WHERE team_id = t.id)
+                  OR EXISTS(SELECT 1 FROM orders WHERE performance_team_id = t.id)
+                ) AS has_records
            FROM teams t
            LEFT JOIN LATERAL (
              SELECT json_agg(json_build_object(
@@ -35,7 +53,7 @@ export function createAdminRouter(db: Pool): Router {
              ) ORDER BY u.display_name) AS supervisors
                FROM supervisor_scopes ss
                JOIN users u ON u.id = ss.supervisor_id
-              WHERE ss.team_id = t.id
+              WHERE ss.team_id = t.id AND u.employee_removed_at IS NULL
            ) s ON TRUE
           ORDER BY ${teamOrderSql("t")}`
       );
@@ -46,7 +64,10 @@ export function createAdminRouter(db: Pool): Router {
           wechatGroupNote: team.wechat_group_note,
           isActive: team.is_active,
           createdAt: team.created_at,
-          supervisors: team.supervisors
+          supervisors: team.supervisors,
+          memberCount: Number(team.member_count ?? 0),
+          hasRecords: Boolean(team.has_records),
+          canDelete: !team.has_records
         }))
       });
     } catch (error) {

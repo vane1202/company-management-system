@@ -133,16 +133,19 @@ small { font-size: var(--fs-xs); }
   border-color: var(--jade); outline: none; box-shadow: 0 0 0 3px rgba(23, 117, 100, 0.16);
 }
 :root select {
-  appearance: none; -webkit-appearance: none; padding-right: 32px;
+  -webkit-appearance: none !important; -moz-appearance: none !important; appearance: none !important; padding-right: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%235b6964' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 12px center;
 }
 /* some page stylesheets reset `background` with a shorthand; keep the chevron regardless */
 :root select:not([multiple]) {
+  -webkit-appearance: none !important; -moz-appearance: none !important; appearance: none !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%235b6964' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
   background-repeat: no-repeat !important; background-position: right 12px center !important;
   padding-right: 32px;
 }
+:root select:not([multiple])::-ms-expand { display: none; }
+:root select:not([multiple])::picker-icon { display: none !important; content: none !important; }
 /* table cells shrink selects to the chevron's width otherwise; keep the selected value readable */
 :root td select, :root th select { min-width: 8.5em; }
 :root input[type="checkbox"], :root input[type="radio"] { accent-color: var(--jade); }

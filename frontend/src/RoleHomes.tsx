@@ -6,6 +6,7 @@ import { reportingOverview } from "./dashboardOverview";
 import { missingReporters, yuan } from "./dashboardDisplay";
 import { InfoTip } from "./InfoTip";
 import { toErrorMessage } from "./errors";
+import { moduleDescription } from "./moduleDescriptions";
 import { loadAdminHome, loadSupervisorHome, loaded } from "./roleHomeData";
 import { Skeleton } from "./Skeleton";
 
@@ -31,7 +32,7 @@ function HomeAction({ page, title, detail, onNavigate }: { page: Page; title: st
   return <button type="button" className="role-home-action" onClick={() => onNavigate(page)}><DashboardIcon name={page} /><span><strong>{title}</strong><small>{detail}</small></span><DashboardIcon name="arrow" /></button>;
 }
 function HomeErrors({ errors, retry }: { errors: string[]; retry: () => void }) {
-  return errors.length ? <div className="overview-error" role="alert"><strong>部分概览暂不可用</strong>{errors.map(error => <p key={error}>{error}</p>)}<button type="button" onClick={retry}>重新加载</button></div> : null;
+  return errors.length ? <div className="overview-error" role="alert"><strong>部分概览暂不可用</strong>{errors.map(error => <p key={error}>{error}</p>)}<button type="button" onClick={retry}>刷新</button></div> : null;
 }
 function sourceErrors(sources: [string, PromiseSettledResult<unknown> | undefined][]) {
   return sources.flatMap(([label, result]) => result?.status === "rejected" ? [`${label}：${toErrorMessage(result.reason)}`] : []);
@@ -68,12 +69,12 @@ export function AdminHome({ onNavigate }: { onNavigate: Navigate }) {
     <HomeErrors errors={errors} retry={refresh} />
     <div className="role-detail-grid admin-columns">
       <section className="role-home-panel"><div className="role-panel-title"><h2>模块状态</h2><button type="button" className="text-action" onClick={() => onNavigate("modules")}>管理<DashboardIcon name="arrow" /></button></div>
-        {moduleEntries?.map(([key, value]) => <div className="role-status-row" key={key}><span>{modules?.labels[key] ?? key}</span><span className={`role-status ${value ? "is-on" : "is-off"}`}>{value ? "已启用" : "已停用"}</span></div>)}
+        {moduleEntries?.map(([key, value]) => <div className="role-status-row" key={key}><div className="admin-module-status-copy"><strong>{modules?.labels[key] ?? key}</strong><small>{moduleDescription(key)}</small></div><span className={`role-status ${value ? "is-on" : "is-off"}`}>{value ? "已启用" : "已停用"}</span></div>)}
         {!moduleEntries && <p className="panel-note">{loading ? "正在读取模块状态…" : "模块状态暂不可用。"}</p>}
       </section>
-    <section className="role-home-panel"><div className="role-panel-title"><h2>职责与快捷设置</h2></div><p className="notice">管理员维护系统配置。客服接待账号由本组主管管理。</p><div className="role-action-list">
-      <HomeAction page="people" title="账号与小组" detail="开通账号、分配负责小组" onNavigate={onNavigate} />
-      <HomeAction page="modules" title="模块与系统设置" detail="模块启停、填报补报窗口" onNavigate={onNavigate} />
+    <section className="role-home-panel"><div className="role-panel-title"><h2>职责与快捷设置</h2></div><p className="notice">管理员维护系统配置。客服接待账号由本组主管管理。</p><div className="role-action-list admin-quick-actions">
+      <HomeAction page="people" title="账号与小组管理" detail="开通或停用员工账号、调整角色权限与主管负责小组" onNavigate={onNavigate} />
+      <HomeAction page="modules" title="模块与系统设置" detail="控制业务模块启停，配置加粉补报业务日窗口" onNavigate={onNavigate} />
     </div></section>
     </div>
     <p className="role-home-scope">本账号管理系统配置，无业务数据查看或修改权限。员工账号数不含公司客服接待账号。</p>

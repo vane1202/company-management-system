@@ -25,6 +25,7 @@ import { AdminHome } from "./RoleHomes";
 import {AdminWorkbench,SupervisorWorkbench} from "./demo/RoleWorkbenches";
 import { DashboardIcon } from "./DashboardIcon";
 import { IdentityName, useIdentityPrivacy } from "./IdentityName";
+import { InfoTip } from "./InfoTip";
 import { CsAccountsPage } from "./CsAccountsPage";
 import { fillEntries, fillEntryFromPath, canUseFillEntry } from "./fillEntries";
 import { type FormEvent, type ReactNode, lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -48,6 +49,7 @@ import {
   type Note,
   type OpsReport,
   type Order,
+  type Role,
   type Salary,
   type Team,
   type User
@@ -709,11 +711,55 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
   const [roleFilter, setRoleFilter] = useState("");
   const [search, setSearch] = useState("");
   const [confirmation, setConfirmation] = useState<{ message: string; run: () => void } | null>(null);
+  const [pendingRoleChange, setPendingRoleChange] = useState<{ user: AdminUser; fromRole: Role; toRole: Role } | null>(null);
+  const [moreMenu, setMoreMenu] = useState<{ user: AdminUser; top: number; right: number; dropUp: boolean } | null>(null);
   const visibleUsers = users.filter(item => {
     const groups = teams.filter(team => item.managedTeamIds?.includes(team.id)).map(team => team.name);
-    return (!roleFilter || item.role === roleFilter) &&
+    const roleMatched = !roleFilter
+      ? true
+      : roleFilter === "__inactive__"
+        ? !item.isActive
+        : item.role === roleFilter;
+    return roleMatched &&
       [item.displayName, item.username, item.currentTeam?.name, ...(item.currentTeams ?? []).map(team => team.name), ...groups].join(" ").toLowerCase().includes(search.trim().toLowerCase());
   });
+  const inactiveCount = users.filter((item) => !item.isActive).length;
+  const rolePills = Object.entries(roleLabel).filter(
+    ([role]) => role !== "assistant" || users.some((item) => item.role === "assistant")
+  );
+  function toggleMoreMenu(item: AdminUser, trigger: HTMLButtonElement) {
+    if (moreMenu?.user.id === item.id) {
+      setMoreMenu(null);
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const dropUp = window.innerHeight - rect.bottom < 200 && rect.top > 200;
+    const right = Math.max(12, Math.min(window.innerWidth - rect.right, window.innerWidth - 180));
+    const top = dropUp ? Math.max(12, rect.top - 6) : Math.min(window.innerHeight - 12, rect.bottom + 6);
+    setMoreMenu({ user: item, top, right, dropUp });
+  }
+  useEffect(() => {
+    if (!moreMenu) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(".admin-more-menu, .admin-more-trigger")) return;
+      setMoreMenu(null);
+    };
+    const closeOnKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMoreMenu(null);
+    };
+    const closeMenu = () => setMoreMenu(null);
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnKey);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnKey);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", closeMenu);
+    };
+  }, [moreMenu]);
   const [form, setForm] = useState({
     username: "",
     displayName: "",
@@ -820,6 +866,15 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
           {teams.map((team) => {
             const editing = editingTeamId === team.id;
             const busy = teamBusyId === team.id;
+            const supervisorNames = Array.isArray(team.supervisors)
+              ? team.supervisors.map((supervisor) => supervisor.displayName).filter(Boolean)
+              : users
+                  .filter((person) => person.role === "cs_supervisor" && person.managedTeamIds?.includes(team.id))
+                  .map((person) => person.displayName);
+            const memberCount = typeof team.memberCount === "number"
+              ? team.memberCount
+              : users.filter((person) => person.currentTeam?.id === team.id || person.currentTeams?.some((ct) => ct.id === team.id)).length;
+            const cannotDelete = team.canDelete === false || team.hasRecords === true || memberCount > 0 || supervisorNames.length > 0;
             return (
               <li className="admin-team-row" key={team.id}>
                 {editing ? (
@@ -849,26 +904,40 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
                     {teamMessageId === team.id && teamRowError && <p className="action-error" role="alert">{teamRowError}</p>}
                   </form></AdminDialog>
                 ) : (
-                  <>
-                    <strong>{team.name}</strong>
+                  <div className="admin-team-card-body">
+                    <div className="admin-team-info">
+                      <strong>{team.name}</strong>
+                      <div className="admin-team-meta">
+                        {supervisorNames.length > 0 ? (
+                          <span className="admin-team-pill">负责主管：{supervisorNames.join("、")}</span>
+                        ) : (
+                          <span className="admin-team-pill is-warning">待分配主管</span>
+                        )}
+                        <span className="admin-team-pill is-count">成员 {memberCount} 人</span>
+                      </div>
+                    </div>
                     <div className="admin-team-actions">
                       <button type="button" className="secondary" disabled={!!teamBusyId} onClick={() => { setEditingTeamId(team.id); setEditingTeamName(team.name); setTeamRowError(""); setTeamMessageId(""); }}>修改</button>
-                      <button type="button" className="danger" disabled={!!teamBusyId} onClick={async () => {
-                        if (teamBusyId) return;
-                        if (!window.confirm("确定删除小组「" + team.name + "」？删除后不能恢复。")) return;
-                        setTeamBusyId(team.id); setTeamRowError(""); setTeamMessageId("");
-                        try {
-                          await api.deleteTeam(team.id);
-                          toast.success("已删除小组「" + team.name + "」");
-                          await refreshAfterSave();
-                        } catch (err) {
-                          setTeamMessageId(team.id); fail("删除小组失败", err, setTeamRowError);
-                        } finally {
-                          setTeamBusyId("");
-                        }
-                      }}>{busy ? "处理中…" : "删除"}</button>
+                      {cannotDelete ? (
+                        <button type="button" className="secondary admin-delete-disabled" disabled title="该小组已有成员或业务记录，不能删除，可改名">已有成员不可删</button>
+                      ) : (
+                        <button type="button" className="danger" disabled={!!teamBusyId} onClick={async () => {
+                          if (teamBusyId) return;
+                          if (!window.confirm("确定删除小组「" + team.name + "」？删除后不能恢复。")) return;
+                          setTeamBusyId(team.id); setTeamRowError(""); setTeamMessageId("");
+                          try {
+                            await api.deleteTeam(team.id);
+                            toast.success("已删除小组「" + team.name + "」");
+                            await refreshAfterSave();
+                          } catch (err) {
+                            setTeamMessageId(team.id); fail("删除小组失败", err, setTeamRowError);
+                          } finally {
+                            setTeamBusyId("");
+                          }
+                        }}>{busy ? "处理中…" : "删除"}</button>
+                      )}
                     </div>
-                  </>
+                  </div>
                 )}
                 {teamMessageId === team.id && teamRowError ? <p className="action-error" role="alert">{teamRowError}</p> : null}
               </li>
@@ -877,9 +946,14 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
         </ul>
       </div>}
       {tab === "users" && <div className="card">
-        <div className="commerce-line"><h2>员工账号与权限</h2><button type="button" onClick={() => setCreate("user")}>＋ 开通员工账号</button></div>
+        <div className="commerce-line">
+          <div className="admin-heading-with-tip">
+            <h2>员工账号与权限</h2>
+            <InfoTip label="账号管理职责边界" text="在这里开通员工登录账号、分配角色和主管负责小组。客服账号也可以由客服主管在「客服账号管理」里新增；首次登录改密由主管完成并保管。忘记密码时，仍在这里重置。WhatsApp、Messenger 接待账号的新增、持有人更换和登记码由本组客服主管管理。" />
+          </div>
+          <button type="button" onClick={() => setCreate("user")}>＋ 开通员工账号</button>
+        </div>
         {scopeUser && <AdminDialog title="分配负责小组" busy={!!savingUser} close={() => setScopeUser(null)}><form className="review-card" onSubmit={async (e) => { e.preventDefault(); if (savingUser) return; const target = scopeUser; setSavingUser(target.id); try { await api.setSupervisorTeams(target.id, scopeIds); setScopeUser(null); onError(""); toast.success(`已保存 ${target.displayName} 的负责小组（${scopeIds.length} 个）`); await refreshAfterSave(); } catch (err) { fail(`${target.displayName} 负责小组未保存`, err); } finally { setSavingUser(""); } }}><h3>设置 {scopeUser.displayName} 的负责小组</h3><p className="notice">未勾选任何小组时，主管不能查看业务数据或登记客服接待账号。</p>{teams.map((team) => <label className="row" key={team.id}><input type="checkbox" checked={scopeIds.includes(team.id)} disabled={!!savingUser} onChange={(e) => setScopeIds(e.target.checked ? [...scopeIds,team.id] : scopeIds.filter((id) => id !== team.id))} />{team.name}</label>)}<div className="actions"><button disabled={!!savingUser}>{savingUser ? "保存中…" : "保存负责小组"}</button><button type="button" className="secondary" disabled={!!savingUser} onClick={() => setScopeUser(null)}>取消</button></div></form></AdminDialog>}
-        <p className="notice">在这里开通员工登录账号、分配角色和主管负责小组。客服账号也可以由客服主管在「客服账号管理」里新增；首次登录改密由主管完成并保管。忘记密码时，仍在这里重置。WhatsApp、Messenger 接待账号的新增、持有人更换和登记码由本组客服主管管理。</p>
 
         {create === "user" && <AdminDialog title="开通员工账号" busy={userPending} close={() => setCreate(null)}><form
           onSubmit={async (event) => {
@@ -1049,8 +1123,12 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
           <button type="button" className="secondary" onClick={() => setIssuedTempPassword(null)}>我已记录</button>
         </div></AdminDialog>}
         <div className="admin-pills" aria-label="按角色筛选">
-          <button type="button" aria-pressed={!roleFilter} onClick={() => setRoleFilter("")}>全部</button>
-          {Object.entries(roleLabel).filter(([role]) => role !== "assistant").map(([role, label]) => <button key={role} type="button" aria-pressed={roleFilter === role} onClick={() => setRoleFilter(role)}>{label}</button>)}
+          <button type="button" aria-pressed={!roleFilter} onClick={() => setRoleFilter("")}>全部 {users.length}</button>
+          {rolePills.map(([role, label]) => {
+            const roleCount = users.filter((item) => item.role === role).length;
+            return <button key={role} type="button" aria-pressed={roleFilter === role} onClick={() => setRoleFilter(role)}>{label} {roleCount}</button>;
+          })}
+          <button type="button" aria-pressed={roleFilter === "__inactive__"} onClick={() => setRoleFilter("__inactive__")}>已停用 {inactiveCount}</button>
         </div>
         <Field label="搜索姓名、登录名或小组"><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></Field>
         {loaded && !visibleUsers.length && <p className="empty-state">没有符合条件的账号。</p>}
@@ -1059,50 +1137,29 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
             <thead><tr><th>姓名</th><th>登录名</th><th>角色</th><th>小组 / 管理范围</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>
               {visibleUsers.length === 0 ? (
-                <tr><td colSpan={6} className="notice">{roleFilter ? "该角色暂无账号" : "暂无账号"}</td></tr>
+                <tr><td colSpan={6} className="notice">{roleFilter ? "该筛选条件暂无账号" : "暂无账号"}</td></tr>
               ) : visibleUsers.map((item) => (
                 <tr key={item.id}>
                   <td data-label="姓名">{item.displayName}</td>
-                  <td data-label="登录名">{item.username}</td>
-                  <td data-label="角色"><select aria-label={`${item.username}角色`} disabled={!!savingUser} value={item.role} onChange={(e) => { const role = e.target.value; setConfirmation({ message: `将更改 ${item.displayName} 的角色及可访问的功能，确定继续？`, run: async () => { if (savingUser) return; setSavingUser(item.id); try { await api.updateUser(item.id, { role }); onError(""); toast.success(`已将 ${item.displayName} 的角色改为${roleLabel[role as keyof typeof roleLabel] ?? role}`); await refreshAfterSave(); } catch (err) { fail(`${item.displayName} 角色未修改`, err); } finally { setSavingUser(""); } }}); }}>{Object.entries(roleLabel).filter(([key]) => key !== "assistant" || item.role === "assistant").map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></td>
+                  <td data-label="登录名" className="tabular-cell">{item.username}</td>
+                  <td data-label="角色"><select aria-label={`${item.username}角色`} disabled={!!savingUser} value={pendingRoleChange?.user.id === item.id ? pendingRoleChange.toRole : item.role} onChange={(e) => { const nextRole = e.target.value as Role; if (nextRole !== item.role) setPendingRoleChange({ user: item, fromRole: item.role, toRole: nextRole }); }}>{Object.entries(roleLabel).filter(([key]) => key !== "assistant" || item.role === "assistant").map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></td>
                   <td data-label="小组 / 管理范围">{item.role === "cs_supervisor" ? <div className="admin-scope-cell"><p>{(item.managedTeamIds ?? []).map((id) => teams.find((team) => team.id === id)?.name || id).join("、") || <span className="admin-warning-badge">待分配负责小组</span>}</p><button className="secondary" type="button" disabled={!!savingUser} onClick={() => openScopePanel(item)}>设置负责小组</button></div> : <div className="admin-scope-cell"><p>{(item.currentTeams?.length ? item.currentTeams.map((t) => t.name).join("、") : item.currentTeam?.name) || "未分配"}</p><button className="secondary" type="button" disabled={!!savingUser} onClick={() => openEditPanel(item)}>调整小组</button></div>}</td>
-                  <td data-label="状态"><button className="secondary" type="button" disabled={!!savingUser} onClick={() => setConfirmation({ message: item.isActive ? `停用后 ${item.displayName} 将无法登录。` : `启用后 ${item.displayName} 可按原有角色权限登录。`, run: async () => { if (savingUser) return; setSavingUser(item.id); try { await api.updateUser(item.id, { isActive: !item.isActive }); onError(""); toast.success(`已${item.isActive ? "停用" : "启用"}账号：${item.displayName}`); await refreshAfterSave(); } catch (err) { fail(`${item.displayName} ${item.isActive ? "停用" : "启用"}失败`, err); } finally { setSavingUser(""); } } })}>{savingUser === item.id ? "保存中…" : item.isActive ? "停用账号" : "启用账号"}</button></td>
-                  <td data-label="操作"><div className="actions">
+                  <td data-label="状态"><span className={item.isActive ? "admin-status-badge is-active" : "admin-status-badge is-inactive"}>{item.isActive ? "启用中" : "已停用"}</span></td>
+                  <td data-label="操作"><div className="actions admin-row-actions">
                     <button className="secondary" type="button" disabled={!!savingUser} onClick={() => openEditPanel(item)}>修改信息</button>
-                    {item.id !== currentUserId && <>
-                      <button className="secondary" type="button" disabled={!!savingUser} onClick={() => openResetPanel(item)}>重置密码</button>
-                      <button className="secondary" type="button" disabled={!!savingUser} onClick={() => setConfirmation({ message: `将注销 ${item.displayName} 的全部登录会话，继续使用需重新登录。`, run: async () => {
-                        setSavingUser(item.id);
-                        try {
-                          await api.revokeUserSessions(item.id);
-                          onError("");
-                          toast.success(`已强制下线：${item.displayName}`);
-                        } catch (err) {
-                          fail(`${item.displayName} 强制下线失败`, err);
-                        } finally {
-                          setSavingUser("");
-                        }
-                      } })}>强制下线</button>
-                    </>}
-                    {item.id !== currentUserId && item.role !== "admin" && (
-                      <button type="button" className="danger" disabled={!!savingUser} onClick={() => setConfirmation({
-                        message: `删除 ${item.displayName}（${item.username}）后，账号将从员工列表移除，所有会话会退出。历史业务数据会保留。`,
-                        run: async () => {
-                          if (savingUser) return;
-                          setSavingUser(item.id);
-                          try {
-                            await api.deleteEmployeeAccount(item.id);
-                            setUsers(current => current.filter(user => user.id !== item.id));
-                            onError("");
-                            toast.success(`已删除员工账号：${item.displayName}`);
-                            await refreshAfterSave();
-                          } catch (error) {
-                            fail("删除员工账号失败", error);
-                          } finally {
-                            setSavingUser("");
-                          }
-                        }
-                      })}>删除账号</button>
+                    {item.id === currentUserId ? (
+                      <span className="admin-current-badge">当前登录</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="secondary admin-more-trigger"
+                        aria-haspopup="menu"
+                        aria-expanded={moreMenu?.user.id === item.id}
+                        disabled={!!savingUser}
+                        onClick={(event) => toggleMoreMenu(item, event.currentTarget)}
+                      >
+                        更多 ▾
+                      </button>
                     )}
                   </div></td>
                 </tr>
@@ -1110,7 +1167,153 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
             </tbody>
           </table>
         </div>
+        {moreMenu && (
+          <div
+            className={`admin-more-menu${moreMenu.dropUp ? " is-up" : ""}`}
+            role="menu"
+            aria-label={`${moreMenu.user.displayName}更多操作`}
+            style={{ top: moreMenu.top, right: moreMenu.right }}
+          >
+            <button type="button" role="menuitem" onClick={() => { const target = moreMenu.user; setMoreMenu(null); openResetPanel(target); }}>重置密码</button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const target = moreMenu.user;
+                setMoreMenu(null);
+                setConfirmation({
+                  message: target.isActive ? `停用后 ${target.displayName} 将无法登录。` : `启用后 ${target.displayName} 可按原有角色权限登录。`,
+                  run: async () => {
+                    if (savingUser) return;
+                    setSavingUser(target.id);
+                    try {
+                      await api.updateUser(target.id, { isActive: !target.isActive });
+                      onError("");
+                      toast.success(`已${target.isActive ? "停用" : "启用"}账号：${target.displayName}`);
+                      await refreshAfterSave();
+                    } catch (err) {
+                      fail(`${target.displayName} ${target.isActive ? "停用" : "启用"}失败`, err);
+                    } finally {
+                      setSavingUser("");
+                    }
+                  }
+                });
+              }}
+            >
+              {moreMenu.user.isActive ? "停用账号" : "启用账号"}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const target = moreMenu.user;
+                setMoreMenu(null);
+                setConfirmation({
+                  message: `将注销 ${target.displayName} 的全部登录会话，继续使用需重新登录。`,
+                  run: async () => {
+                    if (savingUser) return;
+                    setSavingUser(target.id);
+                    try {
+                      await api.revokeUserSessions(target.id);
+                      onError("");
+                      toast.success(`已强制下线：${target.displayName}`);
+                    } catch (err) {
+                      fail(`${target.displayName} 强制下线失败`, err);
+                    } finally {
+                      setSavingUser("");
+                    }
+                  }
+                });
+              }}
+            >
+              强制下线
+            </button>
+            {moreMenu.user.role !== "admin" && (
+              <button
+                type="button"
+                role="menuitem"
+                className="is-danger"
+                onClick={() => {
+                  const target = moreMenu.user;
+                  setMoreMenu(null);
+                  setConfirmation({
+                    message: `删除 ${target.displayName}（${target.username}）后，账号将从员工列表移除，所有会话会退出。历史业务数据会保留。`,
+                    run: async () => {
+                      if (savingUser) return;
+                      setSavingUser(target.id);
+                      try {
+                        await api.deleteEmployeeAccount(target.id);
+                        setUsers(current => current.filter(user => user.id !== target.id));
+                        onError("");
+                        toast.success(`已删除员工账号：${target.displayName}`);
+                        await refreshAfterSave();
+                      } catch (error) {
+                        fail("删除员工账号失败", error);
+                      } finally {
+                        setSavingUser("");
+                      }
+                    }
+                  });
+                }}
+              >
+                删除账号
+              </button>
+            )}
+          </div>
+        )}
       </div>}
+      {pendingRoleChange && (
+        <AdminDialog
+          title="确认调整角色"
+          center
+          busy={!!savingUser}
+          close={() => setPendingRoleChange(null)}
+        >
+          <div className="admin-role-confirm">
+            <p>
+              确定调整 <strong>{pendingRoleChange.user.displayName}</strong>（<code>{pendingRoleChange.user.username}</code>）的角色权限？
+            </p>
+            <div className="admin-role-diff" aria-label="角色变更对比">
+              <span className="admin-role-pill">{roleLabel[pendingRoleChange.fromRole] ?? pendingRoleChange.fromRole}</span>
+              <span className="admin-role-arrow" aria-hidden="true">→</span>
+              <span className="admin-role-pill is-next">{roleLabel[pendingRoleChange.toRole] ?? pendingRoleChange.toRole}</span>
+            </div>
+            <p className="notice">修改角色后将立即生效，并注销该员工当前所有登录会话。</p>
+            <div className="actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={!!savingUser}
+                onClick={() => setPendingRoleChange(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={!!savingUser}
+                onClick={async () => {
+                  const target = pendingRoleChange;
+                  if (!target || savingUser) return;
+                  setSavingUser(target.user.id);
+                  try {
+                    await api.updateUser(target.user.id, { role: target.toRole });
+                    onError("");
+                    toast.success(`已将 ${target.user.displayName} 的角色改为${roleLabel[target.toRole] ?? target.toRole}`);
+                    await refreshAfterSave();
+                  } catch (err) {
+                    fail(`${target.user.displayName} 角色未修改`, err);
+                  } finally {
+                    setSavingUser("");
+                    setPendingRoleChange(null);
+                  }
+                }}
+              >
+                {savingUser ? "保存中…" : "确认更改"}
+              </button>
+            </div>
+          </div>
+        </AdminDialog>
+      )}
       {confirmation && <AdminDialog title="确认账号操作" center close={() => setConfirmation(null)}><p>{confirmation.message}</p><button type="button" onClick={() => {setConfirmation(null); confirmation.run();}}>确认</button></AdminDialog>}
     </section>
   );

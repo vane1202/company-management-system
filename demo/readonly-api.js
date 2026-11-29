@@ -1059,8 +1059,9 @@
       return json({personas:[...names].filter(n=>!excluded.has(n)).sort((a,b)=>a.localeCompare(b,'zh-Hans-CN'))});
     }
     if(path.startsWith("/api/order-records/")&&["boss","cs_supervisor","finance"].includes(role)){const id=path.slice("/api/order-records/".length);const order=visibleOrders().find(o=>o.id===id);return order?json(orderRecord(order)):json({error:"订单不存在或不在演示可见范围"},404);}
+    const enrichAdminTeams=()=>teams.map((team)=>{const supervisors=staff.filter((person)=>(person.managedTeamIds||[]).includes(team.id)).map((person)=>({id:person.id,displayName:person.displayName,crossGrant:false}));const memberCount=accounts.filter((account)=>account.teamId===team.id).length+staff.filter((person)=>person.currentTeam?.id===team.id||(person.currentTeams||[]).some((ct)=>ct.id===team.id)).length;const hasRecords=memberCount>0||supervisors.length>0;return {...team,isActive:true,supervisors,memberCount,hasRecords,canDelete:!hasRecords};});
     if(path==="/api/admin/users"&&role==="admin")return json({users:staff});
-    if(path==="/api/admin/teams"&&role==="admin")return json({teams});
+    if(path==="/api/admin/teams"&&role==="admin")return json({teams:enrichAdminTeams()});
     if(path==="/api/admin/settings"&&role==="admin")return json({settings:{fan_report_backfill_days:"3"}});
     if(path==="/api/cs-accounts")return json({accounts:currentDirectory()&&['cs','cs_supervisor','admin'].includes(role)?currentDirectory().accounts:visibleAccounts()});
     if(path==="/api/cs-accounts/teams")return json({teams:window.CmsServiceDirectory&&['cs','cs_supervisor','admin'].includes(role)?[{id:window.CmsServiceDirectory.team.id,name:window.CmsServiceDirectory.team.name}]:visibleTeams()});
@@ -1129,7 +1130,6 @@
     });
     const disableWrites=()=>{
       document.querySelectorAll("form").forEach((form)=>{if(form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.admin-team-form,.admin-team-edit,.cs-login-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
-      document.querySelectorAll('#root select[aria-label$="角色"]').forEach((select)=>{select.disabled=true;});
       document.querySelectorAll("button").forEach((button)=>{if(/^(确认重新发码|停用|启用|停用账号|启用账号)$/.test(button.textContent.trim())){button.disabled=true;button.title="公开只读演示，不保存修改";}});
     };
     new MutationObserver(disableWrites).observe(document.getElementById("root"),{childList:true,subtree:true});

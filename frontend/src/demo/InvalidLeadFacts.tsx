@@ -23,6 +23,7 @@ export default function InvalidLeadFacts({ today }: { today: string }) {
   const [rows, setRows] = useState<InvalidFact[] | null>(null);
   const [sourceAds, setSourceAds] = useState<SourceAdSummary[]>([]);
   const [adAccount, setAdAccount] = useState("");
+  const [hidden, setHidden] = useState(false);
   const [error, setError] = useState("");
   const crm = useCustomerCrm(today);
   const confirmed = officialInvalidCustomers(crm.state).filter(
@@ -47,11 +48,26 @@ export default function InvalidLeadFacts({ today }: { today: string }) {
     fetch("/api/assessment/foundation", {
       signal: controller.signal,
       cache: "no-store",
+      credentials: "include",
     })
       .then(async (response) => {
-        const body = await response.json();
-        if (!response.ok) throw Error(body.error || "无效粉原因暂不可用");
-        if (body.view !== "invalid") throw Error("当前身份不能查看无效粉原因");
+        if (response.status === 401 || response.status === 403) {
+          setHidden(true);
+          return;
+        }
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          if (String(body.error || "").includes("不能查看")) {
+            setHidden(true);
+            return;
+          }
+          throw Error(body.error || "无效粉原因暂不可用");
+        }
+        if (body.view !== "invalid") {
+          setHidden(true);
+          return;
+        }
+        setHidden(false);
         setRows(body.invalid ?? []);
         setSourceAds(body.sourceAds ?? []);
       })
@@ -62,6 +78,8 @@ export default function InvalidLeadFacts({ today }: { today: string }) {
       });
     return () => controller.abort();
   }, []);
+
+  if (hidden) return null;
 
   const options = [...new Set(sourceAds.map((row) => row.adAccountId))];
   const visibleAds = sourceAds.filter((row) => matchesAd(adAccount, row.adAccountId));

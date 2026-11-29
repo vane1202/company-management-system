@@ -8,7 +8,7 @@
 .sa-toolbar .overview-segments button{white-space:nowrap}
 .sa-person-filters{display:flex;gap:12px;min-width:0;flex:1;justify-content:flex-end}
 .staff-assessment .oa-sort{display:flex;align-items:center;gap:8px;min-width:0;margin:0}
-.staff-assessment .oa-sort select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;padding:6px 8px;max-width:210px}
+.staff-assessment .oa-sort select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;padding:6px 32px 6px 8px;max-width:210px}
 .sa-coverage{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:12px;color:var(--muted);line-height:1.6;min-width:0}
 .sa-coverage b{font-variant-numeric:tabular-nums;color:var(--ink)}
 .sa-coverage.is-attention{border-color:#caa874;color:#80501e;background:#b77f2210}

@@ -151,6 +151,11 @@
     font-size: 13px;
     overflow-wrap: anywhere;
   }
+  :root .admin-people table :is(th, td):first-child {
+    position: static;
+    box-shadow: none;
+    background: transparent;
+  }
   :root .admin-people td:last-child {
     border-bottom: 0;
   }
@@ -181,13 +186,14 @@
     align-self: flex-start;
   }
   :root .admin-people td[data-label="操作"] .actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     width: 100%;
     gap: 8px;
   }
-  :root .admin-people td[data-label="操作"] .actions button:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+  :root .admin-people td[data-label="操作"] .actions button {
+    flex: 1 1 auto;
   }
   :root .admin-people td select,
   :root .admin-people td button {
@@ -195,7 +201,8 @@
   }
   :root .admin-people td select {
     width: auto;
-    min-width: 8.5em;
+    min-width: 8.8em;
     max-width: 100%;
+    font-size: 16px;
   }
 }
