@@ -749,6 +749,14 @@
       if(role!=='finance'||method!=='POST')return json({error:'Finance write only'},403);
       try{const record=window.CmsBossPriority.expense(JSON.parse(options.body||'{}'),today,currentUser().displayName,'expense-'+Date.now()+'-'+Math.random().toString(36).slice(2,8));const records=[...dailyExpenseRows(),record];window.sessionStorage.setItem(dailyExpenseKey,JSON.stringify(records));return json({records});}catch(error){return json({error:error.message||'Save failed'},400);}
     }
+    const editorPersonaDict=()=>{
+      const set=new Set(editors.map(e=>String(e.personaName||'').trim()).filter(Boolean));
+      try{
+        const stored=JSON.parse(window.sessionStorage.getItem('cms-demo-editor-history-v1')||'null');
+        if(Array.isArray(stored))stored.forEach(r=>(r.lines||[]).forEach(l=>{const p=String(l.personaName||'').trim();if(p)set.add(p);}));
+      }catch{}
+      return [...set].sort((a,b)=>a.localeCompare(b,'zh-Hans-CN'));
+    };
     if(path==='/api/demo/editor-identity'){
       if(role!=='editor')return json({error:'\u4ec5\u62cd\u526a\u7aef\u53ef\u5207\u6362\u62cd\u526a\u5e08'},403);
       if(!window.CmsEditorHistory)return json({error:'\u62cd\u526a\u7ec4\u4ef6\u672a\u52a0\u8f7d'},503);
@@ -757,7 +765,7 @@
         if(!window.CmsEditorHistory.names.includes(body.editor))return json({error:'\u62cd\u526a\u5e08\u65e0\u6548'},400);
         window.sessionStorage.setItem('cms-demo-current-editor',body.editor);
       }else if(!['GET','HEAD'].includes(method))return json({error:'Method not allowed'},405);
-      return json({editor:window.sessionStorage.getItem('cms-demo-current-editor')||'',names:window.CmsEditorHistory.names});
+      return json({editor:window.sessionStorage.getItem('cms-demo-current-editor')||'',names:window.CmsEditorHistory.names,personas:editorPersonaDict()});
     }
     if(path==='/api/demo/editor-history'){
       if(role!=='editor')return json({error:'\u4ec5\u62cd\u526a\u672c\u4eba\u53ef\u7ba1\u7406\u65e5\u62a5'},403);
@@ -771,7 +779,7 @@
         try{const input=JSON.parse(options.body||'{}');records=window.CmsEditorHistory.apply(records,input,{editor,today,id:'trial-editor-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),now:new Date().toISOString()});window.sessionStorage.setItem(key,JSON.stringify(records));}
         catch(error){return json({error:error.message||'\u4fdd\u5b58\u5931\u8d25'},400);}
       }else if(!['GET','HEAD'].includes(method))return json({error:'\u4e0d\u652f\u6301\u5220\u9664\u5386\u53f2\u8bb0\u5f55'},405);
-      return json({editor,records:records.filter(record=>record.editorName===editor).sort((a,b)=>b.businessDate.localeCompare(a.businessDate)),demo:true});
+      return json({editor,records:records.filter(record=>record.editorName===editor).sort((a,b)=>b.businessDate.localeCompare(a.businessDate)),personas:editorPersonaDict(),demo:true});
     }
     if(path==='/api/demo/supervisor-consultation-cost'){
       if(role!=='cs_supervisor')return json({error:'\u4ec5\u5ba2\u670d\u4e3b\u7ba1\u53ef\u67e5\u770b\u672c\u7ec4\u54a8\u8be2\u6210\u672c'},403);
@@ -993,7 +1001,7 @@
     if(path==="/api/finance/live-performance")return ['boss','finance'].includes(role)?json({records:paidPerformanceRecords}):json({error:'无财务核定权限'},403);
     if(role==='finance'&&path!=='/api/finance'&&path!=='/api/orders'&&!path.startsWith('/api/order-records/'))return json({error:"演示财务仅可查看收款、结算与工资"},403);
     if(path==="/api/finance"&&["finance","boss"].includes(role))return json({payments,settlements,summary:{pending:{CNY:"0.00",TWD:"1200.00",USD:"90.00",SGD:"0.00",HKD:"0.00"},directCny:"1290.50",settledCny:"323.40",totalCny:"1613.90"}});
-    if(path==="/api/order-records/persona-options"&&["cs","cs_supervisor","boss"].includes(role)){
+    if(path==="/api/order-records/persona-options"&&["cs","cs_supervisor","boss","editor"].includes(role)){
       const excluded=new Set(['人设集体视频','客户视频','成品素材','直播预告']);
       const names=new Set(editors.map(e=>String(e.personaName||'').trim()).filter(Boolean));
       try{const stored=JSON.parse(window.sessionStorage.getItem('cms-demo-editor-history-v1')||'null');if(Array.isArray(stored))stored.forEach(r=>(r.lines||[]).forEach(l=>{const n=String(l.personaName||'').trim();if(n)names.add(n);}));}catch{}
@@ -1069,7 +1077,7 @@
       const url=URL.createObjectURL(await response.blob()),download=document.createElement("a");download.href=url;download.download="fictional-demo-fans.csv";download.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
     const disableWrites=()=>{
-      document.querySelectorAll("form").forEach((form)=>{if(form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.admin-team-form,.admin-team-edit,.cs-login-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
+      document.querySelectorAll("form").forEach((form)=>{if(form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.admin-team-form,.admin-team-edit,.cs-login-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
       document.querySelectorAll('#root select[aria-label$="角色"]').forEach((select)=>{select.disabled=true;});
       document.querySelectorAll("button").forEach((button)=>{if(/^(确认重新发码|停用|启用|停用账号|启用账号)$/.test(button.textContent.trim())){button.disabled=true;button.title="公开只读演示，不保存修改";}});
     };

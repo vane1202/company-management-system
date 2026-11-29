@@ -24,7 +24,7 @@
     const record={id:existing?.id||id,editorName:editor,businessDate:input.businessDate,lines,version:(existing?.version||0)+1,createdAt:existing?.createdAt||now,updatedAt:now,sample:existing?.sample||false,history:[...(existing?.history||[]),{at:now,actor:editor,action:existing?'correct':'create',reason:existing?reason:'新增日报',before,after:{businessDate:input.businessDate,lines}}]};
     return [...records.filter(item=>item.id!==record.id),record];
   }
-  function seed(editors,today){return names.flatMap((name,index)=>[0,1,2].map(offset=>{
+  function seed(editors,today){return names.flatMap((name,index)=>(index===0?[0,1,2]:[1,2]).map(offset=>{
     const date=new Date(Date.parse(today+'T00:00:00Z')-offset*86400000).toISOString().slice(0,10);
     const original=editors.filter(row=>row.editorName===name);
     const lines=original.map(row=>({personaName:row.personaName,shootCount:offset?index+1:row.shootCount,editCount:offset?1:row.editCount,sentToOpsCount:offset?1:row.sentToOpsCount,inventorySnapshot:row.inventorySnapshot,note:'虚构演练样本'}));

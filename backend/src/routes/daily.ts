@@ -212,6 +212,25 @@ export function createEditorRouter(db: Pool, config: AppConfig): Router {
     }
   });
 
+  router.get("/personas", async (req, res, next) => {
+    try {
+      const actor = req.actor!;
+      if (!["editor", "boss", "ops", "cs", "cs_supervisor"].includes(actor.role)) {
+        throw new HttpError(403, "无权获取人设字典");
+      }
+      const rows = await query<{ name: string }>(
+        db,
+        `SELECT DISTINCT TRIM(persona_name) AS name
+           FROM editor_reports
+          WHERE TRIM(COALESCE(persona_name, '')) <> ''
+          ORDER BY 1`
+      );
+      res.set("Cache-Control", "private, no-store").json({ personas: rows.map((row) => row.name) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get("/summary", async (req, res, next) => {
     try {
       const actor = req.actor!;
@@ -298,7 +317,16 @@ export function createEditorRouter(db: Pool, config: AppConfig): Router {
       if (personaName.length > 128) throw new HttpError(400, "人设名称过长");
       const editorName=req.body?.editorName ? String(req.body.editorName).trim() : null;
       if(editorName&&!["魏磊","尚杰","十七"].includes(editorName)&&editorName!==actor.displayName)throw new HttpError(400,"拍剪师无效");
-      const note = req.body?.note ? String(req.body.note).slice(0, 500) : null;
+      const hasNote = hasOwn(req.body ?? {}, "note");
+      const editVersionRaw = req.body?.editVersion;
+      const editVersion =
+        editVersionRaw !== undefined && editVersionRaw !== null && editVersionRaw !== ""
+          ? Number(editVersionRaw)
+          : null;
+      if (editVersion !== null && (!Number.isInteger(editVersion) || editVersion < 1)) {
+        throw new HttpError(400, "版本号无效");
+      }
+      const editReason = req.body?.editReason == null ? "" : String(req.body.editReason).trim().slice(0, 300);
       const previous = await queryOne<{ inventory_snapshot: number }>(
         db,
         `SELECT inventory_snapshot FROM editor_reports
@@ -322,13 +350,23 @@ export function createEditorRouter(db: Pool, config: AppConfig): Router {
           `SELECT * FROM editor_reports WHERE user_id = $1 AND business_date = $2 AND persona_name = $3 AND editor_name IS NOT DISTINCT FROM $4 FOR UPDATE`,
           [targetId, businessDate, personaName, editorName]
         );
+        if (existing && editVersion !== null && Number(existing.review_version ?? 1) !== editVersion) {
+          throw new HttpError(409, "记录已更新，请重新打开后修改");
+        }
+        const note = hasNote
+          ? (req.body.note == null ? null : String(req.body.note).trim().slice(0, 500) || null)
+          : ((existing?.note as string | null | undefined) ?? null);
         const shootCount = readCount(req.body, "shootCount", "拍摄数", existing, "shoot_count", 0);
         const finishedCount = readCount(req.body, "finishedCount", "成片数", existing, "finished_count", 0);
         const publishedCount = readCount(req.body, "publishedCount", "已发布数", existing, "published_count", 0);
         const inventorySnapshot = readCount(req.body, "inventorySnapshot", "视频囤量", existing, "inventory_snapshot", 0, 10_000_000);
         const editCount = readOptionalCount(req.body, "editCount", "剪辑条数", existing, "edit_count");
         const sentToOpsCount = readOptionalCount(req.body, "sentToOpsCount", "发给运营条数", existing, "sent_to_ops_count");
-        const suggested = (previous?.inventory_snapshot ?? 0) + finishedCount - publishedCount;
+        const baseInventory = previous?.inventory_snapshot ?? 0;
+        const suggested =
+          editCount !== null && sentToOpsCount !== null
+            ? Math.max(0, baseInventory + editCount - sentToOpsCount)
+            : Math.max(0, baseInventory + finishedCount - publishedCount);
         const adjusted = inventorySnapshot !== suggested;
         const unchanged = Boolean(
           existing &&
@@ -403,6 +441,20 @@ export function createEditorRouter(db: Pool, config: AppConfig): Router {
           action: "editor_report_upsert",
           entityType: "editor_report",
           entityId: String(saved!.id),
+          before: existing
+            ? {
+                businessDate: toDateOnly(existing.business_date),
+                personaName: existing.persona_name ?? "",
+                shootCount: Number(existing.shoot_count),
+                finishedCount: Number(existing.finished_count),
+                publishedCount: Number(existing.published_count),
+                editCount: nullableNumber(existing.edit_count),
+                sentToOpsCount: nullableNumber(existing.sent_to_ops_count),
+                inventorySnapshot: Number(existing.inventory_snapshot),
+                note: existing.note ?? null,
+                recordVersion: Number(existing.review_version ?? 1)
+              }
+            : undefined,
           after: {
             businessDate,
             personaName,
@@ -412,6 +464,8 @@ export function createEditorRouter(db: Pool, config: AppConfig): Router {
             editCount,
             sentToOpsCount,
             inventorySnapshot,
+            note,
+            editReason: editReason || null,
             suggested,
             adjusted
           },

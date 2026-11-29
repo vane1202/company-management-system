@@ -184,6 +184,7 @@ export const api = {
   saveOps: (payload: Record<string, unknown>) =>
     requestInner("/api/ops-reports", { method: "PUT", body: JSON.stringify(payload) }),
   editorReports: () => requestInner<{ reports: EditorReport[]; trendReports?: EditorReport[] }>("/api/editor-reports"),
+  editorPersonaOptions: () => requestInner<{ personas: string[] }>("/api/editor-reports/personas").then(r => r.personas),
   editorSummary: (from?: string, to?: string) =>
     requestInner<{ shootCount: number; finishedCount: number; publishedCount: number; endingInventory: number; note: string }>(
       `/api/editor-reports/summary?from=${from ?? ""}&to=${to ?? ""}`
