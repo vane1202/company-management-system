@@ -896,3 +896,23 @@ test('报销三分类：业务类确认入订单成本，未开单福利品可�
   assert.equal((await finance.json(path, 'POST', { action: 'review', id: offClaim.id, version: offClaim.version, decision: 'approved', reason: '办公采购核对' })).status, 200);
   assert.equal((await supervisor.json(`/api/order-records/${order.id}`)).body.expenses.length, beforeOrder + 2);
 });
+
+test('库房只读订单核对接口仅向库房/财务开放 GET，严禁写操作与跨范围订单访问', async () => {
+  const store = new Map(), w = environment('warehouse', '', undefined, store), f = environment('finance', '', undefined, store);
+  const res = await w.json('/api/demo/warehouse/orders/demo-order-1');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.order.orderRef, 'DEMO-A-001');
+  assert.equal(res.body.summary.orderTotalCny, '1290.50');
+  assert.equal(res.body.items.length, 2);
+  assert.equal(res.body.cardAttachments.length, 1);
+  assert.equal((await f.json('/api/demo/warehouse/orders/demo-order-3')).status, 200);
+  assert.equal((await f.json('/api/demo/warehouse/orders/demo-order-3')).body.shippingAttachments.length, 1);
+  for (const method of ['POST', 'PUT', 'DELETE']) {
+    assert.equal((await w.json('/api/demo/warehouse/orders/demo-order-1', method, { note: 'forbidden' })).status, 403);
+  }
+  for (const role of ['boss', 'admin', 'cs_supervisor', 'cs', 'editor', 'ops']) {
+    assert.equal((await environment(role, '', undefined, store).json('/api/demo/warehouse/orders/demo-order-1')).status, 403);
+  }
+  assert.equal((await w.json('/api/demo/warehouse/orders/demo-order-4')).status, 404);
+  assert.equal(w.network() + f.network(), 0);
+});

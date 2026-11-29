@@ -210,8 +210,11 @@
     return json({error:"只读演示未开放此操作或数据范围"},404);
   }
   payments.forEach(p=>{const o=orders.find(o=>o.id===p.order_id);Object.assign(p,{persona_code:o.personaCode,live_room_code:o.liveRoomCode,host_name:o.hostName,customer_code:o.customerCode,operator_name:o.operatorName});});
+  const svgUrl=(svg)=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  const demoCardSvg=(ref,lot,title,price)=>svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320"><rect width="480" height="320" rx="16" fill="#f6f9f7"/><rect x="20" y="20" width="440" height="280" rx="12" fill="#ffffff" stroke="#c8d6cf" stroke-width="2"/><rect x="20" y="20" width="440" height="48" rx="12" fill="#0e2c27"/><text x="40" y="50" fill="#ffffff" font-size="16" font-family="sans-serif" font-weight="bold">翠管家 · 开单卡原图 (${ref})</text><text x="40" y="102" fill="#52645d" font-size="14" font-family="sans-serif">料号：${lot}</text><text x="40" y="138" fill="#172420" font-size="20" font-family="sans-serif" font-weight="bold">${title}</text><text x="40" y="180" fill="#144e41" font-size="18" font-family="monospace">开单金额：¥${price}</text><rect x="40" y="208" width="400" height="64" rx="8" fill="#eef5f1" stroke="#b9d0c5"/><text x="58" y="245" fill="#144e41" font-size="14" font-family="sans-serif">演示开单底单留存 · 仅供库房核对货品与料号</text></svg>`);
+  const demoShipProofSvg=(ref)=>svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320"><rect width="480" height="320" rx="16" fill="#f7f9f8"/><rect x="20" y="20" width="440" height="280" rx="12" fill="#ffffff" stroke="#c8d6cf" stroke-width="2"/><rect x="20" y="20" width="440" height="48" rx="12" fill="#177564"/><text x="40" y="50" fill="#ffffff" font-size="16" font-family="sans-serif" font-weight="bold">快递发货凭证截图 (${ref})</text><text x="40" y="104" fill="#172420" font-size="16" font-family="sans-serif" font-weight="bold">承运物流：顺丰速运 · SF168920261129</text><text x="40" y="140" fill="#52645d" font-size="14" font-family="sans-serif">货物明细：冰糯阳绿平安扣成品（已保价寄出）</text><rect x="40" y="170" width="400" height="96" rx="8" fill="#f3f7f5" stroke="#d5e2dc"/><text x="58" y="204" fill="#144e41" font-size="14" font-family="sans-serif">✓ 仓库已打包出库并交付揽收</text><text x="58" y="236" fill="#52645d" font-size="13" font-family="sans-serif">演示凭证图片 · 点击可关闭或切换预览</text></svg>`);
   function baseOrderRecord(order){
-    const index=orders.indexOf(order),raw={id:order.id,order_ref:order.orderRef,customer_label:order.customerLabel,business_date:order.businessDate,amount:order.amount,status:order.status,cancelled:!!order.cancelled,wechat_id:order.wechatId,display_name:order.displayName,note:'虚构演示记录',custom_product_cost:order.customProductCost,labor_cost:order.laborCost,shipping_cost:order.shippingCost,material_cost_cny:order.materialCost??null,material_lot_no:order.materialLotNo??null};
+    const index=orders.indexOf(order),raw={id:order.id,order_ref:order.orderRef,customer_label:order.customerLabel,business_date:order.businessDate,amount:order.amount,status:order.status,cancelled:!!order.cancelled,wechat_id:order.wechatId,display_name:order.displayName,note:index===0?'客户指定手镯做60圈口，挂件料保留原皮。':index===2?'成品已保价顺丰发出，请注意核对包装配件。':'虚构演示记录',custom_product_cost:order.customProductCost,labor_cost:order.laborCost,shipping_cost:order.shippingCost,material_cost_cny:order.materialCost??null,material_lot_no:order.materialLotNo??null};
     if(order.dealChannel==='private')return {order:raw,cancellations:[],legacy:false,details:{dealChannel:'private',personaName:order.personaName||'',personaCode:order.personaCode||'',liveRoomCode:'',hostName:'',customerCode:order.customerCode,operatorName:order.operatorName,source:'客服私推',customerCurrency:'CNY',customerDue:order.amount,baseCustomerDue:order.amount,shippedOn:null,version:1},items:[{id:'demo-item-private',label:'演示私推原石',material_ref:'DEMO-JADE-P1',kind:'material',price_cny:order.amount,buying_fee_cny:'0.00'}],charges:[],payments:[],expenses:[],attachments:[],paid:'0.00',balance:order.amount,expenseTotal:'0.00'};
     if(!order.workflowEnabled)return {order:raw,legacy:true};
     if(index>=4){
@@ -222,10 +225,17 @@
     }
     const cur=['CNY','TWD','USD'][index],due=['1290.50','3200.00','140.00'][index],paid=['1290.50','1200.00','140.00'][index];
     const charges=index===1?[{id:'demo-charge-1',business_date:order.businessDate,label:'设计雕刻费',amount_cny:'200.00',customer_amount:'900.00',note:'虚构配货：客户收费与采购成本分开',voided_at:null}]:index===2?[{id:'demo-charge-2',business_date:today,label:'旧单今日追加设计费',amount_cny:'100.00',customer_amount:'20.00',note:'虚构跨日追加收费',voided_at:null}]:[];
-    const items=[{id:'demo-item-'+index,label:index<2?'演示原石':'演示成品',material_ref:'DEMO-JADE-'+(index+1),kind:index<2?'material':'finished',price_cny:index===0?'1173.18':index===1?'436.36':index===2?'850.00':order.amount,buying_fee_cny:index===0?'117.32':index===1?'43.64':'0.00'}];
+    const items=index===0
+      ?[{id:'demo-item-0',label:'莫西沙冰种手镯料',material_ref:'D367-32-A',kind:'material',price_cny:'800.00',buying_fee_cny:'80.00',sourcing_no_settle:false},{id:'demo-item-0b',label:'木那晴水挂件料',material_ref:'D367-32-B',kind:'material',price_cny:'373.18',buying_fee_cny:'37.32',sourcing_no_settle:false}]
+      :[{id:'demo-item-'+index,label:index<2?'演示原石':'演示成品',material_ref:'DEMO-JADE-'+(index+1),kind:index<2?'material':'finished',price_cny:index===1?'436.36':index===2?'850.00':order.amount,buying_fee_cny:index===1?'43.64':'0.00',sourcing_no_settle:false}];
     const expenses=[{id:'demo-expense-'+index,business_date:order.businessDate,category:'goods',label:'演示商品供货款',amount_cny:index===1?'150.00':order.customProductCost,counterparty:'演示供货方',item_id:items[0].id,note:'虚构成本资料',voided_at:null},{id:'demo-labor-'+index,business_date:order.businessDate,category:'design',label:'演示雕刻工费',amount_cny:order.laborCost,counterparty:'演示加工方',item_id:items[0].id,voided_at:null},{id:'demo-shipping-'+index,business_date:index===2?today:order.businessDate,category:'shipping',label:'演示运费',amount_cny:order.shippingCost,counterparty:'演示承运方',voided_at:null}];
     if(index===1)expenses.push({id:'demo-sourcing-1',business_date:order.businessDate,category:'sourcing',label:'市场购入替代翡翠成品',amount_cny:'250.00',counterparty:'演示市场商家',item_id:items[0].id,note:'原石不满足加工需求，采购成品交付客户',voided_at:null});
-    return {order:raw,legacy:false,details:{personaName:order.personaName,personaCode:order.personaCode,liveRoomCode:order.liveRoomCode,hostName:order.hostName,customerCode:order.customerCode,operatorName:order.operatorName,source:'演示直播间',customerCurrency:cur,customerDue:due,baseCustomerDue:index===1?'2300.00':index===2?'120.00':due,shippedOn:order.status==='shipped'||index===2?today:null,version:1},items,charges,payments:payments.filter(p=>p.order_id===order.id),expenses,attachments:index===2?[{id:'demo-ship-proof',item_id:null,filename:'ship.png',mime_type:'image/png',kind:'shipping_proof',url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}]:[],paid,balance:money(cents(due)-cents(paid)),expenseTotal:sumMoney(expenses,'amount_cny')};
+    const attachments=index===0
+      ?[{id:'demo-card-0',item_id:'demo-item-0',filename:'DEMO-A-001-开单卡.svg',mime_type:'image/svg+xml',kind:'card',url:demoCardSvg(order.orderRef,'D367-32-A','莫西沙冰种手镯料 / 木那晴水挂件料','1290.50')}]
+      :index===2
+        ?[{id:'demo-card-2',item_id:'demo-item-2',filename:'DEMO-B-001-开单卡.svg',mime_type:'image/svg+xml',kind:'card',url:demoCardSvg(order.orderRef,'DEMO-JADE-3','演示成品 · 冰糯平安扣','850.00')},{id:'demo-ship-proof',item_id:null,filename:'DEMO-B-001-快递凭证.svg',mime_type:'image/svg+xml',kind:'shipping_proof',url:demoShipProofSvg(order.orderRef)}]
+        :[];
+    return {order:raw,legacy:false,details:{personaName:order.personaName,personaCode:order.personaCode,liveRoomCode:order.liveRoomCode,hostName:order.hostName,customerCode:order.customerCode,operatorName:order.operatorName,source:'演示直播间',customerCurrency:cur,customerDue:due,baseCustomerDue:index===1?'2300.00':index===2?'120.00':due,shippedOn:order.status==='shipped'||index===2?today:null,version:1},items,charges,payments:payments.filter(p=>p.order_id===order.id),expenses,attachments,paid,balance:money(cents(due)-cents(paid)),expenseTotal:sumMoney(expenses,'amount_cny')};
   }
   function reportHistory(query) {
     if (!['cs','cs_supervisor'].includes(role)) return json({error:'当前身份不能查看客服填报历史'},403);
@@ -722,6 +732,53 @@
         const next=window.CmsWarehouse.apply(warehouseState(),body,{role,today,actor:currentUser().displayName,orders,records:withShippingProofs(orders.map(orderRecord)),expenses:payables().expenses,references:allPaymentReferences(),id:'wh-'+Date.now()+'-'+Math.random().toString(36).slice(2,9),now:new Date().toISOString()});
         window.sessionStorage.setItem(warehouseKey,JSON.stringify(next));return json(snapshot());
       }catch(error){return json({error:error.message||'Warehouse request failed'},error.status||400);}
+    }
+    const warehouseOrderMatch=path.match(/^\/api\/demo\/warehouse\/orders\/([^/]+)$/);
+    if(warehouseOrderMatch){
+      if(!['warehouse','finance'].includes(role))return json({error:'仅库房与财务可访问结账台账'},403);
+      if(method!=='GET')return json({error:'库房订单详情仅支持只读查看，无修改权限'},403);
+      if(!window.CmsWarehouse)return json({error:'Warehouse module unavailable'},503);
+      const orderId=decodeURIComponent(warehouseOrderMatch[1]);
+      const state=warehouseState();if(!Array.isArray(state.lines))state.lines=[];if(!Array.isArray(state.batches))state.batches=[];
+      const records=withShippingProofs(orders.map(orderRecord));
+      const flow=window.CmsWarehouse.project(records,state);
+      const visible=flow.queue.some(item=>item.orderId===orderId)||flow.lines.some(line=>line.orderId===orderId)||(state.bills||[]).some(bill=>bill.orderId===orderId);
+      const record=visible?records.find(row=>row.order&&row.order.id===orderId):null;
+      if(!record)return json({error:'订单不存在或不在库房核对范围'},404);
+      const o=record.order,d=record.details||{};
+      const items=record.items||[],charges=(record.charges||[]).filter(c=>!c.voided_at),validPays=(record.payments||[]).filter(p=>!p.voided_at&&p.verify_status!=='rejected');
+      const basePriceCny=items.length?sumMoney(items,'price_cny'):o.amount;
+      const buyingFeeCny=items.length?sumMoney(items,'buying_fee_cny'):'0.00';
+      const afterSaleDueCny=sumMoney(charges,'amount_cny');
+      const orderTotalCny=money(cents(basePriceCny)+cents(buyingFeeCny)+cents(afterSaleDueCny));
+      const baseCustomerDue=d.baseCustomerDue||o.amount;
+      const chargeDue=sumMoney(charges,'customer_amount');
+      const customerTotalDue=money(cents(baseCustomerDue)+cents(chargeDue));
+      const basePays=validPays.filter(p=>!p.after_sale_charge_id),chargePays=validPays.filter(p=>!!p.after_sale_charge_id);
+      const basePaid=sumMoney(basePays,'credit_amount'),chargePaid=sumMoney(chargePays,'credit_amount');
+      const customerPaid=sumMoney(validPays,'credit_amount');
+      const balCents=cents(customerTotalDue)-cents(customerPaid);
+      const customerBalance=money(balCents>0n?balCents:0n);
+      const basePaymentCount=basePays.length;
+      const hasSplitPayment=basePays.some(p=>p.purpose==='deposit'||p.purpose==='balance');
+      const hasFullPayment=basePays.some(p=>p.purpose==='full');
+      const baseSettled=cents(baseCustomerDue)>0n&&cents(basePaid)>=cents(baseCustomerDue);
+      const aftersalesDue=cents(chargeDue)>cents(chargePaid);
+      let settlementLabel='待付款';
+      if(o.cancelled)settlementLabel='已跑单';
+      else if(o.status==='refunded')settlementLabel='已退款';
+      else if(balCents<=0n&&cents(customerTotalDue)>0n)settlementLabel=(basePaymentCount===1&&hasFullPayment&&!hasSplitPayment&&cents(chargeDue)===0n)?'已全款结清':'已结清';
+      else if(baseSettled&&aftersalesDue)settlementLabel='主单已结清 · 售后待收';
+      else if(cents(customerPaid)>0n)settlementLabel='待补尾款';
+      const atts=record.attachments||[];
+      return json({
+        order:{id:o.id,orderRef:o.order_ref,businessDate:o.business_date,customerLabel:o.customer_label,operatorName:d.operatorName||'',personaName:d.personaName||'',liveRoomCode:d.liveRoomCode||'',hostName:d.hostName||'',dealChannel:d.dealChannel==='private'?'private':'live',status:o.status,cancelled:!!o.cancelled,shippedOn:d.shippedOn||null,note:o.note||'',materialCostCny:o.material_cost_cny??null,materialLotNo:o.material_lot_no||'',customerCurrency:d.customerCurrency||'CNY'},
+        statusFacts:{cancelled:!!o.cancelled,status:o.status,customerDue:baseCustomerDue,basePaid,basePaymentCount,hasSplitPayment,hasFullPayment,shippedOn:d.shippedOn||null,chargeDue,chargePaid,hasSourcingNoSettle:items.some(i=>!!i.sourcing_no_settle),currency:d.customerCurrency||'CNY'},
+        summary:{basePriceCny,buyingFeeCny,afterSaleDueCny,orderTotalCny,customerCurrency:d.customerCurrency||'CNY',customerTotalDue,customerPaid,customerBalance,settlementLabel},
+        items:items.map(i=>({id:i.id,label:i.label,materialRef:i.material_ref||'',kind:i.kind,priceCny:i.price_cny,buyingFeeCny:i.buying_fee_cny||'0.00',sourcingNoSettle:!!i.sourcing_no_settle,referenceCny:i.kind==='service'?null:(o.material_cost_cny??null)})),
+        cardAttachments:atts.filter(a=>a.kind==='card').map(a=>({id:a.id,itemId:a.item_id||null,filename:a.filename||'开单卡原图',url:a.url||''})),
+        shippingAttachments:atts.filter(a=>a.kind==='shipping_proof').map(a=>({id:a.id,filename:a.filename||'快递记录截图',url:a.url||''}))
+      });
     }
     if(path==='/api/demo/order-followups'){
       if(role!=='cs_supervisor')return json({error:'仅客服主管可管理本组订单跟进'},403);

@@ -16,6 +16,7 @@
  }
  function trigger(kind,record){return kind==='material'?'已付全款 · 非PH 自动推入':'已发货 '+record.details.shippedOn+' 自动推入';}
  function shippingProofs(record){return ((record&&record.attachments)||[]).filter(row=>row.kind==='shipping_proof').map(row=>({id:row.id,url:row.url||''}));}
+ function cardPhoto(record,itemId){const cards=((record&&record.attachments)||[]).filter(row=>row.kind==='card');return cards.find(row=>row.item_id===itemId)||cards.find(row=>!row.item_id)||cards[0]||null;}
  function findRecord(records,line){return (records||[]).find(record=>record.order&&record.order.id===line.orderId);}
  function offset(line,records){
   if(line.status!=='batched'||line.queueKind==='other')return '';
@@ -50,7 +51,8 @@
     const kind=qualifies(record,item);
     if(!kind||held.has(item.id))continue;
     if(bills.some(bill=>bill.status!=='rejected'&&bill.orderId===record.order.id&&bill.materialRef===item.material_ref&&['goods','sourcing'].includes(bill.category)))continue;
-    queue.push({key:item.id,orderId:record.order.id,itemId:item.id,queueKind:kind,label:item.label,materialRef:item.material_ref||'',referenceCny:record.order.material_cost_cny||null,customerLabel:record.order.customer_label,operatorName:record.details.operatorName||'',orderRef:record.order.order_ref,triggerLabel:trigger(kind,record),attachmentId:null,shippingProofs:kind==='finished'?shippingProofs(record):[],businessDate:record.order.business_date});
+    const card=cardPhoto(record,item.id);
+    queue.push({key:item.id,orderId:record.order.id,itemId:item.id,queueKind:kind,label:item.label,materialRef:item.material_ref||'',referenceCny:record.order.material_cost_cny||null,customerLabel:record.order.customer_label,operatorName:record.details.operatorName||'',orderRef:record.order.order_ref,triggerLabel:trigger(kind,record),attachmentId:card?card.id:null,attachmentUrl:card&&card.url?card.url:null,shippingProofs:kind==='finished'?shippingProofs(record):[],businessDate:record.order.business_date});
    }
   }
   const visible=lines.flatMap(line=>{
@@ -59,7 +61,8 @@
     const record=findRecord(records,line),item=record&&(record.items||[]).find(row=>row.id===line.itemId);
     if(!qualifies(record,item))return [];
    }
-   return [{...line,offsetNote:offset(line,records),shippingProofs:line.queueKind==='finished'?shippingProofs(findRecord(records,line)):[]}];
+   const record=findRecord(records,line),card=cardPhoto(record,line.itemId);
+   return [{...line,attachmentId:line.attachmentId||(card?card.id:null),attachmentUrl:line.attachmentUrl||(card&&card.url?card.url:null),offsetNote:offset(line,records),shippingProofs:line.queueKind==='finished'?shippingProofs(record):[]}];
   });
   return {queue,lines:visible,batches:batches.map(batch=>({...batch,lineIds:visible.filter(line=>line.batchId===batch.id).map(line=>line.id)}))};
  }
@@ -79,7 +82,8 @@
     const open=next.lines.find(line=>line.itemId===item.id&&(line.status==='priced'||line.status==='batched'));
     if(open&&open.status==='batched')fail('这笔货已在结算单中',409);
     const amount=cents(input.amount);if(amount<=0n)fail('结算金额必须大于0');
-    const saved={queueKind:kind,orderId:record.order.id,itemId:item.id,orderRef:record.order.order_ref,label:item.label,materialRef:item.material_ref||'',referenceCny:record.order.material_cost_cny||null,customerLabel:record.order.customer_label,operatorName:record.details.operatorName||'',triggerLabel:trigger(kind,record),attachmentId:null,counterparty:text(input.counterparty,'结算供应商'),amount:money(amount),date:date(input.date,today),status:'priced',batchId:null,version:(open?.version||0)+1,requestKey,source:'auto'};
+    const card=cardPhoto(record,item.id);
+    const saved={queueKind:kind,orderId:record.order.id,itemId:item.id,orderRef:record.order.order_ref,label:item.label,materialRef:item.material_ref||'',referenceCny:record.order.material_cost_cny||null,customerLabel:record.order.customer_label,operatorName:record.details.operatorName||'',triggerLabel:trigger(kind,record),attachmentId:card?card.id:null,attachmentUrl:card&&card.url?card.url:null,counterparty:text(input.counterparty,'结算供应商'),amount:money(amount),date:date(input.date,today),status:'priced',batchId:null,version:(open?.version||0)+1,requestKey,source:'auto'};
     if(saved.date<record.order.business_date)fail('费用日期不能早于开单日期');
     if(open)Object.assign(open,saved);else next.lines.push({id, ...saved});
     return next;

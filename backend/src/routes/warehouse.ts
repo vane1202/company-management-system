@@ -8,7 +8,7 @@ import { HttpError } from "../types.js";
 import { amount, dateField, hashPayload, textField, uuid } from "../lib/commerce.js";
 import { centsToMoney, moneyToCents } from "../lib/money.js";
 import { writeAudit } from "../audit.js";
-import { isWarehouseQueueAction, loadWarehouseFlow, mutateWarehouseQueue, warehouseAttachmentVisible } from "./warehouseQueue.js";
+import { isWarehouseQueueAction, loadWarehouseFlow, loadWarehouseOrderDetail, mutateWarehouseQueue, warehouseAttachmentVisible } from "./warehouseQueue.js";
 
 const kinds: Record<string, string> = { goods: "原石出库", sourcing: "售后接待", labor: "加工雕刻", design: "设计", accessory: "配件", certificate: "证书", box: "包装", shipping: "运费", other: "其他对外结账" };
 type Bill = {
@@ -179,11 +179,21 @@ export function createWarehouseRouter(db: Pool, config: AppConfig) {
     try {
       const orderId = uuid(req.params.orderId), attachmentId = uuid(req.params.attachmentId);
       if (!(await warehouseAttachmentVisible(db, orderId))) throw new HttpError(404, "图片不存在");
-      const row = (await db.query("SELECT mime_type,image_bytes FROM order_attachments WHERE order_id=$1 AND id=$2", [orderId, attachmentId])).rows[0];
+      const row = (await db.query("SELECT mime_type,image_bytes FROM order_attachments WHERE order_id=$1 AND id=$2 AND kind IN ('card','shipping_proof')", [orderId, attachmentId])).rows[0];
       if (!row) throw new HttpError(404, "图片不存在");
       res.set({"Content-Type": row.mime_type, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}).send(row.image_bytes);
     } catch (error) { next(error); }
   });
+  router.get("/orders/:id", (req, res, next) => {
+    try {
+      const orderId = uuid(req.params.id);
+      void withTransaction(db, (client) => loadWarehouseOrderDetail(client, orderId, req.baseUrl), true)
+        .then((data) => res.set("Cache-Control", "private, no-store").json(data))
+        .catch(next);
+    } catch (error) { next(error); }
+  });
+  router.all("/orders/:id", (_req, _res, next) => next(new HttpError(403, "库房订单详情仅支持只读查看，无修改权限")));
+  router.all("/orders/:id/*", (_req, _res, next) => next(new HttpError(403, "库房订单详情仅支持只读查看，无修改权限")));
   router.get("/", (req, res, next) => {
     void withTransaction(db, (client) => snapshot(client, req.actor!.role === "finance"), true)
       .then((data) => res.set("Cache-Control", "private, no-store").json(data))

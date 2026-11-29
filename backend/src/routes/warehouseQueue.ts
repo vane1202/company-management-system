@@ -5,7 +5,8 @@ import type { AppConfig } from "../config.js";
 import { HttpError } from "../types.js";
 import { writeAudit } from "../audit.js";
 import { amount, dateField, hashPayload, textField, uuid } from "../lib/commerce.js";
-import { centsToMoney, moneyToCents } from "../lib/money.js";
+import { addMoney, centsToMoney, moneyToCents } from "../lib/money.js";
+import { liveRoomSql } from "../lib/liveRoomIdentity.js";
 import { businessToday } from "../lib/dates.js";
 
 const queueActions = new Set(["price", "manual", "pack", "recall", "resubmitBatch", "batchReview", "markPaid"]);
@@ -295,10 +296,144 @@ export async function mutateWarehouseQueue(client: PoolClient, req: Request, con
 export async function warehouseAttachmentVisible(db: Pool | PoolClient, orderId: string) {
   const line = await db.query("SELECT 1 FROM warehouse_lines WHERE order_id=$1 LIMIT 1", [orderId]);
   if (line.rowCount) return true;
+  const bill = await db.query("SELECT 1 FROM warehouse_bills WHERE order_id=$1 LIMIT 1", [orderId]);
+  if (bill.rowCount) return true;
   const queue = await db.query(`SELECT 1 FROM order_items i JOIN orders o ON o.id=i.order_id JOIN order_details d ON d.order_id=o.id
     WHERE o.id=$1 AND i.kind IN ('material','finished') AND o.status<>'refunded'
       AND NOT EXISTS (SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL)
       AND ((i.kind='material' AND NOT COALESCE(i.sourcing_no_settle,FALSE) AND d.customer_due + COALESCE((SELECT sum(c.customer_amount) FROM order_charges c WHERE c.order_id=o.id AND c.voided_at IS NULL),0) - COALESCE((SELECT sum(p.credit_amount) FROM customer_payments p WHERE p.order_id=o.id AND p.voided_at IS NULL AND p.verify_status <> 'rejected'),0) <= 0)
         OR (i.kind='finished' AND d.shipped_on IS NOT NULL)) LIMIT 1`, [orderId]);
   return !!queue.rowCount;
+}
+
+/** 库房/财务只读订单核对详情（严禁返回付款账户、流水号及客户付款凭证）。 */
+export async function loadWarehouseOrderDetail(client: PoolClient, orderId: string, baseUrl: string) {
+  if (!(await warehouseAttachmentVisible(client, orderId))) throw new HttpError(404, "订单不存在或不在库房核对范围");
+  const head = (await client.query(`SELECT o.id, o.order_ref AS "orderRef", o.business_date AS "businessDate",
+    o.customer_label AS "customerLabel", o.amount::numeric(14,2)::text AS amount, o.status, COALESCE(o.note,'') AS note,
+    o.material_cost_cny::numeric(14,2)::text AS "materialCostCny", COALESCE(o.material_lot_no,'') AS "materialLotNo",
+    EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled,
+    COALESCE(d.operator_name,'') AS "operatorName", COALESCE(d.persona_name,'') AS "personaName",
+    ${liveRoomSql("d.live_room_code")} AS "liveRoomCode", COALESCE(d.host_name,'') AS "hostName",
+    COALESCE(d.deal_channel,'live') AS "dealChannel", COALESCE(d.customer_currency,'CNY') AS "customerCurrency",
+    d.customer_due::numeric(14,2)::text AS "baseCustomerDue", d.shipped_on AS "shippedOn"
+    FROM orders o LEFT JOIN order_details d ON d.order_id=o.id WHERE o.id=$1`, [orderId])).rows[0];
+  if (!head) throw new HttpError(404, "订单不存在");
+  const items = (await client.query(`SELECT id, label, COALESCE(material_ref,'') AS "materialRef", kind,
+    price_cny::numeric(14,2)::text AS "priceCny", buying_fee_cny::numeric(14,2)::text AS "buyingFeeCny",
+    COALESCE(sourcing_no_settle,FALSE) AS "sourcingNoSettle"
+    FROM order_items WHERE order_id=$1 ORDER BY id`, [orderId])).rows as {
+      id: string; label: string; materialRef: string; kind: string; priceCny: string; buyingFeeCny: string; sourcingNoSettle: boolean;
+    }[];
+  const chargeRow = (await client.query(`SELECT
+    COALESCE(sum(amount_cny),0)::numeric(14,2)::text AS "chargeCny",
+    COALESCE(sum(customer_amount),0)::numeric(14,2)::text AS "chargeDue"
+    FROM order_charges WHERE order_id=$1 AND voided_at IS NULL`, [orderId])).rows[0];
+  const payRow = (await client.query(`SELECT
+    COALESCE(sum(credit_amount),0)::numeric(14,2)::text AS "totalPaid",
+    COALESCE(sum(credit_amount) FILTER (WHERE after_sale_charge_id IS NULL),0)::numeric(14,2)::text AS "basePaid",
+    count(*) FILTER (WHERE after_sale_charge_id IS NULL)::int AS "basePaymentCount",
+    COALESCE(bool_or(after_sale_charge_id IS NULL AND purpose IN ('deposit','balance')),FALSE) AS "hasSplitPayment",
+    COALESCE(bool_or(after_sale_charge_id IS NULL AND purpose='full'),FALSE) AS "hasFullPayment",
+    COALESCE(sum(credit_amount) FILTER (WHERE after_sale_charge_id IS NOT NULL),0)::numeric(14,2)::text AS "chargePaid"
+    FROM customer_payments WHERE order_id=$1 AND voided_at IS NULL AND verify_status <> 'rejected'`, [orderId])).rows[0];
+  const attachments = (await client.query(`SELECT id, item_id AS "itemId", COALESCE(filename,'') AS filename, kind
+    FROM order_attachments WHERE order_id=$1 AND kind IN ('card','shipping_proof') ORDER BY created_at, id`, [orderId])).rows as {
+      id: string; itemId: string | null; filename: string; kind: "card" | "shipping_proof";
+    }[];
+
+  const materialCostCny = moneyText(head.materialCostCny);
+  const basePriceCny = items.length ? addMoney(items.map((row) => row.priceCny)) : (moneyText(head.amount) || "0.00");
+  const buyingFeeCny = items.length ? addMoney(items.map((row) => row.buyingFeeCny)) : "0.00";
+  const afterSaleDueCny = moneyText(chargeRow?.chargeCny) || "0.00";
+  const orderTotalCny = addMoney([basePriceCny, buyingFeeCny, afterSaleDueCny]);
+  const customerCurrency = String(head.customerCurrency || "CNY");
+  const baseCustomerDue = moneyText(head.baseCustomerDue) ?? (moneyText(head.amount) || "0.00");
+  const chargeDue = moneyText(chargeRow?.chargeDue) || "0.00";
+  const chargePaid = moneyText(payRow?.chargePaid) || "0.00";
+  const basePaid = moneyText(payRow?.basePaid) || "0.00";
+  const customerPaid = moneyText(payRow?.totalPaid) || "0.00";
+  const customerTotalDueCents = moneyToCents(baseCustomerDue) + moneyToCents(chargeDue);
+  const customerTotalDue = centsToMoney(customerTotalDueCents);
+  const balanceCents = customerTotalDueCents - moneyToCents(customerPaid);
+  const customerBalance = centsToMoney(balanceCents > 0n ? balanceCents : 0n);
+  const cancelled = Boolean(head.cancelled);
+  const refunded = head.status === "refunded";
+  const basePaymentCount = Number(payRow?.basePaymentCount ?? 0);
+  const hasSplitPayment = Boolean(payRow?.hasSplitPayment);
+  const hasFullPayment = Boolean(payRow?.hasFullPayment);
+  const hasSourcingNoSettle = items.some((row) => row.sourcingNoSettle);
+  const shippedOn = day(head.shippedOn);
+  const baseSettled = moneyToCents(baseCustomerDue) > 0n && moneyToCents(basePaid) >= moneyToCents(baseCustomerDue);
+  const aftersalesDue = moneyToCents(chargeDue) > moneyToCents(chargePaid);
+
+  let settlementLabel = "待付款";
+  if (cancelled) settlementLabel = "已跑单";
+  else if (refunded) settlementLabel = "已退款";
+  else if (balanceCents <= 0n && customerTotalDueCents > 0n) {
+    settlementLabel = basePaymentCount === 1 && hasFullPayment && !hasSplitPayment && moneyToCents(chargeDue) === 0n ? "已全款结清" : "已结清";
+  } else if (baseSettled && aftersalesDue) settlementLabel = "主单已结清 · 售后待收";
+  else if (moneyToCents(customerPaid) > 0n) settlementLabel = "待补尾款";
+
+  const prefix = baseUrl.replace(/\/$/, "");
+  const cardAttachments = attachments
+    .filter((row) => row.kind === "card")
+    .map((row) => ({ id: row.id, itemId: row.itemId, filename: row.filename || "开单卡原图", url: `${prefix}/attachments/${orderId}/${row.id}` }));
+  const shippingAttachments = attachments
+    .filter((row) => row.kind === "shipping_proof")
+    .map((row) => ({ id: row.id, filename: row.filename || "快递记录截图", url: `${prefix}/attachments/${orderId}/${row.id}` }));
+
+  return {
+    order: {
+      id: String(head.id),
+      orderRef: String(head.orderRef),
+      businessDate: day(head.businessDate) || "",
+      customerLabel: String(head.customerLabel || ""),
+      operatorName: String(head.operatorName || ""),
+      personaName: String(head.personaName || ""),
+      liveRoomCode: String(head.liveRoomCode || ""),
+      hostName: String(head.hostName || ""),
+      dealChannel: head.dealChannel === "private" ? "private" : "live",
+      status: String(head.status || ""),
+      cancelled,
+      shippedOn,
+      note: String(head.note || ""),
+      materialCostCny,
+      materialLotNo: String(head.materialLotNo || ""),
+      customerCurrency
+    },
+    statusFacts: {
+      cancelled,
+      status: String(head.status || ""),
+      customerDue: baseCustomerDue,
+      basePaid,
+      basePaymentCount,
+      hasSplitPayment,
+      hasFullPayment,
+      shippedOn,
+      chargeDue,
+      chargePaid,
+      hasSourcingNoSettle,
+      currency: customerCurrency
+    },
+    summary: {
+      basePriceCny,
+      buyingFeeCny,
+      afterSaleDueCny,
+      orderTotalCny,
+      customerCurrency,
+      customerTotalDue,
+      customerPaid,
+      customerBalance,
+      settlementLabel
+    },
+    items: items.map((row) => ({
+      ...row,
+      priceCny: moneyText(row.priceCny) || "0.00",
+      buyingFeeCny: moneyText(row.buyingFeeCny) || "0.00",
+      referenceCny: row.kind === "service" ? null : materialCostCny
+    })),
+    cardAttachments,
+    shippingAttachments
+  };
 }
