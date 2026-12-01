@@ -15,8 +15,8 @@ export function CsFillOverview({data, fans, preset, onPreset, fanError}: {
   const commission = confirmed ?? estimate?.amount;
   const invalid = fans?.invalid;
   const channels = [
-    { label: "直播间成交", count: data?.liveCount, amount: data?.liveAmount },
-    { label: "客服私推", count: data?.privateCount, amount: data?.privateAmount },
+    { label: "直播间", count: data?.liveCount, amount: data?.liveAmount },
+    { label: "私推", count: data?.privateCount, amount: data?.privateAmount },
   ];
   return <section className="cs-fill-overview" aria-label="个人看板">
     <article className="card">
@@ -40,7 +40,7 @@ export function CsFillOverview({data, fans, preset, onPreset, fanError}: {
       <div className="cs-overview-metric">有效开单 <strong>{data ? data.orderCount + " 单" : "—"}</strong></div>
       <dl className="cs-sales-breakdown">
         {channels.map(({label, count, amount}) =>
-          <div key={label}><dt>{label}</dt><dd>{count != null ? count + " 单" : "—"}</dd><dd>{yuan(amount).replace("¥", "")}</dd></div>)}
+          <div key={label}><dt>{label}<span>{count != null ? `${count}单` : "—"}</span></dt><dd>{yuan(amount).replace("¥", "")}</dd></div>)}
       </dl>
     </article>
     <article className="card">

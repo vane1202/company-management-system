@@ -350,11 +350,21 @@
 :root main.customer-fill .cs-fill-overview .hint { margin:0; color:#4d6b63; }
 :root main.customer-fill .cs-fill-overview dl { display:grid; gap:6px; margin:2px 0 0; }
 :root main.customer-fill .cs-fill-overview dd { margin:0; font-variant-numeric:tabular-nums; }
-:root main.customer-fill .cs-sales-breakdown > div {
-  display:grid; grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr); gap:6px; align-items:baseline; font-size:13px;
+:root main.customer-fill .cs-fill-overview .cs-sales-breakdown {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
 }
-:root main.customer-fill .cs-sales-breakdown dd { text-align:right; }
-:root main.customer-fill .cs-sales-breakdown dd:last-child { overflow-wrap:anywhere; }
+:root main.customer-fill .cs-fill-overview .cs-sales-breakdown > div {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; min-width:0; padding:6px 10px;
+  border-radius:9px; background:rgba(255,255,255,0.72); border:1px solid #d4e4de; color:#3a5750; font-size:13px;
+}
+:root main.customer-fill .cs-fill-overview .cs-sales-breakdown dt {
+  display:flex; align-items:baseline; gap:6px; min-width:0; white-space:nowrap;
+}
+:root main.customer-fill .cs-fill-overview .cs-sales-breakdown dt span { font-variant-numeric:tabular-nums; }
+:root main.customer-fill .cs-fill-overview .cs-sales-breakdown dd {
+  min-width:0; max-width:100%; margin-left:auto; text-align:right; overflow-wrap:anywhere;
+  font-weight:650; font-variant-numeric:tabular-nums; color:#0f2e28;
+}
 :root main.customer-fill .cs-commission-status {
   padding:2px 8px; border-radius:var(--r-pill); background:rgba(20, 63, 55, 0.1); color:#143f37; font-size:12px; font-weight:600;
 }
@@ -375,7 +385,7 @@
 
 :root main.customer-fill .cs-fans-period { flex-wrap:nowrap; gap:3px; }
 :root main.customer-fill .cs-fans-period button { min-height:36px; min-width:36px; padding:2px 8px; white-space:nowrap; font-size:12px; background:rgba(255,255,255,0.78); border-color:#c3d8d0; color:#214a41; }
-:root main.customer-fill .cs-fill-overview .cs-fans-breakdown { grid-template-columns:repeat(2,minmax(0,1fr)); }
+:root main.customer-fill .cs-fill-overview .cs-fans-breakdown { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 :root main.customer-fill .cs-fill-overview .cs-fans-breakdown > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 5px; padding:6px 10px; border-radius:9px; background:rgba(255,255,255,0.72); border:1px solid #d4e4de; color:#3a5750; font-size:13px; }
 :root main.customer-fill .cs-fill-overview .cs-fans-breakdown dd { font-weight:650; color:#0f2e28; }
 
@@ -396,18 +406,16 @@
   :root main.customer-fill .cs-fans-period button { min-height:28px; min-width:34px; padding:2px 9px; font-size:12px; }
   :root main.customer-fill .cs-overview-metric { font-size:14px; gap:4px 8px; }
   :root main.customer-fill .cs-overview-metric strong { font-size:clamp(22px, 6.2vw, 26px); line-height:1.15; }
-  :root main.customer-fill .cs-fill-overview .cs-fans-breakdown { margin-top:auto; gap:6px; }
+  :root main.customer-fill .cs-fill-overview .cs-fans-breakdown { margin-top:auto; gap:8px; }
   :root main.customer-fill .cs-fill-overview .cs-fans-breakdown > div {
     padding:7px 11px; border-radius:9px; font-size:13px;
   }
-  :root main.customer-fill .cs-fill-overview .cs-sales-breakdown { margin-top:auto; gap:6px; }
+  :root main.customer-fill .cs-fill-overview .cs-sales-breakdown { margin-top:auto; gap:8px; }
   :root main.customer-fill .cs-fill-overview .cs-sales-breakdown > div {
-    padding:7px 11px; border-radius:9px;
-    background:rgba(255,255,255,0.72); border:1px solid #d4e4de;
-    color:#3a5750; font-size:13px;
+    padding:8px 9px; font-size:12px;
   }
-  :root main.customer-fill .cs-fill-overview .cs-sales-breakdown dd:last-child {
-    font-weight:650; color:#0f2e28;
+  :root main.customer-fill .cs-fill-overview .cs-sales-breakdown dd {
+    font-size:12.5px;
   }
   :root main.customer-fill .cs-fill-overview .card:last-child .cs-overview-metric {
     margin-block:auto;
