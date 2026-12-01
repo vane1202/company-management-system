@@ -1,0 +1,66 @@
+.cs-order-customer { display: grid; gap: 8px; margin: 10px 0; }
+.cs-order-customer :is(h3, p) { margin: 0; }
+.cs-order-customer .commerce-line strong { min-width: 0; overflow-wrap: anywhere; }
+.cs-order-customer input { width: 100%; }
+.cs-order-customer-list { display: grid; gap: 5px; max-height: min(36dvh, 260px); overflow: auto; }
+.cs-order-customer-list button { display: flex; justify-content: space-between; gap: 8px; text-align: left; min-width: 0; }
+.cs-order-customer-list button strong { overflow-wrap: anywhere; }
+.cs-order-customer-list small, .cs-order-count-wrap, .cs-deal-form { font-variant-numeric: tabular-nums; }
+.cs-order-customer-list small { white-space: nowrap; }
+.cs-order-count-wrap { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; white-space: nowrap; }
+.cs-order-count { padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #f1f4f3; color: var(--muted); }
+.cs-order-count[data-count="one"] { background: var(--jade-light); color: var(--jade-dark); }
+.cs-order-count[data-count="repeat"] { background: #f8efdc; color: #81501c; }
+.cs-perf-create > button { white-space: nowrap; }
+
+.fill-drawer.deal-drawer-root {
+  overflow: hidden;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.deal-drawer-root > .fill-drawer-body {
+  height: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+:root .deal-drawer-root .fill-drawer-body > header h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 26px;
+}
+
+.deal-drawer-root .fill-drawer-body :is(label, .field) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+}
+
+.deal-drawer-root .fill-drawer-body :is(.grid.two, .item-pair) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.deal-drawer-root .fill-drawer-body :is(.grid.two, .item-pair) > * {
+  min-width: 0;
+}
+
+.deal-drawer-root .fill-drawer-body :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 430px) {
+  main.customer-fill .cs-performance .cs-page-row { flex-wrap: wrap; }
+  .cs-perf-create > button { padding-inline: 8px; }
+}

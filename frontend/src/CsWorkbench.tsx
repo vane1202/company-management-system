@@ -1,3 +1,4 @@
+import { CustomerOrderDrawer } from "./CustomerOrderDrawer";
 import ReimbursementWorkspace from "./demo/ReimbursementWorkspace";
 import { useEffect, useState } from "react";
 import { api, type CsAccount, type Order, type User } from "./api";
@@ -168,7 +169,7 @@ export function CsWorkbench({
             orderRevision={orderRevision} onEdit={onEdit} onOrder={(id,tab)=>setDetail({id,tab})}/>}/>}
         {page==="invalid"&&<section className="card"><CsCustomerBook invalid today={today} user={user}/></section>}
         {isEmployeeAccount&&page==="reimbursements"&&<ReimbursementWorkspace today={today} mode="staff"/>}
-        {page==="performance"&&<CsPersonalPerformance today={today} onOpenOrder={id=>setDetail({id})}/>}
+        {page==="performance"&&<CsPersonalPerformance today={today} operator={user.displayName} onCustomerBook={()=>navigate("leads")} onOpenOrder={id=>setDetail({id})}/>}
       </div>
       {detail&&<OrderDetail key={detail.id} id={detail.id} today={today} canFill canCancel canDelete={false} canCorrectRoom={false}
         initialPayment={detail.tab==="payment"} initialAfterSales={detail.tab==="cost"}
@@ -203,9 +204,13 @@ function PersonalHome({today}:{today:string}) {
 
 function CsPersonalPerformance({
   today,
+  operator,
+  onCustomerBook,
   onOpenOrder
 }: {
   today: string;
+  operator: string;
+  onCustomerBook: () => void;
   onOpenOrder: (id: string) => void;
 }) {
   const [preset, setPreset] = useState<StandardPreset>("month");
@@ -248,6 +253,7 @@ function CsPersonalPerformance({
         <h2>个人业绩</h2>
         <span className="cs-count-pill" role="status">有效 <strong>{loading || error ? "—" : validOrders.length}</strong> 单</span>
         <button type="button" className="secondary cs-icon-btn" disabled={loading} onClick={() => void load()}>刷新</button>
+        <div className="cs-perf-create"><CustomerOrderDrawer today={today} operator={operator} onCustomerBook={onCustomerBook} onSaved={()=>{ void load(); }} /></div>
       </div>
       <div className="cs-perf-toolbar">
         <PeriodToolbar

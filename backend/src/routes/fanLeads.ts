@@ -55,15 +55,20 @@ export function createFanLeadsRouter(db:Pool,config:AppConfig){
     const page=Number(req.query.page??0);
     if(!Number.isSafeInteger(page)||page<0||page>10000)throw new HttpError(400,'页码无效');
     const invalid=req.query.invalid==='true';
-    const {rows}=await db.query(select.replace('SELECT l.*','SELECT l.*,latest.status,latest.cancelled')+`
-      LEFT JOIN LATERAL (SELECT o.status, EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled
-        FROM orders o WHERE o.customer_lead_id=l.id AND o.user_id=l.user_id
-        ORDER BY o.business_date DESC,o.created_at DESC,o.id LIMIT 1) latest ON TRUE
+    const {rows}=await db.query(select.replace('SELECT l.*','SELECT l.*,latest.status,latest.cancelled,latest.order_count')+`
+      LEFT JOIN LATERAL (
+        SELECT matched.status, matched.cancelled,
+          COUNT(*) FILTER (WHERE matched.status<>'refunded' AND NOT matched.cancelled) OVER ()::int AS order_count
+        FROM (SELECT o.id,o.status,o.business_date,o.created_at,
+          EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled
+          FROM orders o WHERE o.customer_lead_id=l.id AND o.user_id=l.user_id) matched
+        ORDER BY matched.business_date DESC,matched.created_at DESC,matched.id LIMIT 1
+      ) latest ON TRUE
       WHERE l.user_id=$1 AND l.voided_at IS NULL AND ($2='' OR strpos(lower(l.customer_label),lower($2))>0)
       AND ${invalid?supervisorConfirmed:`NOT ${supervisorConfirmed}`}
       ORDER BY l.received_on DESC,l.created_at DESC,l.id LIMIT 31 OFFSET $3`,[actor.id,term,page*30]);
     res.set('Cache-Control','private, no-store').json({rows:rows.slice(0,30).map(r=>({...serialize(r),
-      reviewedAt:invalid?r.invalid_reviewed_at:null,lastOrderStatus:r.status??null,lastOrderCancelled:Boolean(r.cancelled)})),hasMore:rows.length>30});
+      reviewedAt:invalid?r.invalid_reviewed_at:null,lastOrderStatus:r.status??null,lastOrderCancelled:Boolean(r.cancelled),order_count:Number(r.order_count??0)})),hasMore:rows.length>30});
   }catch(e){next(e);}});
   router.get('/personal-fans',async(req,res,next)=>{try{
     const actor=req.actor!;

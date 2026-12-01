@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Order, type User } from "./api";
 import { leadApi, type CustomerLead, type Lead } from "./leadApi";
-import { labelOrderStatus } from "./labels";
+import { CustomerOrderBadge, CustomerOrderDrawer } from "./CustomerOrderDrawer";
 import { yuan } from "./dashboardDisplay";
 import { OrderStatusTags } from "./OrderStatusTagView";
 import { apiOrderFacts, classifyOrderStatus } from "./orderStatusTags";
 import { toErrorMessage } from "./errors";
-import { CreateOrder, Field } from "./OrderWorkspace";
+import { Field } from "./OrderWorkspace";
 
 export function CsCustomerBook({invalid=false,today,user,revision=0,orderRevision=0,onEdit,onOrder}:{
   invalid?:boolean;today:string;user:User;revision?:number;orderRevision?:number;onEdit?:(lead:Lead)=>void;
@@ -24,7 +24,6 @@ export function CsCustomerBook({invalid=false,today,user,revision=0,orderRevisio
   const [saving,setSaving]=useState(false);
   const [orderId,setOrderId]=useState("");
   const [reason,setReason]=useState("");
-  const createDrawer=useRef<HTMLDialogElement>(null);
   const linkDrawer=useRef<HTMLDialogElement>(null);
   const needsOrders=Boolean(customer || openUnlinked);
 
@@ -71,7 +70,7 @@ export function CsCustomerBook({invalid=false,today,user,revision=0,orderRevisio
       <div className="actions">
         <button type="button" className="secondary" onClick={()=>onEdit?.(customer)}>跟进／修正</button>
         <button type="button" className="secondary" onClick={()=>{setOrderId("");setReason("");setOrderError("");linkDrawer.current?.showModal();}}>关联旧订单</button>
-        <button type="button" onClick={()=>createDrawer.current?.showModal()}>＋ 登记成交</button>
+        <CustomerOrderDrawer today={today} operator={user.displayName} customer={{id:customer.id,name:customer.customerLabel,date:customer.receivedOn}} onSaved={()=>update()} />
       </div>
     </header>
     <details className="card customer-profile" key={customer.id}>
@@ -98,11 +97,6 @@ export function CsCustomerBook({invalid=false,today,user,revision=0,orderRevisio
       </div>
     </article>;
     })}</div>
-    <dialog className="fill-drawer fill-order-drawer" ref={createDrawer} aria-label="登记成交"><div className="fill-drawer-body">
-      <header className="commerce-line"><h3>登记成交 · {customer.customerLabel}</h3><button type="button" className="secondary" onClick={()=>createDrawer.current?.close()}>关闭</button></header>
-      <CreateOrder today={today} operator={user.displayName} customerName={customer.customerLabel.slice(0,64)} customerLeadId={customer.id}
-        onSaved={id=>{createDrawer.current?.close();update();onOrder?.(id,"payment");}} />
-    </div></dialog>
     <dialog className="fill-drawer" ref={linkDrawer} aria-label="关联旧订单"><div className="fill-drawer-body">
       <header className="commerce-line"><h3>关联旧订单 · {customer.customerLabel}</h3><button type="button" className="secondary" disabled={saving} onClick={()=>linkDrawer.current?.close()}>关闭</button></header>
       <p className="notice">请按订单号和客户资料核对原单后再关联。</p>
@@ -139,7 +133,7 @@ export function CsCustomerBook({invalid=false,today,user,revision=0,orderRevisio
         row.contactStatus==="replied"?"正常沟通":row.contactStatus==="read_no_reply"?"已读不回":"未读／未回复";
       return <button type="button" className="secondary commerce-record" key={row.id} onClick={()=>{setCustomer(row);setOpenUnlinked(false);}}>
         <span><strong>{row.customerLabel}</strong><small>{subtitle} · {contact}</small></span>
-        <small>{row.lastOrderCancelled?"最近订单已跑单":row.lastOrderStatus?labelOrderStatus(row.lastOrderStatus):"暂无关联订单"} ›</small>
+        <CustomerOrderBadge count={row.order_count ?? 0} />
       </button>;
     })}</div>
     {(page>0||result?.hasMore)&&<div className="actions"><button type="button" className="secondary" disabled={!page} onClick={()=>setPage(n=>n-1)}>上一页</button>

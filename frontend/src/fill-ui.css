@@ -436,7 +436,7 @@
 main.customer-fill .cs-page-head { display:grid; gap:8px; }
 main.customer-fill .cs-page-row { display:flex; align-items:center; gap:8px; min-width:0; }
 :root main.customer-fill .cs-page-row { align-items:center; }
-:root main.customer-fill .cs-page-row h2 { margin:0; padding:0; border:0; font-size:18px; line-height:1; white-space:nowrap; align-self:center; }
+:root main.customer-fill .cs-page-row > h2 { margin:0; padding:0; border:0; font-size:18px; line-height:1; white-space:nowrap; align-self:center; }
 main.customer-fill .cs-count-pill { display:inline-flex; align-items:center; align-self:center; gap:3px; height:26px; margin:0; padding:0 10px; border-radius:999px; background:var(--jade-light); color:var(--jade-dark); font-size:12px; line-height:1; white-space:nowrap; }
 main.customer-fill .cs-count-pill strong { color:var(--jade-dark); font-weight:700; }
 main.customer-fill .cs-page-row .cs-icon-btn { margin-left:auto; }
@@ -470,7 +470,7 @@ main.customer-fill .reimbursement-workspace.is-staff .card, main.customer-fill .
   main.customer-fill .reimbursement-workspace.is-staff .cs-status-scroll .fin-pill { height:30px; min-height:30px; padding:0 11px; white-space:nowrap; flex-shrink:0; }
 }
 
-:root main.customer-fill.role-desk .card .cs-page-row h2 {
+:root main.customer-fill.role-desk .card .cs-page-row > h2 {
   margin: 0;
   padding: 0;
   border: 0;

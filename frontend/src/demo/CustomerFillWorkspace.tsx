@@ -1,7 +1,8 @@
+import { CustomerOrderBadge, CustomerOrderDrawer } from "../CustomerOrderDrawer";
 import ReimbursementWorkspace from "./ReimbursementWorkspace";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { CreateOrder, Field } from "../OrderWorkspace";
+import { Field } from "../OrderWorkspace";
 import { toErrorMessage } from "../errors";
 import { csFillPageFromPath, csFillPageIds, csFillPages, type CsFillPage } from "../fillEntries";
 import { DashboardIcon } from "../DashboardIcon";
@@ -16,7 +17,7 @@ import { CsFillOverview } from "../CsFillOverview";
 import OrderAfterSalesFill from "./OrderAfterSalesFill";
 import FanFillForm from "./FanFillForm";
 import { loadServiceDirectory, type FillAccount } from "./serviceDirectory";
-import { effectiveOrderCents, type CrmOrder, type CrmOrderDraft, centsToYuan, customerStatus, customerTags, invalidReasons, latestCustomerReview, useCustomerCrm, type CrmActor, type CrmCustomer, type SpendTier } from "./customerCrm";
+import { effectiveOrderCents, type CrmOrder, centsToYuan, customerStatus, customerTags, invalidReasons, latestCustomerReview, validOrderCount, useCustomerCrm, type CrmActor, type CrmCustomer, type SpendTier } from "./customerCrm";
 import CrmOrderHistory from "./CrmOrderHistory";
 import "./customer-fill.css";
 import "../fill-ui.css";
@@ -175,7 +176,7 @@ export default function CustomerFillWorkspace({ today }: { today: string }) {
     {actor&&page==="leads"&&customer&&<CustomerDetail key={customer.id} today={today} customer={customer} actor={actor} crm={crm} account={selected} onMessage={setNotice}/>}
     {actor&&page==="invalid"&&<DemoCustomerRows people={mine.filter(row=>confirmed.has(row.id))} state={crm.state} invalid/>}
     {page === "reimbursements" && <ReimbursementWorkspace today={today} mode="staff" />}
-    {actor && page === "performance" && <Performance today={today} employeeId={actor.employeeId} state={crm.state} onOpen={id=>{navigate("leads");setCustomerId(id);}} />}
+    {actor && page === "performance" && <Performance today={today} actor={actor} crm={crm} account={selected} customers={mine} onCustomerBook={()=>navigate("leads")} onOpen={id=>{navigate("leads");setCustomerId(id);}} />}
   </main>;
 }
 
@@ -190,7 +191,6 @@ function DemoCustomerRows({people,state,onOpen,invalid=false,plain=false}:{peopl
     {!rows.length&&<p className="notice">{invalid?"没有符合条件的已复核无效粉。":"没有符合条件的客户。"}</p>}
     <div className="commerce-list cs-customer-rows">{rows.map(row=>{
       const review=latestCustomerReview(state,row.id);
-      const latest=state.orders.filter(order=>order.customerId===row.id).sort((a,b)=>b.businessDate.localeCompare(a.businessDate))[0];
       const subtitle=[row.createdOn,row.channel==="ws"?"WhatsApp":row.channel==="ms"?"Messenger":row.source].filter(Boolean).join(" · ");
       if(invalid)return <article className="commerce-record" key={row.id}>
         <span><strong>{row.name}</strong><small>{subtitle}</small><small>{review?.note|| (review&&invalidReasons[review.reason])}</small></span>
@@ -198,7 +198,7 @@ function DemoCustomerRows({people,state,onOpen,invalid=false,plain=false}:{peopl
       </article>;
       return <button type="button" className="secondary commerce-record" key={row.id} onClick={()=>onOpen?.(row.id)}>
         <span><strong>{row.name}</strong><small>{subtitle} · {customerTags(state,row).join(" · ")}</small></span>
-        <small>{latest?latest.cancelled?"最近订单已冲抵":"有历史订单":"暂无订单"} ›</small>
+        <CustomerOrderBadge count={validOrderCount(state,row.id)} />
       </button>;
     })}</div>
   </Shell>;
@@ -214,7 +214,7 @@ function CustomerDetail({ today, customer, actor, crm, account, onMessage }: { t
     
       {!pending && !tags.includes("无效") && <InvalidRequest hasDeal={customerStatus(crm.state, customer) === "dealt"} onSubmit={(reason, note) => { crm.dispatch({ type: "requestInvalid", actor, customerId: customer.id, reason, note }); onMessage(reason === "custom" ? "已提交主管复核。确认前客户仍不是无效客资；若驳回会自动打上「尝试沟通」标识。" : "已按预设规则标记为无效客资。"); }} />}
     </details>
-    <section className="card"><h2>开单记录</h2><CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} room={account?.registeredRoomName ? {name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} /></details>}/><OrderPractice customerName={customer.name} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} onPractice={values => { crm.dispatch({ type: "addOrder", actor, customerId: customer.id, ...values }); onMessage("已按开单卡记入本次演练业绩。正式收款仍由财务登记。"); }} /></section>
+    <section className="card"><h2>开单记录</h2><CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} room={account?.registeredRoomName ? {name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} /></details>}/><CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage("已按开单卡记入本次演练业绩。正式收款仍由财务登记。"); }} /></section>
     
   </div>;
 }
@@ -223,19 +223,6 @@ const demoPerformanceTeams = [
   {id:"practice-team-2", name:"客服二组"},
   {id:"practice-team-zw", name:"志伟组"}
 ];
-
-function OrderPractice({ today, operator, room, onPractice, customerName }: { customerName:string; today: string; operator: string; room?: { name: string; host: string }; onPractice: (value: CrmOrderDraft) => void }) {
-  const drawer=useRef<HTMLDialogElement>(null);
-  const [error, setError] = useState("");
-  return <div>
-    <button type="button" onClick={()=>drawer.current?.showModal()}>＋ 登记一笔成交</button>
-    <dialog className="fill-drawer fill-order-drawer" ref={drawer} aria-label="登记一笔成交"><div className="fill-drawer-body">
-    <header className="commerce-line"><h2>登记一笔成交</h2><button type="button" className="secondary" onClick={()=>drawer.current?.close()}>关闭</button></header>
-    {error && <p className="error" role="alert">{error}</p>}
-    <CreateOrder customerName={customerName} practiceTeams={demoPerformanceTeams} today={today} operator={operator} registeredRoom={room} previewOnly onSaved={() => {}} onPractice={draft => { try { onPractice(draft); setError(""); drawer.current?.close(); } catch (cause) { setError(toErrorMessage(cause)); } }} />
-    </div></dialog>
-  </div>;
-}
 
 function InvalidRequest({ hasDeal, onSubmit }: { hasDeal: boolean; onSubmit: (reason: keyof typeof invalidReasons, note: string) => void }) {
   const drawer = useRef<HTMLDialogElement>(null);
@@ -259,7 +246,10 @@ function InvalidRequest({ hasDeal, onSubmit }: { hasDeal: boolean; onSubmit: (re
   </>;
 }
 
-function Performance({ today, employeeId, state, onOpen }: { today:string; employeeId: string; onOpen:(id:string)=>void; state: ReturnType<typeof useCustomerCrm>["state"] }) {
+function Performance({ today, actor, crm, account, customers, onCustomerBook, onOpen }: { today:string; actor:CrmActor; crm:ReturnType<typeof useCustomerCrm>; account?:FillAccount; customers:CrmCustomer[]; onCustomerBook:()=>void; onOpen:(id:string)=>void }) {
+  const { state } = crm;
+  const employeeId = actor.employeeId;
+  const selectable = customers.filter(row => customerStatus(state,row)!=="invalid").sort((a,b)=>b.createdOn.localeCompare(a.createdOn)).map(row=>({id:row.id,name:row.name,date:row.createdOn}));
   const [preset, setPreset] = useState<StandardPreset>("month");
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -272,7 +262,10 @@ function Performance({ today, employeeId, state, onOpen }: { today:string; emplo
   const visible = rows.filter(order => matchesStatusFilter(classifyOrderStatus(factsFromCrm(order)), statusFilter));
   const sum = (list: typeof rows) => list.reduce((total, order) => total + (order.cancelled ? order.materialCents + order.feeCents : effectiveOrderCents(order)), 0);
   return <section className="card cs-performance" aria-label="个人业绩">
-    <div className="cs-page-row"><h2>个人业绩</h2><span className="cs-count-pill" role="status">有效 <strong>{valid.length}</strong> 单</span></div>
+    <div className="cs-page-row"><h2>个人业绩</h2><span className="cs-count-pill" role="status">有效 <strong>{valid.length}</strong> 单</span>
+      <div className="cs-perf-create"><CustomerOrderDrawer today={today} operator={actor.employeeName} demoCustomers={selectable} onCustomerBook={onCustomerBook}
+        room={account?.registeredRoomName ? {name:account.registeredRoomName,host:account.registeredHostName||""} : undefined}
+        practiceTeams={demoPerformanceTeams} practice={(customerId, values) => { crm.dispatch({type:"addOrder",actor,customerId,...values}); }} /></div></div>
     <div className="cs-perf-toolbar"><PeriodToolbar today={today} preset={preset} custom={customRange} customLabel="自定义 ▾" onPreset={next => { setPreset(next); setCustomRange(null); }} onCustom={setCustomRange} /></div>
     <div className="commerce-kpis fill-performance-kpis">
       <div className="fill-hero"><small>直播间成交（{live.length} 单）</small><strong>{yuan(centsToYuan(sum(live)))}</strong></div>

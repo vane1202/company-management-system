@@ -22,7 +22,7 @@ export function isLocalOnlyOrigin(origin: string): boolean {
 
 export const csFillPages = {
   home: {path: "/fill", title: "首页", shortTitle: "首页", icon: "home"},
-  leads: {path: fillEntries.fans.path, title: "客资登记", shortTitle: "客资", icon: "fans"},
+  leads: {path: fillEntries.fans.path, title: "客户档案", shortTitle: "档案", icon: "fans"},
   performance: {path: "/fill/performance", title: "个人业绩", shortTitle: "业绩", icon: "summary"},
   reimbursements: {path: "/fill/reimbursements", title: "垫付报销", shortTitle: "报销", icon: "teamReimbursements"},
   invalid: {path: "/fill/invalid", title: "无效粉库", shortTitle: "无效粉", icon: "customerReview"},
