@@ -1186,7 +1186,7 @@
       const url=URL.createObjectURL(await response.blob()),download=document.createElement("a");download.href=url;download.download="fictional-demo-fans.csv";download.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
     const disableWrites=()=>{
-      document.querySelectorAll("form").forEach((form)=>{if(form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.admin-team-form,.admin-team-edit,.cs-login-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
+      document.querySelectorAll("form").forEach((form)=>{if(form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.as-cost-form,.admin-team-form,.admin-team-edit,.cs-login-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
       document.querySelectorAll("button").forEach((button)=>{if(/^(确认重新发码|停用|启用|停用账号|启用账号)$/.test(button.textContent.trim())){button.disabled=true;button.title="公开只读演示，不保存修改";}});
     };
     new MutationObserver(disableWrites).observe(document.getElementById("root"),{childList:true,subtree:true});

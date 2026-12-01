@@ -1,3 +1,4 @@
+const expenseLockReason = "CASE WHEN EXISTS (SELECT 1 FROM supplier_payments p WHERE p.expense_id=e.id AND p.voided_at IS NULL) THEN '已有实际付款，请财务先纠正关联付款' WHEN EXISTS (SELECT 1 FROM warehouse_bills w WHERE w.expense_id=e.id AND w.status<>'rejected') OR EXISTS (SELECT 1 FROM warehouse_lines w WHERE w.expense_id=e.id) THEN '已关联库房结算，请先由库房或财务处理' ELSE NULL END";
 import { imageBytes, sendImage } from "../imageResponse.js";
 import express, { Router, type Request, type Response } from "express";
 import { createHash } from "node:crypto";
@@ -111,7 +112,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
       if (!details) return {order, legacy:true};
       const items=(await c.query("SELECT * FROM order_items WHERE order_id=$1 ORDER BY id",[order.id])).rows;
       const payments=(await c.query(`SELECT p.id,p.payment_date,p.amount,p.currency,p.credit_amount,p.received_cny,p.purpose,p.channel,p.third_party,p.reference,p.note,p.created_at,p.voided_at,p.void_reason,p.after_sale_charge_id,p.verify_status,p.verify_reason,p.verified_cny,p.fee_cny,p.verified_on,(SELECT a.id FROM order_attachments a WHERE a.payment_id=p.id AND a.kind='payment_proof' ORDER BY a.created_at DESC LIMIT 1) AS proof_id,COALESCE((SELECT sum(a.foreign_amount) FROM settlement_allocations a JOIN finance_settlements s ON s.id=a.settlement_id WHERE a.payment_id=p.id AND s.voided_at IS NULL),0)::numeric(14,2) AS settled_amount FROM customer_payments p WHERE p.order_id=$1 ORDER BY p.created_at,p.id`,[order.id])).rows;
-      const expenses=(await c.query("SELECT id,business_date,category,label,amount_cny,counterparty,item_id,note,created_at,voided_at,void_reason,after_sale_charge_id FROM order_expenses WHERE order_id=$1 ORDER BY created_at,id",[order.id])).rows;
+      const expenses=(await c.query(`SELECT e.id,e.business_date,e.category,e.label,e.amount_cny,e.counterparty,e.item_id,e.note,e.created_at,e.voided_at,e.void_reason,e.after_sale_charge_id,${expenseLockReason} AS lock_reason FROM order_expenses e WHERE e.order_id=$1 ORDER BY e.created_at,e.id`,[order.id])).rows;
       const attachments=(await c.query("SELECT id,item_id,filename,mime_type,created_at,kind FROM order_attachments WHERE order_id=$1 ORDER BY created_at,id",[order.id])).rows;
       const charges=(await c.query("SELECT a.*,COALESCE((SELECT sum(e.amount_cny) FROM order_expenses e WHERE e.after_sale_charge_id=a.id AND e.voided_at IS NULL),0)::numeric(14,2)::text AS cost_cny FROM order_charges a WHERE a.order_id=$1 ORDER BY a.created_at,a.id",[order.id])).rows.map(a=>({...a,margin_cny:a.costs_completed_at?centsToMoney(moneyToCents(a.amount_cny)-moneyToCents(a.cost_cny)):null}));
       const totalDue=await effectiveDue(c,String(order.id),String(details.customer_due));
@@ -342,28 +343,77 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     await audit(c,req,"order_item_sourcing_status",id,{itemId:item.id,label:item.label,materialRef:item.material_ref,before:item.sourcing_no_settle,after:nextStatus,reason});
     return {id:item.id,sourcingNoSettle:nextStatus};
   }));
-  router.post("/:id/expenses",mutate(async(c,req)=>{
-    const id=uuid(req.params.id);await writeOrder(c,req.actor!,id);const b=req.body??{};
+  async function insertExpense(c: PoolClient, req: Request, id: string, b: Record<string, unknown>) {
     const charge=await afterSaleCharge(c,id,b.afterSaleChargeId);
     const body={orderId:id,businessDate:dateField(b.businessDate,config.businessTimezone),category:textField(b.category,"费用类别"),label:textField(b.label,"费用说明"),amountCny:amount(b.amountCny,"费用金额",true),counterparty:textField(b.counterparty??"","供应/服务方",128,false),itemId:b.itemId?uuid(b.itemId):null,note:textField(b.note??"","费用备注",500,false),afterSaleChargeId:charge?.id??null};
     if(!["goods","labor","certificate","box","shipping","other","sourcing","accessory","design"].includes(body.category))throw new HttpError(400,"费用类别无效");
     if(body.itemId){
       const linkedItem=(await c.query("SELECT id,sourcing_no_settle FROM order_items WHERE id=$1 AND order_id=$2",[body.itemId,id])).rows[0];
       if(!linkedItem)throw new HttpError(400,"费用对应商品不属于此单");
-      if(linkedItem.sourcing_no_settle&&body.category==="goods")throw new HttpError(409,"该件料子已标记为接待（PH）未售出，不用跟供应商结料款；请按「市场配货采购款」登记接待费用，或先取消接待（PH）标记");
+      if(linkedItem.sourcing_no_settle&&body.category==="goods")throw new HttpError(409,"该件料子已标记为接待（PH）未售出，不用跟供应商结料款；请按「接待（PH）费」登记接待费用，或先取消接待（PH）标记");
     }
     const hash=hashPayload(body),old=await replay(c,"order_expenses",uuid(b.requestKey),hash,id);if(old)return {id:old.id,replayed:true};
     const row=(await c.query("INSERT INTO order_expenses(order_id,business_date,category,label,amount_cny,created_by,request_key,payload_hash,counterparty,item_id,note,payment_tracking_started) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE) RETURNING id",[id,body.businessDate,body.category,body.label,body.amountCny,req.actor!.id,b.requestKey,hash,body.counterparty,body.itemId,body.note])).rows[0];
     if(charge){await c.query('UPDATE order_expenses SET after_sale_charge_id=$2 WHERE id=$1',[row.id,charge.id]);await c.query('UPDATE order_charges SET costs_completed_at=NULL WHERE id=$1',[charge.id]);}
-    await syncCosts(c,id);await audit(c,req,"order_expense_create",id,{id:row.id,...body});return {id:row.id};
+    await audit(c,req,"order_expense_create",id,{id:row.id,...body});return {id:row.id,replayed:false};
+  }
+  router.post("/:id/expenses",mutate(async(c,req)=>{
+    const id=uuid(req.params.id);await writeOrder(c,req.actor!,id);
+    const saved=await insertExpense(c,req,id,req.body??{});
+    if(!saved.replayed)await syncCosts(c,id);
+    return saved;
+  }));
+  router.post("/:id/expenses/batch",mutate(async(c,req)=>{
+    const id=uuid(req.params.id);const {order}=await writeOrder(c,req.actor!,id);
+    if(order.cancelled)throw new HttpError(409,"已登记跑单，不能补记支出");
+    const rows=req.body?.rows;
+    if(!Array.isArray(rows)||!rows.length||rows.length>30)throw new HttpError(400,"每次请登记 1 至 30 笔支出");
+    const saved=[];const keys=new Set<string>();
+    for(const row of rows){
+      const key=uuid(row?.requestKey);
+      if(keys.has(key))throw new HttpError(400,"同批支出的登记标识不能重复");
+      keys.add(key);saved.push(await insertExpense(c,req,id,row));
+    }
+    if(saved.some(row=>!row.replayed))await syncCosts(c,id);
+    return {id,expenseIds:saved.map(row=>row.id)};
+  }));
+  async function editableExpense(c: PoolClient, orderId: string, id: string) {
+    const row=(await c.query("SELECT * FROM order_expenses WHERE id=$1 AND order_id=$2 FOR UPDATE",[id,orderId])).rows[0];
+    if(!row)throw new HttpError(404,"费用不存在");
+    if(!row.voided_at){
+      const {lock_reason}=(await c.query(`SELECT ${expenseLockReason} AS lock_reason FROM order_expenses e WHERE e.id=$1`,[id])).rows[0];
+      if(lock_reason)throw new HttpError(409,lock_reason);
+    }
+    return row;
+  }
+  router.post("/:id/expenses/:expenseId/edit",mutate(async(c,req)=>{
+    const id=uuid(req.params.id);await writeOrder(c,req.actor!,id);
+    const row=await editableExpense(c,id,uuid(req.params.expenseId));
+    if(row.voided_at)throw new HttpError(409,"该笔支出已作废");
+    const b=req.body??{};
+    const category=textField(b.category,"费用类别"),amountCny=amount(b.amountCny,"费用金额",true);
+    const businessDate=dateField(b.businessDate,config.businessTimezone),counterparty=textField(b.counterparty??"","供应/服务方",128,false);
+    const reason=textField(b.reason??"","纠错原因",500,false);
+    if(!["goods","labor","certificate","box","shipping","other","sourcing","accessory","design"].includes(category)&&category!==row.category)throw new HttpError(400,"费用类别无效");
+    if(row.item_id&&category==="goods"){
+      const item=(await c.query("SELECT sourcing_no_settle FROM order_items WHERE id=$1",[row.item_id])).rows[0];
+      if(item?.sourcing_no_settle)throw new HttpError(409,"该商品已标接待（PH），不能登记为供货款");
+    }
+    const label=category===row.category?row.label:textField(b.label,"费用说明");
+    await c.query("UPDATE order_expenses SET category=$2,label=$3,amount_cny=$4,business_date=$5,counterparty=$6 WHERE id=$1",[row.id,category,label,amountCny,businessDate,counterparty]);
+    if(row.after_sale_charge_id&&moneyToCents(row.amount_cny)!==moneyToCents(amountCny))await c.query("UPDATE order_charges SET costs_completed_at=NULL WHERE id=$1",[row.after_sale_charge_id]);
+    await syncCosts(c,id);
+    await audit(c,req,"order_expense_edit",id,{id:row.id,reason,before:{category:row.category,amountCny:row.amount_cny,businessDate:row.business_date,counterparty:row.counterparty},after:{category,amountCny,businessDate,counterparty}});
+    return {id:row.id};
   }));
   router.post("/:id/expenses/:expenseId/void",mutate(async(c,req)=>{
-    const id=uuid(req.params.id);await writeOrder(c,req.actor!,id);const reason=textField(req.body?.reason,"作废原因",500);
-    const row=(await c.query("SELECT id,voided_at,after_sale_charge_id FROM order_expenses WHERE id=$1 AND order_id=$2 FOR UPDATE",[uuid(req.params.expenseId),id])).rows[0];
-    if(!row)throw new HttpError(404,"费用不存在");if(row.voided_at)return {id:row.id};
-    if((await c.query("SELECT 1 FROM supplier_payments WHERE expense_id=$1 AND voided_at IS NULL",[row.id])).rowCount)throw new HttpError(409,"已有实际付款，请财务先纠正关联付款");
-    if ((await c.query("SELECT 1 FROM warehouse_bills WHERE expense_id=$1 AND status<>'rejected'", [row.id])).rowCount) throw new HttpError(409, "成本已关联库房结账单，不能直接作废");
-    await c.query("UPDATE order_expenses SET voided_at=now(),void_reason=$2 WHERE id=$1",[row.id,reason]);if(row.after_sale_charge_id)await c.query('UPDATE order_charges SET costs_completed_at=NULL WHERE id=$1',[row.after_sale_charge_id]);await syncCosts(c,id);await audit(c,req,"order_expense_void",id,{id:row.id,reason});return {id:row.id};
+    const id=uuid(req.params.id);await writeOrder(c,req.actor!,id);
+    const reason=textField(req.body?.reason,"作废原因",500);
+    const row=await editableExpense(c,id,uuid(req.params.expenseId));
+    if(row.voided_at)return {id:row.id};
+    await c.query("UPDATE order_expenses SET voided_at=now(),void_reason=$2 WHERE id=$1",[row.id,reason]);
+    if(row.after_sale_charge_id)await c.query("UPDATE order_charges SET costs_completed_at=NULL WHERE id=$1",[row.after_sale_charge_id]);
+    await syncCosts(c,id);await audit(c,req,"order_expense_void",id,{id:row.id,reason});return {id:row.id};
   }));
   router.post("/:id/shipping",mutate(async(c,req)=>{
     const id=uuid(req.params.id),{order}=await writeOrder(c,req.actor!,id);

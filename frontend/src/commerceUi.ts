@@ -1,6 +1,7 @@
 export const currencies = {CNY:"人民币",TWD:"台币",USD:"美元",SGD:"新币",HKD:"港币"};
 export const itemKindLabels:Record<string,string>={material:"翡翠原石",finished:"翡翠成品",service:"工费 / 镶嵌 / 服务"};
-export const expenseLabels:Record<string,string>={goods:"原石 / 商品供货款",design:"设计雕刻费",labor:"其他加工工费",sourcing:"市场配货采购款",accessory:"配件费",certificate:"证书费",box:"包装费",shipping:"运费",other:"其他支出"};
+export const expenseLabels:Record<string,string>={goods:"原石 / 商品供货款",design:"设计雕刻费",labor:"其他加工工费",sourcing:"接待（PH）费",accessory:"配件费",certificate:"证书费",box:"包装费",shipping:"运费",other:"其他支出"};
+export const displayExpenseName = (label: string) => label.replaceAll("市场配货采购款", expenseLabels.sourcing);
 export const purposeLabels:Record<string,string>={deposit:"定金",balance:"尾款",full:"全款"};
 export function cents(value:string):bigint|null {
   if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(value))return null;

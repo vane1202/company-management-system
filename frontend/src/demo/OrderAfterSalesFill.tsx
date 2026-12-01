@@ -1,7 +1,9 @@
+import { CostBatchForm, CostRecordRow, addDemoCosts, changeDemoCost, useDemoCosts } from "../OrderCostForms";
+import { toast } from "../Toast";
 import { AttachmentThumbnail } from "../AttachmentThumbnail";
 import { useState } from "react";
 import type { Currency } from "../api";
-import { cents, currencies, expenseLabels } from "../commerceUi";
+import { cents, currencies } from "../commerceUi";
 import { yuan } from "../dashboardDisplay";
 import { Field } from "../OrderWorkspace";
 import { PaymentProofField } from "../PaymentProofField";
@@ -30,16 +32,6 @@ type ChargeLine = {
   customerAmount: string;
   paidAmount: string;
   channel: string;
-  context: AfterSalesContext;
-};
-
-type CostLine = {
-  id: string;
-  category: string;
-  label: string;
-  businessDate: string;
-  amountCny: string;
-  counterparty: string;
   context: AfterSalesContext;
 };
 
@@ -72,11 +64,10 @@ export default function OrderAfterSalesFill({ today, operator, customerName, cus
   };
   const [open, setOpen] = useState<"" | "charge" | "cost" | "ship">("");
   const [charges, setCharges] = useState<ChargeLine[]>([]);
-  const [costs, setCosts] = useState<CostLine[]>([]);
+  const costs = useDemoCosts(orderRef);
   const [shippedOn, setShippedOn] = useState("");
   const [charge, setCharge] = useState({ label: "", businessDate: today, amount: "", currency, syncPay: false, paidAmount: "", channel: "" });
   const [payProof, setPayProof] = useState<File | null>(null);
-  const [cost, setCost] = useState({ category: "labor", businessDate: today, amountCny: "", counterparty: "" });
   const [shipDate, setShipDate] = useState(today);
   const [shipShots, setShipShots] = useState<ShippingShot[]>([]);
   const [shipView, setShipView] = useState(-1);
@@ -86,10 +77,11 @@ export default function OrderAfterSalesFill({ today, operator, customerName, cus
   const chargeCents = charges.length && chargeSame && charges[0].currency === "CNY"
     ? charges.reduce((sum, row) => sum + (parseMoney(row.amountCny) ?? 0n), 0n)
     : null;
-  const costCents = costs.reduce((sum, row) => sum + (parseMoney(row.amountCny) ?? 0n), 0n);
+  const costCents = costs.filter(row => !row.voided_at).reduce((sum, row) => sum + (parseMoney(row.amount_cny) ?? 0n), 0n);
   const chargeText = !charges.length ? "—" : chargeCents !== null ? `¥${signedMoney(chargeCents)}` : chargeSame ? `${charges.reduce((sum, row) => sum + Number(row.customerAmount), 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${charges[0].currency}` : "多币种";
   const costText = costs.length ? `¥${signedMoney(costCents)}` : "—";
-  const diffText = chargeCents !== null ? `¥${signedMoney(chargeCents - costCents)}` : "—";
+  const diffText = chargeCents !== null || (!charges.length && costs.length)
+    ? `¥${signedMoney((chargeCents ?? 0n) - costCents)}` : "—";
 
   function saveCharge() {
     if (parseMoney(charge.amount) === null || (charge.syncPay && parseMoney(charge.paidAmount) === null)) {
@@ -115,25 +107,6 @@ export default function OrderAfterSalesFill({ today, operator, customerName, cus
     }]);
     setCharge(current => ({ ...current, label: "", amount: "", syncPay: false, paidAmount: "", channel: "" }));
     setPayProof(null);
-    setError("");
-    setOpen("");
-  }
-
-  function saveCost() {
-    if (parseMoney(cost.amountCny) === null) {
-      setError("金额需为最多两位小数的数字");
-      return;
-    }
-    setCosts(rows => [...rows, {
-      id: nextId(),
-      category: cost.category,
-      label: expenseLabels[cost.category] || "费用",
-      businessDate: cost.businessDate,
-      amountCny: cost.amountCny.trim(),
-      counterparty: cost.counterparty.trim(),
-      context
-    }]);
-    setCost(current => ({ ...current, amountCny: "", counterparty: "" }));
     setError("");
     setOpen("");
   }
@@ -185,13 +158,12 @@ export default function OrderAfterSalesFill({ today, operator, customerName, cus
           <button type="button" className="secondary" onClick={() => setCharges(rows => rows.filter(item => item.id !== row.id))}>删除</button>
         </div>
       </article>)}
-      {costs.map(row => <article key={row.id} className="as-line">
-        <div className="as-line-top"><span><em className="as-tag is-cost">成本</em>{row.label}</span><b>{yuan(row.amountCny)}</b></div>
-        <div className="as-line-sub">
-          <small>{row.businessDate} · {row.counterparty || "供货方待补"}</small>
-          <button type="button" className="secondary" onClick={() => setCosts(rows => rows.filter(item => item.id !== row.id))}>删除</button>
-        </div>
-      </article>)}
+      {costs.map(row => <CostRecordRow key={row.id} row={row} today={today} canEdit
+        onChange={(change, done) => {
+          changeDemoCost(orderRef, row, change);
+          done();
+          toast.success(change.type === "void" ? "该笔支出已作废" : "支出修改已保存");
+        }} />)}
       <div className="as-shipped-row"><p className="as-shipped">{shippedOn ? "已发货 " + shippedOn : "尚未登记发货"}</p>{!!shipShots.length && <button type="button" className="text-action" onClick={() => setShipView(0)}>查看快递截图</button>}{shipShots.map((shot, index) => <button type="button" className="ship-proof-mini" key={shot.id} onClick={() => setShipView(index)}><AttachmentThumbnail src={shot.src} alt="" /></button>)}</div>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
@@ -212,16 +184,12 @@ export default function OrderAfterSalesFill({ today, operator, customerName, cus
         </div></>}
         <button type="button" onClick={event => { if (event.currentTarget.form?.reportValidity()) saveCharge(); }}>保存追加收费</button>
       </form>}
-      <button type="button" className="secondary" aria-expanded={open === "cost"} onClick={() => toggle("cost")}>+ 登记公司成本支出（逐笔）</button>
-      {open === "cost" && <form onSubmit={event => event.preventDefault()}>
-        <div className="as-grid">
-          <Field label="费用类别"><select value={cost.category} onChange={event => setCost({ ...cost, category: event.target.value })}>{Object.entries(expenseLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
-          <Field label="发生日期"><input required className="as-num" type="date" max={today} value={cost.businessDate} onChange={event => setCost({ ...cost, businessDate: event.target.value })} /></Field>
-          <Field label="支出金额 (¥)"><input required className="as-num" inputMode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" value={cost.amountCny} onChange={event => setCost({ ...cost, amountCny: event.target.value })} /></Field>
-          <Field label="供货 / 服务方"><input maxLength={128} value={cost.counterparty} onChange={event => setCost({ ...cost, counterparty: event.target.value })} /></Field>
-        </div>
-        <button type="button" onClick={event => { if (event.currentTarget.form?.reportValidity()) saveCost(); }}>保存这笔成本</button>
-      </form>}
+      <button type="button" className="secondary" aria-expanded={open === "cost"} onClick={() => toggle("cost")}>+ 登记公司成本支出</button>
+      {open === "cost" && <CostBatchForm today={today} onSave={(rows, done) => {
+        addDemoCosts(orderRef, rows);
+        done(); setOpen(""); setError("");
+        toast.success(`已登记 ${rows.length} 笔公司成本`);
+      }} />}
       <button type="button" className="secondary" aria-expanded={open === "ship"} onClick={() => toggle("ship")}>登记 / 更新发货日期</button>
       {open === "ship" && <form className="as-ship" onSubmit={event => event.preventDefault()}>
         <Field label="发货日期"><input required className="as-num" type="date" min={orderDate} max={today} value={shipDate} onChange={event => setShipDate(event.target.value)} /></Field>

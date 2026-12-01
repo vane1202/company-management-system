@@ -1,0 +1,17 @@
+.as-cost-form, .as-cost-fields, .as-cost-row { display: grid; gap: 8px; min-width: 0; }
+.as-cost-fields { padding: 0; margin: 0; border: 0; }
+.as-cost-fields > .row { margin: 0; }
+.as-cost-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.as-cost-pills button { width: auto; min-height: 32px; padding: 4px 8px; font-size: 12px; }
+.as-cost-pills button[aria-pressed="true"] { background: var(--jade-dark); color: white; }
+.as-cost-row { padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); }
+.as-cost-row[data-invalid="true"], .as-cost-row input[aria-invalid="true"] { border-color: #b43c32; }
+.as-cost-row .as-line-top, .as-cost-total { flex-wrap: wrap; }
+.as-cost-fields .as-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.as-cost-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.as-cost-grid:empty { display: none; }
+.as-cost-grid > .as-cost-row { grid-column: 1 / -1; }
+.as-cost-grid > .is-amount-only { grid-column: auto; min-width: 0; }
+.as-cost-fields .is-amount-only .as-grid { grid-template-columns: minmax(0, 1fr); }
+.as-cost-fields :is(input, select) { min-width: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.as-cost-total { font-variant-numeric: tabular-nums; }
