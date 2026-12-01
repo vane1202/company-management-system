@@ -60,6 +60,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+:root .order-create-form input.lead-locked-input,
+:root .order-create-form input:disabled {
+  background: #f1f4f3;
+  color: #73827c;
+  border-color: #dce3e0;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
 @media (max-width: 430px) {
   main.customer-fill .cs-performance .cs-page-row { flex-wrap: wrap; }
   .cs-perf-create > button { padding-inline: 8px; }

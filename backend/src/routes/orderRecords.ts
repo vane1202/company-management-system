@@ -486,6 +486,8 @@ function readItems(input:unknown,dealChannel:"live"|"private"="live") {
       ? amount(rawFee,"代购费",false)
       : (dealChannel==="private"||kind!=="material" ? "0.00" : buyingFee(priceCny,kind));
     const sourcingNoSettle=kind!=="service"&&Boolean((i as Record<string,unknown>).sourcingNoSettle);
-    return {kind,label:textField(i.label,"商品名称"),materialRef:textField(i.materialRef??"","料子编号",128,false),priceCny,buyingFeeCny,sourcingNoSettle};
+    const rawLabel=typeof (i as Record<string,unknown>).label==="string"?String((i as Record<string,unknown>).label).trim():"";
+    const defaultLabel=kind==="material"?"原石":kind==="finished"?"成品":"工费 / 镶嵌 / 服务";
+    return {kind,label:rawLabel?textField(rawLabel,"商品名称"):defaultLabel,materialRef:textField(i.materialRef??"","料子编号",128,false),priceCny,buyingFeeCny,sourcingNoSettle};
   });
 }
