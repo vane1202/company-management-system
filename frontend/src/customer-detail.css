@@ -1,0 +1,51 @@
+.customer-profile { font-variant-numeric:tabular-nums; }
+.customer-profile > summary { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.customer-profile > summary > span:first-child { font-size:16.5px; font-weight:700; }
+.customer-profile .crm-tags em { border:1px solid #c7dfd6; border-radius:999px; padding:2px 8px; background:#e3f0ec; color:#0e2c27; font-size:12px; font-style:normal; white-space:nowrap; }
+.customer-profile .crm-tags em[data-tag="A档"] { background:#f8efdc; color:#9c6a1f; border-color:#ead6ad; }
+.customer-profile .crm-tags em[data-tag="B档"] { background:#eef3f7; color:#2f5778; border-color:#d4e0ea; }
+.customer-profile .crm-tags em[data-tag="C档"] { background:#f1f4f3; color:#5b6964; border-color:var(--line); }
+.customer-profile .crm-tags em[data-tag="复购"] { background:#177564; color:#fff; border-color:#177564; }
+.customer-profile .profile-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0; }
+.profile-grid > div { min-width:0; padding:8px; background:var(--bg); border-radius:8px; }
+.profile-grid dt { color:var(--muted); font-size:12px; margin-bottom:4px; }
+.profile-grid dd { margin:0; font-size:13px; overflow-wrap:anywhere; }
+.profile-grid .profile-need { grid-column:1/-1; }
+.profile-actions { display:flex; align-items:flex-end; gap:10px; }
+.profile-actions > label { flex:1; min-width:0; }
+.profile-actions > label { order:0; }
+.profile-actions > button { order:1; }
+.customer-profile .invalid-entry { display:inline-flex; margin-top:8px; }
+.customer-profile .profile-foot { float:right; }
+.customer-profile .profile-foot + * { clear:both; }
+.customer-order-heading .customer-order-total { margin-left:auto; }
+.crm-order-history > .customer-order-heading { margin-top:-30px; margin-bottom:12px; }
+.customer-profile .crm-tags em.is-invalid { background:#fdeeee; color:#b43c32; border-color:#edc2be; }
+.customer-profile .crm-tags em.is-pending { background:#f8efdc; color:#9c6a1f; }
+.customer-profile ~ .card:has(.crm-order-history) > button { width:100%; }
+.profile-actions > button { margin-left:auto; height:36px; min-height:36px; white-space:nowrap; }
+.profile-actions select { width:100%; min-width:0; font-size:16px; }
+.profile-foot { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+.profile-foot small { color:var(--muted); font-size:12px; }
+.customer-order-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:16px 0 8px; font-variant-numeric:tabular-nums; }
+.customer-order-heading h2 { margin:0; }
+.customer-order-total { font-size:12px; padding:4px 8px; border-radius:999px; background:var(--jade-light); color:var(--jade-dark); }
+.compact-order > summary, .crm-order-row.compact-order > summary { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; padding:10px 12px; cursor:pointer; list-style:none; font-variant-numeric:tabular-nums; }
+.crm-order-row.compact-order > summary > small:last-child { flex-shrink:1; }
+.compact-order > .fill-order-detail { padding:10px; border-top:1px solid var(--line); }
+.compact-order > summary::-webkit-details-marker { display:none; }
+.compact-order > summary .order-card-title { min-width:0; display:flex; flex-wrap:nowrap; align-items:center; gap:5px; }
+.compact-order > summary .order-card-title > strong { flex:1; min-width:0; }
+.compact-order > summary .order-status-tags { flex:0 0 auto; flex-wrap:nowrap; }
+.compact-order > summary .order-tag { font-size:10px; padding:2px 4px; white-space:nowrap; }
+.compact-order > summary .order-status-tags { max-width:100%; flex-wrap:wrap; }
+.compact-order > summary strong { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
+.compact-order > summary b { font-size:15px; white-space:nowrap; }
+.compact-order > summary small { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0; font-size:11px; color:var(--muted); }
+.compact-order > summary .compact-balance { color:#9c6a1f; text-align:right; }
+.compact-order .order-status-tags { gap:4px; }
+.compact-order > summary .order-expand::after { content:" ›"; }
+.compact-order[open] > summary .order-expand::after { content:" ⌄"; }
+.customer-deal-entry > button { width:100%; margin-top:10px; }
+.compact-order { border:1px solid var(--line); border-radius:10px; margin:8px 0; min-width:0; }
+.compact-order .is-void { color:var(--muted); text-decoration:line-through; }

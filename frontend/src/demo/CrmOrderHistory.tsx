@@ -9,6 +9,7 @@ import {yuan} from '../dashboardDisplay';
 import {OrderStatusTags} from '../OrderStatusTagView';
 import {classifyOrderStatus,factsFromCrm} from '../orderStatusTags';
 import './crm-order-history.css';
+import '../customer-detail.css';
 
 export default function CrmOrderHistory({state,customerId,today,actor,dispatch,room,onMessage,onAfterSales}:{state:CrmState;customerId:string;today:string;actor?:CrmActor;dispatch?:(action:CrmAction)=>void;room?:{name:string;host:string};onMessage?:(text:string)=>void;onAfterSales?:(order:CrmOrder)=>ReactNode}) {
   const [transferId,setTransferId]=useState(''),[reason,setReason]=useState(''),[error,setError]=useState('');
@@ -18,15 +19,14 @@ export default function CrmOrderHistory({state,customerId,today,actor,dispatch,r
   const orders=state.orders.filter(order=>order.customerId===customerId);
   const transferring=orders.find(order=>order.id===transferId);
   return <div className="crm-order-history">
+    <div className="customer-order-heading"><span className="customer-order-total">有效 {orders.filter(order=>!order.cancelled&&!order.replacedById).length} 单 · 合计 {yuan(centsToYuan(orders.filter(order=>!order.cancelled&&!order.replacedById).reduce((sum,order)=>sum+order.materialCents+(order.channel==='private'?0:order.feeCents),0)))}</span></div>
     {!orders.length&&<p className="notice">还没有开单。售后费用不增加订单笔数。</p>}
-    {orders.map(order=>{const funds=orderFunds(order);const facts=factsFromCrm(order);const view=classifyOrderStatus(facts);const shown=order.materialCents+(order.channel==='private'?0:order.feeCents);return <details className="crm-order-row" key={order.id}>
+    {orders.map(order=>{const funds=orderFunds(order);const facts=factsFromCrm(order);const view=classifyOrderStatus(facts);const shown=order.materialCents+(order.channel==='private'?0:order.feeCents);const first=order.items?.[0];const title=first ? (first.kind==='material'?'翡翠原石':'翡翠成品')+(order.items!.length>1?'等 '+order.items!.length+' 件':first.materialRef?' · '+first.materialRef:'') : order.materialRef?'翡翠原石 · '+order.materialRef:order.id;return <details className="crm-order-row compact-order" key={order.id}>
       <summary>
-        <span className="order-card-main">
-          <span className="order-card-title"><strong>{state.customers.find(item => item.id === customerId)?.name || "客户"}</strong><OrderStatusTags facts={facts} /></span>
-          <small>{order.businessDate} · {order.channel === "private" ? "私推" : "直播间"} · {order.employeeName}{order.materialRef ? " · 料号 " + order.materialRef : ""}{order.replacedById ? " · 换料" : ""}</small>
-          {view.followup && <small className="order-followup">{view.followup}</small>}
-        </span>
-        <span className="crm-order-amount"><b className={view.voided ? "is-void" : ""}>{yuan(centsToYuan(shown))}</b></span>
+        <span className="order-card-title"><strong title={title}>{title}</strong><OrderStatusTags facts={facts} /></span>
+        <b className={view.voided ? "is-void" : ""}>{yuan(centsToYuan(shown))}</b>
+        <small title={order.id}>{order.businessDate} · {order.channel === "private" ? "私推" : "直播间"} · {order.id}{order.employeeId!==state.customers.find(item=>item.id===customerId)?.employeeId?' · '+order.employeeName:''}</small>
+        <small className="compact-balance order-expand">{view.payment==='balance' ? '待补 '+(funds.currency==='CNY'?yuan(centsToYuan(funds.balance)):centsToYuan(funds.balance)+' '+funds.currency):''}</small>
       </summary>
       <div className="crm-order-body">
         <p>原开单价 ¥{centsToYuan(order.materialCents)} · 代购费 ¥{centsToYuan(order.feeCents)}</p>

@@ -126,7 +126,7 @@ export default function CustomerFillWorkspace({ today }: { today: string }) {
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   return <main className="customer-fill role-desk">
-    <header className={`desk-heading${customer ? "" : " cs-mobile-hide-head"}`}><div><p className="eyebrow">日常填报</p><h1>{customer ? customer.name : csFillPages[page].title}</h1></div>{customer && <button type="button" className="secondary" onClick={() => setCustomerId("")}>返回客资库</button>}</header>
+    <header className={`desk-heading${customer ? "" : " cs-mobile-hide-head"}`}><div><p className="eyebrow">日常填报</p><h1>{customer ? customer.name : csFillPages[page].title}</h1></div>{customer && <button type="button" className="secondary" onClick={() => setCustomerId("")}>返回客户档案</button>}</header>
     <section className="card fill-account fill-account-bar" aria-label="填报身份">
       <div className="fill-identity-summary">
         <div><span className="fill-avatar" aria-hidden="true">{(selectedPerson?.name || "客").slice(0, 1)}</span>
@@ -261,10 +261,17 @@ function CustomerDetail({ today, customer, actor, crm, account, onMessage }: { t
     followupDrawer.current?.showModal();
   }
   return <div>
-    <details className="card customer-profile" open><summary><span>客户档案</span><span className="crm-tags">{tags.map(tag => <em key={tag} className={tag === "无效" ? "is-invalid" : tag === "待复核" ? "is-pending" : ""}>{tag}</em>)}</span></summary><dl className="fill-preview-fields"><div><dt>客服</dt><dd>{customer.employeeName}</dd></div><div><dt>来源</dt><dd>{customer.source || "未填写"}</dd></div><div><dt>下粉广告户ID</dt><dd>{customer.adAccountId || "来源待补"}</dd></div><div><dt>登记日期</dt><dd className="lead-num">{customer.createdOn}</dd></div><div><dt>需求</dt><dd>{customer.need || "未填写"}</dd></div>{customer.repliedOn && <div><dt>首次回复</dt><dd className="lead-num">{customer.repliedOn}</dd></div>}{customer.qualifiedOn && <div><dt>首次明确需求</dt><dd className="lead-num">{customer.qualifiedOn}</dd></div>}{customer.nextFollowup && <div><dt>下次跟进</dt><dd className="lead-num">{customer.nextFollowup}</dd></div>}{customer.lossReason && <div><dt>流失原因</dt><dd>{customer.lossReason}</dd></div>}</dl>
-      <div className="actions"><button type="button" className="secondary" onClick={openFollowup}>跟进／修正</button></div>
+    <details className="card customer-profile" open><summary><span>客户档案</span><span className="crm-tags">{tags.map(tag => <em key={tag} data-tag={tag} className={tag === "无效" ? "is-invalid" : tag === "待复核" ? "is-pending" : ""}>{tag}</em>)}</span></summary>
+      <dl className="profile-grid">
+        <div><dt>归属客服 / 接待号</dt><dd>{customer.employeeName} · {account ? '尾号'+(account.accountIdentifier||account.wechatId).slice(-4):'接待号待补'}</dd></div>
+        <div><dt>来源 / 广告户</dt><dd>{customer.channel==='ws'?'WhatsApp':'Messenger'} · {customer.adAccountId||'来源待补'}</dd></div>
+        <div><dt>沟通进度 / 下次跟进</dt><dd>{customerStatus(crm.state,customer)==='dealt'?'已成交':customer.qualifiedOn?'已明确需求':customer.contact==='replied'?'已回复':'待沟通'} · {customer.nextFollowup?customer.nextFollowup.slice(5)+'回访':'无待跟进'}</dd></div>
+        <div><dt>登记日期</dt><dd>{customer.createdOn}</dd></div>
+        <div className="profile-need"><dt>需求摘要</dt><dd>{customer.need||'未填写'}{customer.lossReason?' · 流失原因：'+customer.lossReason:''}</dd></div>
+      </dl>
+      <div className="profile-actions"><button type="button" className="secondary" onClick={openFollowup}>跟进／修正</button>
       <Field label="消费能力"><select aria-label="消费能力" value={customer.spendTier} onChange={event => { try { crm.dispatch({ type: "setTier", actor, customerId: customer.id, tier: event.target.value as SpendTier }); } catch (cause) { onMessage(toErrorMessage(cause)); } }}><option value="">未分档</option><option value="A">A档</option><option value="B">B档</option><option value="C">C档</option></select></Field>
-      <p className="hint">有效、已成交、无效由订单和复核结果决定。复购在有效订单超过两笔时自动出现。消费能力由客服手工选择。</p>
+      </div><div className="profile-foot"><small>状态与复购随订单自动更新</small></div>
     
       {!pending && !tags.includes("无效") && <InvalidRequest hasDeal={customerStatus(crm.state, customer) === "dealt"} onSubmit={(reason, note) => { crm.dispatch({ type: "requestInvalid", actor, customerId: customer.id, reason, note }); onMessage(reason === "custom" ? "已提交主管复核。确认前客户仍不是无效客资；若驳回会自动打上「尝试沟通」标识。" : "已按预设规则标记为无效客资。"); }} />}
     </details>
