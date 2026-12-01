@@ -70,7 +70,7 @@ export function CsCustomerBook({invalid=false,today,user,revision=0,orderRevisio
       <div className="actions">
         <button type="button" className="secondary" onClick={()=>onEdit?.(customer)}>跟进／修正</button>
         <button type="button" className="secondary" onClick={()=>{setOrderId("");setReason("");setOrderError("");linkDrawer.current?.showModal();}}>关联旧订单</button>
-        <CustomerOrderDrawer today={today} operator={user.displayName} customer={{id:customer.id,name:customer.customerLabel,date:customer.receivedOn}} onSaved={()=>update()} />
+        <CustomerOrderDrawer today={today} operator={user.displayName} customer={{id:customer.id,name:customer.customerLabel,date:customer.receivedOn,personaName:customer.pageName||"",personaCode:customer.personaCode||""}} onSaved={()=>update()} />
       </div>
     </header>
     <details className="card customer-profile" key={customer.id}>

@@ -728,6 +728,24 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
 :root .lead-form input, :root .lead-form select, :root .lead-form textarea {
   font-size: 16px;
 }
+:root .lead-form input.lead-locked-input,
+:root .lead-form input:disabled {
+  background: #f1f4f3;
+  color: #73827c;
+  border-color: #dce3e0;
+  cursor: not-allowed;
+  opacity: 1;
+}
+.cs-order-persona-tag {
+  margin-left: 6px;
+  font-weight: 500;
+  font-size: 12px;
+  color: #144e41;
+  background: #eef6f2;
+  border: 1px solid #c6ddd2;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
 @media (max-width: 700px) {
   .lead-backfill-grid {
     grid-template-columns: 1fr;

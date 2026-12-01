@@ -339,7 +339,7 @@ export function App() {
       {error && <p className="error">{error}</p>}
       {isServiceAccount(user.accountKind) && <p className="notice">当前填报接待账号：<strong>{user.serviceAccountLabel??user.wechatId}</strong>{user.phoneLabel ? `（${user.phoneLabel}）` : ""}。加粉与订单长期归属于此接待账号；退出后需管理员重新发码。</p>}
       {pagePanel("home", <Home user={user} today={today} backfillDays={backfillDays} disclaimer={disclaimer} onNavigate={goTo} active={activePage==='home'} onOpenBusiness={live=>navigation.navigate({page:'orders',live})} />)}
-      {pagePanel("fans", <FanForm today={today} onError={pageError("fans")} platform={user.servicePlatform}/>)}
+      {pagePanel("fans", <FanForm today={today} onError={pageError("fans")} platform={user.servicePlatform} operatorName={user.displayName}/>)}
       {pagePanel("summary", <FanSummaryPage today={today} onError={pageError("summary")} supervisor={user.role === "cs_supervisor"} onNavigate={goTo} />)}
       {pagePanel("assessment", <Suspense fallback={<p role="status">正在读取客服考核…</p>}><DemoStaffAssessment today={today} scope={user.role === "cs_supervisor" ? "本组" : "全部"} /></Suspense>)}
       {pagePanel("customerReview", user.role === "cs_supervisor" ? <Suspense fallback={<p role="status">正在打开无效客资复核…</p>}><DemoCustomerReview today={today} /></Suspense> : null)}
@@ -548,8 +548,8 @@ function Home({
   );
 }
 
-function FanForm({ today, onError,platform }: { today: string; onError: (value: string) => void;platform?:string|null }) {
-  return <><LeadWorkspace today={today} editable platform={platform}/><details className="card"><summary>主页日报与当日沟通汇报</summary><DailyForm kind="fan_report" today={today} onError={onError} servicePlatform={platform}/></details></>;
+function FanForm({ today, onError, platform, operatorName }: { today: string; onError: (value: string) => void; platform?: string | null; operatorName?: string }) {
+  return <><LeadWorkspace today={today} editable platform={platform} defaultOperatorName={operatorName}/><details className="card"><summary>主页日报与当日沟通汇报</summary><DailyForm kind="fan_report" today={today} onError={onError} servicePlatform={platform}/></details></>;
 }
 
 function FanSummaryPage({ today, onError, supervisor = false, onNavigate }: { today: string; onError: (value: string) => void; supervisor?: boolean; onNavigate: (page: Page) => void }) {

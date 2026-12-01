@@ -295,7 +295,9 @@ function CustomerDetail({ today, customer, actor, crm, account, onMessage }: { t
           followupDrawer.current?.close();
         }}>
           <div className="lead-filter-grid">
-            <label className="row">承接日期<input disabled type="date" className="lead-num" value={customer.createdOn} /></label>
+            <label className="row">承接日期<input disabled type="date" className="lead-num lead-locked-input" value={customer.createdOn} /></label>
+            <label className="row">经办客服<input disabled className="lead-locked-input" value={actor.employeeName} /></label>
+            <label className="row">人设<input disabled className="lead-locked-input" value={customer.source || "无"} /></label>
             <label className="row">当前沟通情况
               <select value={stage} onChange={event => {
                 const nextStage = event.target.value as FollowupStage;
@@ -351,7 +353,7 @@ function CustomerDetail({ today, customer, actor, crm, account, onMessage }: { t
         </form>
       </div>}
     </dialog>
-    <section className="card"><h2>开单记录</h2><CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} room={account?.registeredRoomName ? {name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} /></details>}/><CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage("已按开单卡记入本次演练业绩。正式收款仍由财务登记。"); }} /></section>
+    <section className="card"><h2>开单记录</h2><CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} room={account?.registeredRoomName ? {name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} /></details>}/><CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn,personaName:customer.source||""}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage("已按开单卡记入本次演练业绩。正式收款仍由财务登记。"); }} /></section>
     
   </div>;
 }
@@ -386,7 +388,7 @@ function InvalidRequest({ hasDeal, onSubmit }: { hasDeal: boolean; onSubmit: (re
 function Performance({ today, actor, crm, account, customers, onCustomerBook, onOpen }: { today:string; actor:CrmActor; crm:ReturnType<typeof useCustomerCrm>; account?:FillAccount; customers:CrmCustomer[]; onCustomerBook:()=>void; onOpen:(id:string)=>void }) {
   const { state } = crm;
   const employeeId = actor.employeeId;
-  const selectable = customers.filter(row => customerStatus(state,row)!=="invalid").sort((a,b)=>b.createdOn.localeCompare(a.createdOn)).map(row=>({id:row.id,name:row.name,date:row.createdOn}));
+  const selectable = customers.filter(row => customerStatus(state,row)!=="invalid").sort((a,b)=>b.createdOn.localeCompare(a.createdOn)).map(row=>({id:row.id,name:row.name,date:row.createdOn,personaName:row.source||""}));
   const [preset, setPreset] = useState<StandardPreset>("month");
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");

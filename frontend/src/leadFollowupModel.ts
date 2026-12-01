@@ -8,7 +8,7 @@ export type FollowupStage =
   | "invalid";
 
 export const FOLLOWUP_STAGE_OPTIONS: Array<{ value: FollowupStage; label: string }> = [
-  { value: "unread", label: "未回复／阅读情况未知" },
+  { value: "unread", label: "未回复" },
   { value: "read_no_reply", label: "已读不回" },
   { value: "replied", label: "已回复" },
   { value: "qualified", label: "已明确需求" },

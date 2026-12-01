@@ -4,7 +4,7 @@ import { leadApi } from "./leadApi";
 import { toErrorMessage } from "./errors";
 import "./customer-order-drawer.css";
 
-export type OrderCustomer = { id: string; name: string; date: string };
+export type OrderCustomer = { id: string; name: string; date: string; personaName?: string; personaCode?: string };
 
 export function CustomerOrderBadge({ count }: { count: number }) {
   return <span className="cs-order-count-wrap"><span className="cs-order-count" data-count={count >= 2 ? "repeat" : count > 0 ? "one" : "empty"}>
@@ -39,7 +39,7 @@ export function CustomerOrderDrawer({ today, operator, customer, demoCustomers, 
     const timer = window.setTimeout(() => {
       leadApi.customerBook(search, page, false).then(result => {
         if (active) setRemote({ hasMore: result.hasMore, rows: result.rows.map(row => ({
-          id: row.id, name: row.customerLabel, date: row.receivedOn
+          id: row.id, name: row.customerLabel, date: row.receivedOn, personaName: row.pageName || "", personaCode: row.personaCode || ""
         })) });
       }).catch(cause => { if (active) setError(toErrorMessage(cause)); });
     }, search.trim() ? 180 : 0);
@@ -64,7 +64,7 @@ export function CustomerOrderDrawer({ today, operator, customer, demoCustomers, 
       {opened && <div className="fill-drawer-body">
         <header className="commerce-line"><h2>登记一笔成交</h2><button type="button" className="secondary" onClick={() => dialog.current?.close()}>关闭</button></header>
         <section className="cs-order-customer">
-          {picked ? <div className="commerce-line"><strong>成交客户 · {picked.name}</strong>{!customer && <button type="button" className="secondary" onClick={() => { setSelected(null); setError(""); }}>更换</button>}</div> : <>
+          {picked ? <div className="commerce-line"><strong>成交客户 · {picked.name}{picked.personaName ? <small className="cs-order-persona-tag"> · 人设 {picked.personaName}</small> : null}</strong>{!customer && <button type="button" className="secondary" onClick={() => { setSelected(null); setError(""); }}>更换</button>}</div> : <>
             <h3>1. 选择成交客户</h3>
             <input type="search" aria-label="查找成交客户" placeholder="输入客户称呼查找…" value={search}
               onChange={event => { setSearch(event.target.value); changePage(0); }} />
@@ -81,7 +81,7 @@ export function CustomerOrderDrawer({ today, operator, customer, demoCustomers, 
           </>}
         </section>
         {picked ? <CreateOrder key={picked.id} customerLayout today={today} operator={operator} registeredRoom={room}
-          customerName={picked.name.slice(0, 64)} customerLeadId={picked.id} previewOnly={!!practice} practiceTeams={practiceTeams}
+          customerName={picked.name.slice(0, 64)} customerPersonaName={picked.personaName} customerPersonaCode={picked.personaCode} customerLeadId={picked.id} previewOnly={!!practice} practiceTeams={practiceTeams}
           onSaved={finish} onPractice={practice ? draft => { practice(picked.id, draft); finish(); } : undefined} /> :
           <div className="order-submit-bar"><div className="order-submit-row"><div className="order-submit-total"><span>成交总额</span><strong>—</strong></div>
             <button type="button" disabled>确认登记成交</button></div><small>请先选择客户</small></div>}
