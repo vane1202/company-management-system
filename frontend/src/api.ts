@@ -1,3 +1,4 @@
+import { compressImage } from "./utils/compressImage";
 import { compareTeamNames, sortTeams } from "./teamOrder";
 import type { AssessmentFoundation } from "./demo/assessmentFoundation";
 import { httpErrorMessage, networkErrorMessage } from "./errors";
@@ -101,10 +102,11 @@ export const api = {
   uploadOrderPhoto: async (id: string, file: File, itemId = "", kind: "card" | "shipping_proof" | "payment_proof" = "card") => {
     const mime = await resolveImageMime(file);
     if (!mime) throw new Error("请上传 JPEG、PNG 或 WebP 原图");
-    const query = new URLSearchParams({ filename: file.name, ...(itemId ? { itemId } : {}), ...(kind !== "card" ? { kind } : {}) });
+    const upload = await compressImage(file, mime);
+    const query = new URLSearchParams({ filename: upload.name, ...(itemId ? { itemId } : {}), ...(kind !== "card" ? { kind } : {}) });
     return requestInner<{ id: string }>(
       `/api/order-records/${encodeURIComponent(id)}/attachments?${query}`,
-      { method: "POST", headers: { "Content-Type": mime }, body: file }
+      { method: "POST", headers: { "Content-Type": upload === file ? mime : upload.type }, body: upload }
     );
   },
   deleteOrderAttachment: (id: string, attachmentId: string) => requestInner<{ id: string }>(`/api/order-records/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`, { method: "DELETE" }),

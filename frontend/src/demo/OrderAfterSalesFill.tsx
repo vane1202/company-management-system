@@ -1,3 +1,4 @@
+import { AttachmentThumbnail } from "../AttachmentThumbnail";
 import { useState } from "react";
 import type { Currency } from "../api";
 import { cents, currencies, expenseLabels } from "../commerceUi";
@@ -191,7 +192,7 @@ export default function OrderAfterSalesFill({ today, operator, customerName, cus
           <button type="button" className="secondary" onClick={() => setCosts(rows => rows.filter(item => item.id !== row.id))}>删除</button>
         </div>
       </article>)}
-      <div className="as-shipped-row"><p className="as-shipped">{shippedOn ? "已发货 " + shippedOn : "尚未登记发货"}</p>{!!shipShots.length && <button type="button" className="text-action" onClick={() => setShipView(0)}>查看快递截图</button>}{shipShots.map((shot, index) => <button type="button" className="ship-proof-mini" key={shot.id} onClick={() => setShipView(index)}><img src={shot.src} alt="" /></button>)}</div>
+      <div className="as-shipped-row"><p className="as-shipped">{shippedOn ? "已发货 " + shippedOn : "尚未登记发货"}</p>{!!shipShots.length && <button type="button" className="text-action" onClick={() => setShipView(0)}>查看快递截图</button>}{shipShots.map((shot, index) => <button type="button" className="ship-proof-mini" key={shot.id} onClick={() => setShipView(index)}><AttachmentThumbnail src={shot.src} alt="" /></button>)}</div>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="as-entries">

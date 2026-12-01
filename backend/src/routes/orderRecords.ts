@@ -1,3 +1,4 @@
+import { imageBytes, sendImage } from "../imageResponse.js";
 import express, { Router, type Request, type Response } from "express";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
@@ -405,8 +406,8 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
   }));
   router.get("/:id/attachments/:attachmentId",async(req,res,next)=>{try{
     await visibleOrder(db,req.actor!,req.params.id);
-    const row=(await db.query("SELECT mime_type,image_bytes FROM order_attachments WHERE order_id=$1 AND id=$2",[uuid(req.params.id),uuid(req.params.attachmentId)])).rows[0];if(!row)throw new HttpError(404,"图片不存在");
-    res.set({"Content-Type":row.mime_type,"Content-Disposition":`inline; filename="${req.params.attachmentId}.${row.mime_type.split("/")[1]}"`,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}).send(row.image_bytes);
+    const row=(await db.query("SELECT id,mime_type,sha256 FROM order_attachments WHERE order_id=$1 AND id=$2",[uuid(req.params.id),uuid(req.params.attachmentId)])).rows[0];if(!row)throw new HttpError(404,"图片不存在");
+    await sendImage(req, res, row, () => imageBytes(db, "order_attachments", row.id));
   }catch(e){next(e);}});
   return router;
 }

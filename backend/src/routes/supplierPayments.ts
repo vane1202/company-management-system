@@ -1,3 +1,4 @@
+import { imageBytes, sendImage } from "../imageResponse.js";
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { liveRoomSql } from "../lib/liveRoomIdentity.js";
 import type { Pool, PoolClient } from 'pg';
@@ -18,8 +19,8 @@ export function createSupplierPaymentsRouter(db:Pool,config:AppConfig) {
   }catch(e){next(e);}});
   router.get('/:expenseId/attachments/:attachmentId',async(req,res,next)=>{try{
     const e=(await db.query('SELECT order_id,item_id FROM order_expenses WHERE id=$1',[uuid(req.params.expenseId)])).rows[0];if(!e)throw new HttpError(404,'费用不存在');
-    const a=(await db.query('SELECT mime_type,image_bytes FROM order_attachments WHERE id=$1 AND order_id=$2 AND kind=\'card\' AND ($3::uuid IS NULL OR item_id=$3 OR item_id IS NULL)',[uuid(req.params.attachmentId),e.order_id,e.item_id])).rows[0];if(!a)throw new HttpError(404,'原图不存在或不对应此项成本');
-    res.set({'Content-Type':a.mime_type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}).send(a.image_bytes);
+    const a=(await db.query('SELECT id,mime_type,sha256 FROM order_attachments WHERE id=$1 AND order_id=$2 AND kind=\'card\' AND ($3::uuid IS NULL OR item_id=$3 OR item_id IS NULL)',[uuid(req.params.attachmentId),e.order_id,e.item_id])).rows[0];if(!a)throw new HttpError(404,'原图不存在或不对应此项成本');
+    await sendImage(req, res, a, () => imageBytes(db, "order_attachments", a.id));
   }catch(e){next(e);}});
   const mutate=(handler:(c:PoolClient,req:Request)=>Promise<unknown>)=>(req:Request,res:Response,next:NextFunction)=>{
     if(req.actor!.role!=='finance'){next(new HttpError(403,'仅财务可登记公司付款'));return;}

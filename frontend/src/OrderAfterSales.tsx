@@ -1,3 +1,4 @@
+import { AttachmentThumbnail } from "./AttachmentThumbnail";
 import { PaymentProofField } from "./PaymentProofField";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, type Currency, type OrderRecord } from "./api";
@@ -216,7 +217,7 @@ export function OrderAfterSales({ data, today, canFill, busy, action, onVoidExpe
           {canFill && !row.voided_at && <button type="button" className="secondary" disabled={busy} onClick={() => onVoidExpense(row.id)}>纠错</button>}
         </div>
       </article>)}
-      <div className="as-shipped-row"><p className="as-shipped">{shippedLabel ? "已发货 " + shippedLabel : "尚未登记发货"}</p>{!!shipShots.length && <button type="button" className="text-action" onClick={() => setShipView(0)}>查看快递截图</button>}{shipShots.map((shot, index) => <button type="button" className="ship-proof-mini" key={shot.id} onClick={() => setShipView(index)} aria-label="查看快递截图"><img src={shot.src} alt="" /></button>)}</div>
+      <div className="as-shipped-row"><p className="as-shipped">{shippedLabel ? "已发货 " + shippedLabel : "尚未登记发货"}</p>{!!shipShots.length && <button type="button" className="text-action" onClick={() => setShipView(0)}>查看快递截图</button>}{shipShots.map((shot, index) => <button type="button" className="ship-proof-mini" key={shot.id} onClick={() => setShipView(index)} aria-label="查看快递截图"><AttachmentThumbnail src={shot.src} alt="" /></button>)}</div>
     </div>
     {canFill && <div className="as-entries">
       <button type="button" className="secondary" aria-expanded={open === "charge"} onClick={() => toggle("charge")}>+ 登记售后追加收费（客户付）</button>

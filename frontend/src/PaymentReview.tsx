@@ -1,3 +1,4 @@
+import { AttachmentThumbnail } from "./AttachmentThumbnail";
 ﻿import { useMemo, useState } from "react";
 import { api, type FinancePayment } from "./api";
 import { centsToYuan, useCustomerCrm } from "./demo/customerCrm";
@@ -91,7 +92,7 @@ export function PaymentReview({ today, payments, error, onChanged }: {
       orderRef: row.order_ref,
       customer: row.customer_label,
       operator: row.operator_name || "",
-      proof: row.proof_id ? "/api/finance/payments/" + row.id + "/proof" : "",
+      proof: row.proof_id ? "/api/finance/payments/" + row.id + "/proof?v=" + encodeURIComponent(row.proof_id) : "",
       historic: !row.proof_id && statusOf(row) === "confirmed" && !row.verify_status,
       verifiedCny: row.verified_cny,
       feeCny: row.fee_cny,
@@ -203,7 +204,7 @@ export function PaymentReview({ today, payments, error, onChanged }: {
     {payments && !visible.length && <p className="notice">{"\u8fd9\u4e00\u7c7b\u6682\u65f6\u6ca1\u6709\u6536\u6b3e\u3002"}</p>}
     <div className="pay-review-list">
       {visible.map(card => <article className="pay-review-card" key={card.key}>
-        <button type="button" className="pay-proof-shot" disabled={!card.proof} onClick={() => card.proof && setZoom(card.proof)}>{card.proof ? <img src={card.proof} alt="" /> : <span>{"\u5386\u53f2\u65e0\u56fe"}</span>}</button>
+        <button type="button" className="pay-proof-shot" disabled={!card.proof} onClick={() => card.proof && setZoom(card.proof)}>{card.proof ? <AttachmentThumbnail src={card.proof} alt="" /> : <span>{"\u5386\u53f2\u65e0\u56fe"}</span>}</button>
         <div className="pay-review-main">
           <strong className="pay-num">{card.amount} {card.currency}</strong>
           <div className="pay-review-pills">

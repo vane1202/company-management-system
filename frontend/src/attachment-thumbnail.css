@@ -1,0 +1,5 @@
+.attachment-thumbnail { background-color: var(--jade-light, #eef4f1); }
+@media (prefers-reduced-motion: no-preference) {
+  .attachment-thumbnail[data-loaded="true"] { animation: attachment-appear 140ms ease-out; }
+}
+@keyframes attachment-appear { from { opacity: .72; } to { opacity: 1; } }

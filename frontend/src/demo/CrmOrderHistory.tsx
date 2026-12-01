@@ -1,3 +1,5 @@
+import { compressImage } from "../utils/compressImage";
+import { AttachmentThumbnail } from "../AttachmentThumbnail";
 import {useState,type ReactNode} from 'react';
 import {CreateOrder,Field} from '../OrderWorkspace';
 import {PaymentProofField} from '../PaymentProofField';
@@ -47,7 +49,7 @@ export default function CrmOrderHistory({state,customerId,today,actor,dispatch,r
             {actor&&dispatch&&!row.voidedAt&&row.verifyStatus==='rejected'&&<button type="button" className="secondary order-pay-fix" onClick={()=>{dispatch({type:'voidReceipt',actor,orderId:order.id,receiptId:row.id,reason:'退回作废'});onMessage?.('已作废该笔退回收款（演练）。');}}>作废</button>}
           </div>
           <small className="order-pay-meta pay-num">{row.date} · {row.channel}{row.reference?` · ${row.reference}`:''} · {row.reportedBy}</small>
-          {row.proofUrl&&<div className="pay-proof-row"><button type="button" className="ship-proof-mini" onClick={()=>setProofZoom(row.proofUrl||'')} aria-label="查看付款凭证"><img src={row.proofUrl} alt=""/></button><button type="button" className="text-action" onClick={()=>setProofZoom(row.proofUrl||'')}>查看付款凭证</button></div>}
+          {row.proofUrl&&<div className="pay-proof-row"><button type="button" className="ship-proof-mini" onClick={()=>setProofZoom(row.proofUrl||'')} aria-label="查看付款凭证"><AttachmentThumbnail src={row.proofUrl} alt=""/></button><button type="button" className="text-action" onClick={()=>setProofZoom(row.proofUrl||'')}>查看付款凭证</button></div>}
           {row.verifyStatus==='rejected'&&!row.voidedAt&&<div className="pay-reject-box"><small className="pay-reject">核账退回{row.verifyReason?`：${row.verifyReason}`:''}</small>{actor&&dispatch&&<button type="button" className="text-action" onClick={()=>{setResubmit({orderId:order.id,receiptId:row.id,date:row.date,amount:centsToYuan(row.amountMinor),channel:row.channel,reference:row.reference,remoteUrl:row.proofUrl||''});setResubmitFile(null);setError('');}}>修改凭证/金额后重新提交</button>}</div>}
           {row.voidedAt&&<small className="order-pay-meta">已作废：{row.voidReason}</small>}
         </div>)}
@@ -81,12 +83,13 @@ export default function CrmOrderHistory({state,customerId,today,actor,dispatch,r
   </div>;
 }
 
-function fileToDataUrl(file:File):Promise<string> {
+async function fileToDataUrl(file:File):Promise<string> {
+  const upload = await compressImage(file);
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve(String(reader.result||''));
     reader.onerror=()=>reject(new Error('读取图片失败'));
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(upload);
   });
 }
 

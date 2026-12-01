@@ -1,3 +1,5 @@
+import { compressImage } from "../utils/compressImage";
+import { AttachmentThumbnail } from "../AttachmentThumbnail";
 import {useEffect,useState} from 'react';
 import {requestInner} from '../api';
 import {newRequestKey} from '../commerceUi';
@@ -52,12 +54,13 @@ const yuan=(v:bigint)=>'¥'+Number(amount(v)).toLocaleString('zh-CN',{minimumFra
 const demo = import.meta.env.MODE==='demo';
 async function request(body?:object):Promise<Data>{if(!demo)return requestInner<Data>('/api/finance/reimbursements',body?{method:'POST',body:JSON.stringify(body)}:{});const r=await fetch('/api/demo/reimbursements',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error(data.error||'报销数据读取失败');return data;}
 
-function readImage(file: File): Promise<string> {
+async function readImage(file: File): Promise<string> {
+  const upload = await compressImage(file);
  return new Promise((resolve,reject)=>{
   const reader=new FileReader();
   reader.onerror=()=>reject(new Error("无法读取凭证图片"));
   reader.onload=()=>resolve(String(reader.result));
-  reader.readAsDataURL(file);
+  reader.readAsDataURL(upload);
  });
 }
 
@@ -69,7 +72,7 @@ function isSupportedImageFile(file: File): boolean {
 function Proofs({claim}:{claim:Claim}){
  const urls=claimProofUrls(claim);
  return <section><h3>付款或账单截图</h3>{urls.length
-  ? <div className="reim-proofs">{urls.map((url,i)=><a key={i} href={url} target="_blank" rel="noreferrer"><img loading="lazy" src={url} alt={`凭证 ${i+1}`}/></a>)}</div>
+  ? <div className="reim-proofs">{urls.map((url,i)=><a key={i} href={url} target="_blank" rel="noreferrer"><AttachmentThumbnail src={url} alt={`凭证 ${i+1}`}/></a>)}</div>
   : <p>{claim.receiptRef&&!claim.receiptRef.startsWith('xlsx:')&&!claim.receiptRef.startsWith('image:')?`历史凭证编号 ${claim.receiptRef}`:'未附截图'}</p>}</section>;
 }
 
@@ -375,8 +378,8 @@ export default function ReimbursementWorkspace({today,onBack,mode="finance",curr
    <div className="reim-proof-upload">
     <label>报销凭证截图<input type="file" accept="image/*" multiple disabled={busy} onChange={e=>{handleSelectProofFiles(e.currentTarget.files);e.currentTarget.value="";}}/></label>
     <small>{resubmitTarget?"可保留原凭证，或重新选择最多 3 张 JPG/PNG/WebP 图片替换。":"支持微信选图或拍照，最多 3 张 JPG/PNG/WebP。"}</small>
-    {previews.length>0&&<div className="reim-thumb-grid">{previews.map((item,i)=><div key={item.url} className="reim-thumb-item"><img src={item.url} alt={`待上传凭证 ${i+1}`}/><button type="button" className="secondary" disabled={busy} onClick={()=>{setPreviews(prev=>{const target=prev[i];if(target)try{URL.revokeObjectURL(target.url);}catch{/* ignore */}return prev.filter((_,j)=>j!==i);});setFileError("");}}>移除</button></div>)}</div>}
-    {resubmitTarget&&!previews.length&&existingResubmitProofs.length>0&&<div className="reim-thumb-grid">{existingResubmitProofs.map((url,i)=><div key={i} className="reim-thumb-item"><img src={url} alt={`原凭证 ${i+1}`}/><span>已保留原凭证</span></div>)}</div>}
+    {previews.length>0&&<div className="reim-thumb-grid">{previews.map((item,i)=><div key={item.url} className="reim-thumb-item"><AttachmentThumbnail src={item.url} alt={`待上传凭证 ${i+1}`}/><button type="button" className="secondary" disabled={busy} onClick={()=>{setPreviews(prev=>{const target=prev[i];if(target)try{URL.revokeObjectURL(target.url);}catch{/* ignore */}return prev.filter((_,j)=>j!==i);});setFileError("");}}>移除</button></div>)}</div>}
+    {resubmitTarget&&!previews.length&&existingResubmitProofs.length>0&&<div className="reim-thumb-grid">{existingResubmitProofs.map((url,i)=><div key={i} className="reim-thumb-item"><AttachmentThumbnail src={url} alt={`原凭证 ${i+1}`}/><span>已保留原凭证</span></div>)}</div>}
     {fileError&&<p role="alert" className="error">{fileError}</p>}
    </div>
    <label>补充备注（选填）<textarea maxLength={1000} disabled={busy} value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))}/></label>

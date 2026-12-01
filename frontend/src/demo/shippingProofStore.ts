@@ -1,3 +1,4 @@
+import { compressImage } from "../utils/compressImage";
 export type DemoShippingShot = { id: string; name: string; url: string };
 export type DemoShippingEntry = { shippedOn: string; shots: DemoShippingShot[] };
 
@@ -25,11 +26,12 @@ export function rememberShippingProofs(orderId: string, shippedOn: string, shots
   try { sessionStorage.setItem(KEY, JSON.stringify(persisted)); } catch { /* ????????? */ }
 }
 
-export function dataUrl(file: File): Promise<string> {
+export async function dataUrl(file: File): Promise<string> {
+  const upload = await compressImage(file);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ""));
     reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(upload);
   });
 }

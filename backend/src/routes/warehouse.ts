@@ -1,3 +1,4 @@
+import { imageBytes, sendImage } from "../imageResponse.js";
 import { randomUUID } from "node:crypto";
 import { liveRoomSql } from "../lib/liveRoomIdentity.js";
 import { Router, type Request } from "express";
@@ -179,9 +180,9 @@ export function createWarehouseRouter(db: Pool, config: AppConfig) {
     try {
       const orderId = uuid(req.params.orderId), attachmentId = uuid(req.params.attachmentId);
       if (!(await warehouseAttachmentVisible(db, orderId))) throw new HttpError(404, "图片不存在");
-      const row = (await db.query("SELECT mime_type,image_bytes FROM order_attachments WHERE order_id=$1 AND id=$2 AND kind IN ('card','shipping_proof')", [orderId, attachmentId])).rows[0];
+      const row = (await db.query("SELECT id,mime_type,sha256 FROM order_attachments WHERE order_id=$1 AND id=$2 AND kind IN ('card','shipping_proof')", [orderId, attachmentId])).rows[0];
       if (!row) throw new HttpError(404, "图片不存在");
-      res.set({"Content-Type": row.mime_type, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}).send(row.image_bytes);
+      await sendImage(req, res, row, () => imageBytes(db, "order_attachments", row.id));
     } catch (error) { next(error); }
   });
   router.get("/orders/:id", (req, res, next) => {

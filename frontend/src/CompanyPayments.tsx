@@ -1,3 +1,4 @@
+import { AttachmentThumbnail } from "./AttachmentThumbnail";
 import {useEffect,useRef,useState} from 'react';
 import {api,type CompanyExpense,type PayablesData} from './api';
 import {cents,submissionKey,expenseLabels,money} from './commerceUi';
@@ -38,5 +39,5 @@ export function CompanyPayments({today,readOnly,categories,excludeCategories,hea
 }
 function CostProof({expenseId}:{expenseId:string}) {
  const [photos,setPhotos]=useState<{id:string;filename:string}[]|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- return <div><button className="secondary" type="button" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{setPhotos((await api.costAttachments(expenseId)).attachments);}catch(e){setError(toErrorMessage(e));}finally{setBusy(false);}}}>{busy?'读取原图…':'查看成本留底'}</button>{error&&<p className="error">{error}</p>}{photos&&!photos.length&&<p>此项成本尚无关联原图。</p>}<div className="commerce-photos">{photos?.map(p=><a key={p.id} href={`/api/finance/payables/${expenseId}/attachments/${p.id}`} target="_blank" rel="noreferrer"><img loading="lazy" src={`/api/finance/payables/${expenseId}/attachments/${p.id}`} alt={p.filename}/><span>{p.filename}</span></a>)}</div></div>;
+ return <div><button className="secondary" type="button" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{setPhotos((await api.costAttachments(expenseId)).attachments);}catch(e){setError(toErrorMessage(e));}finally{setBusy(false);}}}>{busy?'读取原图…':'查看成本留底'}</button>{error&&<p className="error">{error}</p>}{photos&&!photos.length&&<p>此项成本尚无关联原图。</p>}<div className="commerce-photos">{photos?.map(p=><a key={p.id} href={`/api/finance/payables/${expenseId}/attachments/${p.id}`} target="_blank" rel="noreferrer"><AttachmentThumbnail src={`/api/finance/payables/${expenseId}/attachments/${p.id}`} alt={p.filename}/><span>{p.filename}</span></a>)}</div></div>;
 }

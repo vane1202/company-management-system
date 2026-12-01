@@ -1,3 +1,4 @@
+import { imageBytes, sendImage } from "../imageResponse.js";
 import { createHash, randomUUID } from "node:crypto";
 import { json, Router } from "express";
 import type { Pool, PoolClient } from "pg";
@@ -168,13 +169,12 @@ export function createOperatingFinanceRouter(db: Pool, config: AppConfig): Route
       const actor = reimbursementActor(req.actor);
       const { where, args } = claimScope(actor, await managedTeamIds(db, actor));
       const proof = (await db.query(
-        `SELECT p.mime_type,p.image_bytes FROM reimbursement_proofs p
+        `SELECT p.id,p.mime_type FROM reimbursement_proofs p
            JOIN reimbursement_claims c ON c.id=p.claim_id WHERE ${where} AND p.id=$${args.length+1}`,
         [...args, uuid(req.params.proofId)]
       )).rows[0];
       if (!proof) throw new HttpError(404,"凭证不存在");
-      res.set({ "Cache-Control":"private, no-store", "X-Content-Type-Options":"nosniff" })
-        .type(proof.mime_type).send(proof.image_bytes);
+      await sendImage(req, res, proof, () => imageBytes(db, "reimbursement_proofs", proof.id));
     } catch (error) { next(error); }
   });
 

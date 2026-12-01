@@ -1,3 +1,4 @@
+import { AttachmentThumbnail } from "./AttachmentThumbnail";
 import { useEffect } from "react";
 import { resolveImageMime } from "./imageMime";
 
@@ -37,7 +38,7 @@ export function ShippingProofEditor({ shots, disabled, onAdd, onRemove, onReplac
     <span className="ship-proof-label">快递记录截图（选填，最多 3 张，JPEG / PNG / WebP，单张不超过 8MB）</span>
     <div className="ship-proof-grid">
       {shots.map((shot, index) => <div className="ship-proof-item" key={shot.id}>
-        <button type="button" className="ship-proof-thumb" onClick={() => onOpen(index)} aria-label={'查看' + shot.name}><img src={shot.src} alt="" /></button>
+        <button type="button" className="ship-proof-thumb" onClick={() => onOpen(index)} aria-label={'查看' + shot.name}><AttachmentThumbnail src={shot.src} alt="" /></button>
         <span className="ship-proof-actions">
           <button type="button" className="text-action" disabled={disabled} onClick={() => onRemove(shot.id)}>移除</button>
           <label className="text-action">替换<input type="file" accept="image/*" disabled={disabled} onChange={event => { const file = event.target.files?.[0]; event.currentTarget.value = ""; if (file) onReplace(shot.id, file); }} /></label>

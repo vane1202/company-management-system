@@ -1,3 +1,5 @@
+import { compressImage } from "../utils/compressImage";
+import { AttachmentThumbnail } from "../AttachmentThumbnail";
 import { useEffect, useState } from "react";
 import { resolveImageMime } from "../imageMime";
 import OpsIdentity from "./OpsIdentity";
@@ -127,12 +129,13 @@ export default function OpsFeedback({ today }: { today: string }) {
           if (!mime) {
             throw Error("仅支持 JPEG、PNG 或 WebP 格式截图，每张不超过 8MB");
           }
+          const upload = await compressImage(file, mime);
           return await new Promise<{ name: string; data: string }>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () =>
-              resolve({ name: file.name.slice(0, 120), data: String(reader.result) });
+              resolve({ name: upload.name.slice(0, 120), data: String(reader.result) });
             reader.onerror = () => reject(Error("截图读取失败"));
-            reader.readAsDataURL(file);
+            reader.readAsDataURL(upload);
           });
         })
       );
@@ -327,7 +330,7 @@ export default function OpsFeedback({ today }: { today: string }) {
               <div className="ops-feedback-images">
                 {attachments.map((file, index) => (
                   <div key={index}>
-                    <img src={file.data} alt={file.name} />
+                    <AttachmentThumbnail src={file.data} alt={file.name} />
                     <button
                       type="button"
                       className="secondary"
@@ -472,7 +475,7 @@ export default function OpsFeedback({ today }: { today: string }) {
                     <summary>截图 · {record.attachments.length}</summary>
                     <div className="ops-feedback-images">
                       {record.attachments.map((file, index) => (
-                        <img key={index} src={file.data} alt={file.name} />
+                        <AttachmentThumbnail key={index} src={file.data} alt={file.name} />
                       ))}
                     </div>
                   </details>

@@ -1,3 +1,4 @@
+import { imageBytes, sendImage } from "../imageResponse.js";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { commissionInputs, welfareDeductions } from "../lib/commissionInputs.js";
 import { liveRoomSql } from "../lib/liveRoomIdentity.js";
@@ -71,9 +72,9 @@ export function createFinanceRouter(db:Pool, config:AppConfig) {
   }));
   router.get("/payments/:id/proof", async (req, res, next) => {
     try {
-      const row = (await db.query("SELECT a.mime_type, a.image_bytes FROM order_attachments a WHERE a.payment_id=$1 AND a.kind='payment_proof' ORDER BY a.created_at DESC LIMIT 1", [uuid(req.params.id)])).rows[0];
+      const row = (await db.query("SELECT a.id,a.mime_type,a.sha256 FROM order_attachments a WHERE a.payment_id=$1 AND a.kind='payment_proof' ORDER BY a.created_at DESC LIMIT 1", [uuid(req.params.id)])).rows[0];
       if (!row) throw new HttpError(404, "\u4ed8\u6b3e\u51ed\u8bc1\u4e0d\u5b58\u5728");
-      res.set({ "Content-Type": row.mime_type, "Content-Disposition": "inline", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" }).send(row.image_bytes);
+      await sendImage(req, res, row, () => imageBytes(db, "order_attachments", row.id), req.query.v === row.id);
     } catch (error) { next(error); }
   });
   router.post("/payments/:id/confirm", mutate(async (c, req) => {
