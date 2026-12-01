@@ -649,6 +649,94 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
 
 .pay-num { font-variant-numeric: tabular-nums; }
 .pay-proof { display: grid; gap: 8px; margin: 8px 0; }
+.lead-num { font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; }
+.lead-auto-dates { margin: 12px 0; display: grid; gap: 10px; }
+.lead-auto-dates-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #c6ddd2;
+  background: #eef6f2;
+  color: #144e41;
+  font-size: 13px;
+}
+.lead-auto-dates-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+}
+.lead-auto-dates-summary strong {
+  font-weight: 650;
+  color: #0e2c27;
+}
+:root button.lead-backfill-toggle {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.lead-backfill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #e1e8e5);
+  border-radius: 10px;
+  background: #fafcfb;
+}
+.lead-followup-block {
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+.lead-followup-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink, #172420);
+}
+.lead-followup-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:root .lead-followup-pills button {
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong, #cfd8d4) !important;
+  background: #ffffff !important;
+  color: var(--ink, #172420) !important;
+  font-size: 13px;
+  line-height: 1.2;
+  box-shadow: none !important;
+}
+:root .lead-followup-pills button[aria-pressed="true"] {
+  background: #0e2c27 !important;
+  border-color: #0e2c27 !important;
+  color: #ffffff !important;
+}
+.lead-followup-custom-input {
+  max-width: 240px;
+}
+:root .lead-form input, :root .lead-form select, :root .lead-form textarea {
+  font-size: 16px;
+}
+@media (max-width: 700px) {
+  .lead-backfill-grid {
+    grid-template-columns: 1fr;
+  }
+  .lead-followup-custom-input {
+    max-width: none;
+    width: 100%;
+  }
+}
 .pay-proof-row, .pay-review-actions, .pay-review-pills, .pay-review-channels, .pay-review-tabs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pay-proof-add { min-height: 72px; }
 .pay-proof-inline { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; display: block; margin-top: 6px; }

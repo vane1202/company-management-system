@@ -29,6 +29,11 @@ export type CrmCustomer = {
   spendTier: SpendTier;
   channel?: "ms" | "ws";
   contact?: NewLead["contact"];
+  repliedOn?: string | null;
+  qualifiedOn?: string | null;
+  lossReason?: string;
+  nextFollowup?: string | null;
+  note?: string;
   sample: boolean;
 };
 
@@ -209,6 +214,7 @@ export function reduceCrm(state: CrmState, action: CrmAction, today: string): Cr
   if (action.type === "requestInvalid") return requestInvalid(state, action, today);
   if (action.type === "reviewInvalid") return reviewInvalid(state, action, today);
   if (action.type === "setTier") return setTier(state, action);
+  if (action.type === "updateFollowup") return updateFollowup(state, action);
   if (action.type === "recordReceipt") return recordReceipt(state,action,today);
   if (action.type === "verifyReceipt") return verifyReceipt(state, action);
   if (action.type === "resubmitReceipt") return resubmitReceipt(state, action, today);
@@ -225,6 +231,7 @@ export type CrmAction =
   | { type: "requestInvalid"; actor: CrmActor; customerId: string; reason: InvalidReason; note: string }
   | { type: "reviewInvalid"; actor: CrmActor; reviewId: string; decision: "approve" | "reject" | "restore"; note: string }
   | { type: "setTier"; actor: CrmActor; customerId: string; tier: SpendTier }
+  | { type: "updateFollowup"; actor: CrmActor; customerId: string; contact: NewLead["contact"]; repliedOn: string | null; qualifiedOn: string | null; need: string; lossReason: string; nextFollowup: string | null; note: string }
   | ({ type: "addOrder"; actor: CrmActor; customerId: string } & CrmOrderDraft)
   | { type:'recordReceipt'; actor:CrmActor; orderId:string; date:string; amount:string; purpose:'deposit'|'balance'|'full'; channel:string; reference:string; proofUrl:string }
   | { type:'verifyReceipt'; orderId:string; receiptId:string; status:'confirmed'|'rejected'; verifiedCny?:number; feeCny?:number; verifiedOn?:string; reason?:string }
@@ -301,6 +308,25 @@ function setTier(state: CrmState, action: Extract<CrmAction, { type: "setTier" }
   assertOwnCustomer(action.actor, customer);
   if (!["", "A", "B", "C"].includes(action.tier)) throw Error("消费能力只能选 A、B、C 档");
   return { ...state, customers: state.customers.map(item => item.id === customer.id ? { ...item, spendTier: action.tier } : item) };
+}
+
+function updateFollowup(state: CrmState, action: Extract<CrmAction, { type: "updateFollowup" }>): CrmState {
+  const customer = state.customers.find(item => item.id === action.customerId);
+  if (!customer) throw Error("找不到该客户");
+  assertOwnCustomer(action.actor, customer);
+  return {
+    ...state,
+    customers: state.customers.map(item => item.id === customer.id ? {
+      ...item,
+      contact: action.contact,
+      repliedOn: action.repliedOn,
+      qualifiedOn: action.qualifiedOn,
+      need: action.need.trim(),
+      lossReason: action.lossReason.trim(),
+      nextFollowup: action.nextFollowup,
+      note: action.note.trim()
+    } : item)
+  };
 }
 
 function addOrder(state: CrmState, action: Extract<CrmAction, { type: "addOrder" }>, today: string): CrmState {

@@ -17,6 +17,8 @@ import { CsFillOverview } from "../CsFillOverview";
 import { ZeroFanCheckin } from "../ZeroFanCheckin";
 import OrderAfterSalesFill from "./OrderAfterSalesFill";
 import FanFillForm from "./FanFillForm";
+import { FollowupQuickPills, LeadAutoDatesBar } from "../LeadFollowupFields";
+import { applyNeedSummaryChange, applyStageChange, deriveInitialStage, finalizeFollowupDates, FOLLOWUP_STAGE_OPTIONS, type FollowupStage } from "../leadFollowupModel";
 import { loadServiceDirectory, type FillAccount } from "./serviceDirectory";
 import { effectiveOrderCents, type CrmOrder, centsToYuan, customerStatus, customerTags, invalidReasons, latestCustomerReview, validOrderCount, useCustomerCrm, type CrmActor, type CrmCustomer, type SpendTier } from "./customerCrm";
 import CrmOrderHistory from "./CrmOrderHistory";
@@ -219,13 +221,136 @@ function DemoCustomerRows({people,state,onOpen,invalid=false,plain=false}:{peopl
 function CustomerDetail({ today, customer, actor, crm, account, onMessage }: { today: string; customer: CrmCustomer; actor: CrmActor; crm: ReturnType<typeof useCustomerCrm>; account?: FillAccount; onMessage: (value: string) => void }) {
   const tags = customerTags(crm.state, customer);
   const pending = crm.state.reviews.some(review => review.customerId === customer.id && review.status === "pending");
+  const followupDrawer = useRef<HTMLDialogElement>(null);
+  const [followupOpen, setFollowupOpen] = useState(false);
+  const [stage, setStage] = useState<FollowupStage>("unread");
+  const [draft, setDraft] = useState({
+    contactStatus: "unread",
+    repliedOn: "",
+    qualifiedOn: "",
+    needSummary: "",
+    invalidReasonCode: "",
+    invalidReason: "",
+    lossReason: "",
+    nextFollowup: "",
+    note: ""
+  });
+  function openFollowup() {
+    const hasDeal = customerStatus(crm.state, customer) === "dealt";
+    const initialStage = deriveInitialStage({
+      contactStatus: customer.contact,
+      qualifiedOn: customer.qualifiedOn ?? (customer.need.trim() ? customer.createdOn : null),
+      needSummary: customer.need,
+      lossReason: customer.lossReason,
+      invalidReason: tags.includes("无效") ? "invalid" : "",
+      hasDeal
+    });
+    setStage(initialStage);
+    setDraft({
+      contactStatus: customer.contact || "unread",
+      repliedOn: customer.repliedOn ?? (customer.contact === "replied" || customer.need.trim() ? customer.createdOn : ""),
+      qualifiedOn: customer.qualifiedOn ?? (customer.need.trim() ? customer.createdOn : ""),
+      needSummary: customer.need || "",
+      invalidReasonCode: "",
+      invalidReason: "",
+      lossReason: customer.lossReason || "",
+      nextFollowup: customer.nextFollowup || "",
+      note: customer.note || ""
+    });
+    setFollowupOpen(true);
+    followupDrawer.current?.showModal();
+  }
   return <div>
-    <details className="card customer-profile"><summary><span>客户档案</span><span className="crm-tags">{tags.map(tag => <em key={tag} className={tag === "无效" ? "is-invalid" : tag === "待复核" ? "is-pending" : ""}>{tag}</em>)}</span></summary><dl className="fill-preview-fields"><div><dt>客服</dt><dd>{customer.employeeName}</dd></div><div><dt>来源</dt><dd>{customer.source || "未填写"}</dd></div><div><dt>下粉广告户ID</dt><dd>{customer.adAccountId || "来源待补"}</dd></div><div><dt>登记日期</dt><dd>{customer.createdOn}</dd></div><div><dt>需求</dt><dd>{customer.need || "未填写"}</dd></div></dl>
+    <details className="card customer-profile" open><summary><span>客户档案</span><span className="crm-tags">{tags.map(tag => <em key={tag} className={tag === "无效" ? "is-invalid" : tag === "待复核" ? "is-pending" : ""}>{tag}</em>)}</span></summary><dl className="fill-preview-fields"><div><dt>客服</dt><dd>{customer.employeeName}</dd></div><div><dt>来源</dt><dd>{customer.source || "未填写"}</dd></div><div><dt>下粉广告户ID</dt><dd>{customer.adAccountId || "来源待补"}</dd></div><div><dt>登记日期</dt><dd className="lead-num">{customer.createdOn}</dd></div><div><dt>需求</dt><dd>{customer.need || "未填写"}</dd></div>{customer.repliedOn && <div><dt>首次回复</dt><dd className="lead-num">{customer.repliedOn}</dd></div>}{customer.qualifiedOn && <div><dt>首次明确需求</dt><dd className="lead-num">{customer.qualifiedOn}</dd></div>}{customer.nextFollowup && <div><dt>下次跟进</dt><dd className="lead-num">{customer.nextFollowup}</dd></div>}{customer.lossReason && <div><dt>流失原因</dt><dd>{customer.lossReason}</dd></div>}</dl>
+      <div className="actions"><button type="button" className="secondary" onClick={openFollowup}>跟进／修正</button></div>
       <Field label="消费能力"><select aria-label="消费能力" value={customer.spendTier} onChange={event => { try { crm.dispatch({ type: "setTier", actor, customerId: customer.id, tier: event.target.value as SpendTier }); } catch (cause) { onMessage(toErrorMessage(cause)); } }}><option value="">未分档</option><option value="A">A档</option><option value="B">B档</option><option value="C">C档</option></select></Field>
       <p className="hint">有效、已成交、无效由订单和复核结果决定。复购在有效订单超过两笔时自动出现。消费能力由客服手工选择。</p>
     
       {!pending && !tags.includes("无效") && <InvalidRequest hasDeal={customerStatus(crm.state, customer) === "dealt"} onSubmit={(reason, note) => { crm.dispatch({ type: "requestInvalid", actor, customerId: customer.id, reason, note }); onMessage(reason === "custom" ? "已提交主管复核。确认前客户仍不是无效客资；若驳回会自动打上「尝试沟通」标识。" : "已按预设规则标记为无效客资。"); }} />}
     </details>
+    <dialog className="lead-form fill-drawer" ref={followupDrawer} aria-label="客户跟进／修正" onClose={() => setFollowupOpen(false)}>
+      {followupOpen && <div className="fill-drawer-body">
+        <div className="lead-title"><h3>客户跟进／修正 · {customer.name}</h3><button type="button" className="secondary" onClick={() => followupDrawer.current?.close()}>关闭填报</button></div>
+        <form onSubmit={event => {
+          event.preventDefault();
+          const payload = finalizeFollowupDates(draft, stage, today);
+          if (stage === "invalid" && payload.invalidReasonCode) {
+            crm.dispatch({ type: "requestInvalid", actor, customerId: customer.id, reason: payload.invalidReasonCode as keyof typeof invalidReasons, note: payload.invalidReason || "" });
+            onMessage(payload.invalidReasonCode === "custom" ? "已提交主管复核。" : "已按预设规则标记为无效客资。");
+          } else {
+            crm.dispatch({
+              type: "updateFollowup",
+              actor,
+              customerId: customer.id,
+              contact: payload.contactStatus as NonNullable<CrmCustomer["contact"]>,
+              repliedOn: payload.repliedOn || null,
+              qualifiedOn: payload.qualifiedOn || null,
+              need: payload.needSummary,
+              lossReason: payload.lossReason,
+              nextFollowup: payload.nextFollowup || null,
+              note: payload.note
+            });
+            onMessage("客户跟进信息已更新（演示暂存）。");
+          }
+          followupDrawer.current?.close();
+        }}>
+          <div className="lead-filter-grid">
+            <label className="row">承接日期<input disabled type="date" className="lead-num" value={customer.createdOn} /></label>
+            <label className="row">当前沟通情况
+              <select value={stage} onChange={event => {
+                const nextStage = event.target.value as FollowupStage;
+                setStage(nextStage);
+                setDraft(prev => applyStageChange(prev, nextStage, today));
+              }}>
+                {FOLLOWUP_STAGE_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+              </select>
+            </label>
+          </div>
+          <LeadAutoDatesBar
+            receivedOn={customer.createdOn}
+            today={today}
+            repliedOn={draft.repliedOn}
+            qualifiedOn={draft.qualifiedOn}
+            onChangeRepliedOn={value => setDraft(prev => ({ ...prev, repliedOn: value }))}
+            onChangeQualifiedOn={value => setDraft(prev => ({ ...prev, qualifiedOn: value }))}
+          />
+          <FollowupQuickPills
+            today={today}
+            minDate={customer.createdOn}
+            stage={stage}
+            value={draft.nextFollowup}
+            onChange={value => setDraft(prev => ({ ...prev, nextFollowup: value }))}
+          />
+          {(stage === "qualified" || Boolean(customer.need.trim()) || Boolean(draft.needSummary.trim())) && (
+            <label className="row">具体需求摘要（明确需求时必填）
+              <textarea required={stage === "qualified" || Boolean(draft.qualifiedOn)} maxLength={1000} placeholder="例如：白冰手镯，预算4000台币，需确认圈口" value={draft.needSummary} onChange={event => setDraft(prev => applyNeedSummaryChange(prev, event.target.value, stage, today))} />
+            </label>
+          )}
+          {(stage === "invalid" || Boolean(draft.invalidReasonCode)) && (
+            <>
+              <label className="row">无效原因（已读不回不自动判无效）
+                <select required={stage === "invalid"} value={draft.invalidReasonCode} onChange={event => setDraft(prev => ({ ...prev, invalidReasonCode: event.target.value, invalidReason: event.target.value === "custom" ? prev.invalidReason : "" }))}>
+                  <option value="">请选择无效原因</option>
+                  {Object.entries(invalidReasons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </label>
+              {draft.invalidReasonCode === "custom" && (
+                <label className="row">补充判定原因（必填，提交客服主管复核）
+                  <textarea required maxLength={500} placeholder="请说明为何判定无效，提交后由客服主管复核确认" value={draft.invalidReason} onChange={event => setDraft(prev => ({ ...prev, invalidReason: event.target.value }))} />
+                </label>
+              )}
+            </>
+          )}
+          {(stage === "lost" || Boolean(draft.lossReason.trim())) && (
+            <label className="row">流失原因（明确需求后流失仍保留转化记录）
+              <textarea maxLength={500} placeholder="例如：预算不匹配或改购其他款式" value={draft.lossReason} onChange={event => setDraft(prev => ({ ...prev, lossReason: event.target.value }))} />
+            </label>
+          )}
+          <label className="row">其他备注<textarea maxLength={1000} value={draft.note} onChange={event => setDraft(prev => ({ ...prev, note: event.target.value }))} /></label>
+          <button type="submit">保存客户明细</button>
+        </form>
+      </div>}
+    </dialog>
     <section className="card"><h2>开单记录</h2><CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} room={account?.registeredRoomName ? {name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} /></details>}/><CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage("已按开单卡记入本次演练业绩。正式收款仍由财务登记。"); }} /></section>
     
   </div>;
