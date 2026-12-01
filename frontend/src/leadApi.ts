@@ -27,7 +27,8 @@ export const leadApi={
   update:(id:string,payload:Record<string,unknown>)=>requestInner<{id:string}>(`/api/fan-leads/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify(payload)}),
   history:(id:string)=>requestInner<{history:{created_at:string;actor_name:string;action:string;after_data:Record<string,unknown>}[]}>(`/api/fan-leads/${encodeURIComponent(id)}/history`),
   zeroStatus:(date:string)=>requestInner<ZeroStatus>(`/api/fan-reports/zero-status?${new URLSearchParams({date})}`),
-  submitZeroReport:(businessDate:string)=>requestInner<{ok:boolean;date:string;leadCount:number;zeroCheckedIn:boolean;alreadyHasLeads:boolean}>('/api/fan-reports/zero-report',{method:'POST',body:JSON.stringify({businessDate})})
+  submitZeroReport:(businessDate:string)=>requestInner<{ok:boolean;date:string;leadCount:number;zeroCheckedIn:boolean;alreadyHasLeads:boolean}>('/api/fan-reports/zero-report',{method:'POST',body:JSON.stringify({businessDate})}),
+  withdrawZeroReport:(businessDate:string)=>requestInner<ZeroStatus>(`/api/fan-reports/zero-report/today?${new URLSearchParams({businessDate})}`,{method:'DELETE'})
 };
 export function leadStats(leads:Lead[],today:string){
   const active=leads.filter(l=>!l.voidedAt),n=active.length;

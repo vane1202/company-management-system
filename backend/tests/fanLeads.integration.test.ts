@@ -112,4 +112,28 @@ describe('线索隔离与归属集成',()=>{
   const id=(await post('cs','/api/fan-leads',body()).expect(200)).body.id;await patch('cs',id,{version:1,void:true}).expect(400);await patch('cs',id,{version:1,void:true,reason:'重复客户，保留另一主记录'}).expect(200);expect((await get('cs').expect(200)).body.leads.find((l:any)=>l.id===id).voidReason).toContain('重复');await patch('cs',id,{version:2,void:true,reason:'再次'}).expect(409);
   await post('cs','/api/fan-leads',body({receivedOn:addDays(today,1)})).expect(400);await get('boss','/api/fan-leads?from=2020-01-01&to='+today).expect(400);
  });
+ it('零进粉打卡支持当日撤回、跨日拒绝，新增今日客资自动清除打卡并同步回退加粉日报',async()=>{
+  const hash=await hashPassword(password);
+  const zeroId=(await db.query("INSERT INTO users(username,display_name,password_hash,role,must_change_password) VALUES($1,$2,$3,'cs',FALSE) RETURNING id",['lead_zero','零粉测试客服',hash])).rows[0].id;
+  await db.query('INSERT INTO team_memberships(user_id,team_id,start_date) VALUES($1,$2,$3)',[zeroId,ids.team,addDays(today,-10)]);
+  const agent=request.agent(app),csrf=(await agent.get('/api/auth/csrf')).body.csrfToken;
+  const login=await agent.post('/api/auth/login').set('Origin',origin).set('X-CSRF-Token',csrf).send({username:'lead_zero',password}).expect(200);
+  const token=login.body.csrfToken;
+  const summaryStatus=async()=>{const res=(await get('supervisor',`/api/fan-reports/summary?date=${today}`).expect(200)).body;const team=res.teams.find((t:any)=>t.teamId===ids.team);return team.details.find((d:any)=>d.userId===zeroId);};
+  expect((await summaryStatus()).status).toBe('missing');
+  const checked=(await agent.post('/api/fan-reports/zero-report').set('Origin',origin).set('X-CSRF-Token',token).send({businessDate:today}).expect(200)).body;
+  expect(checked).toMatchObject({ok:true,date:today,leadCount:0,zeroCheckedIn:true});
+  expect((await summaryStatus())).toMatchObject({status:'reported',addedCount:0});
+  const crossDay=await agent.delete(`/api/fan-reports/zero-report/today?businessDate=${addDays(today,-1)}`).set('Origin',origin).set('X-CSRF-Token',token).expect(400);
+  expect(crossDay.body.error).toContain('历史打卡不可撤回');
+  const withdrawn=(await agent.delete(`/api/fan-reports/zero-report/today?businessDate=${today}`).set('Origin',origin).set('X-CSRF-Token',token).expect(200)).body;
+  expect(withdrawn).toMatchObject({date:today,leadCount:0,zeroCheckedIn:false});
+  expect((await summaryStatus()).status).toBe('missing');
+  await agent.post('/api/fan-reports/zero-report').set('Origin',origin).set('X-CSRF-Token',token).send({businessDate:today}).expect(200);
+  expect((await agent.get(`/api/fan-reports/zero-status?date=${today}`).expect(200)).body).toMatchObject({leadCount:0,zeroCheckedIn:true});
+  await agent.post('/api/fan-leads').set('Origin',origin).set('X-CSRF-Token',token).send(body({customerLabel:'新进粉清除零打卡'})).expect(200);
+  expect((await agent.get(`/api/fan-reports/zero-status?date=${today}`).expect(200)).body).toMatchObject({leadCount:1,zeroCheckedIn:false});
+  expect((await db.query("SELECT count(*)::int AS n FROM fan_reports WHERE user_id=$1 AND business_date=$2::date AND page_name='今日零进粉'",[zeroId,today])).rows[0].n).toBe(0);
+  expect((await summaryStatus())).toMatchObject({status:'reported',addedCount:1});
+ });
 });

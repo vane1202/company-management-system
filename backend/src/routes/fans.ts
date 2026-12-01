@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { parseAccountId } from "../lib/csAccounts.js";
+import { lockZeroFanDay, removeZeroFanCheckin, zeroFanPage } from "../lib/zeroFanCheckin.js";
 import type { Pool } from "pg";
 import { writeAudit } from "../audit.js";
 import { query, queryOne } from "../db.js";
@@ -311,8 +312,8 @@ export function createFanRouter(db: Pool, config: AppConfig): Router {
       );
       const zeroRow = await queryOne<{ id: string; updated_at: string }>(
         db,
-        `SELECT id::text, updated_at::text FROM fan_reports WHERE user_id = $1 AND business_date = $2::date AND added_count = 0 LIMIT 1`,
-        [actor.id, date]
+        `SELECT id::text, updated_at::text FROM fan_reports WHERE user_id = $1 AND business_date = $2::date AND page_name = $3 AND added_count = 0 LIMIT 1`,
+        [actor.id, date, zeroFanPage]
       );
       const leadCount = Number(leadCountRow?.n ?? 0);
       res.set("Cache-Control", "private, no-store").json({
@@ -334,52 +335,73 @@ export function createFanRouter(db: Pool, config: AppConfig): Router {
       await assertCanWriteFan(db, actor, actor.id, businessDate, today, config);
       const membership = await membershipOnDate(db, actor.id, businessDate);
       if (!membership) throw new HttpError(400, "当前账号在该业务日没有小组归属，请联系客服主管先维护小组");
-      const leadCountRow = await queryOne<{ n: string }>(
-        db,
-        `SELECT count(*)::text AS n FROM fan_leads WHERE user_id = $1 AND received_on = $2::date AND voided_at IS NULL`,
-        [actor.id, businessDate]
-      );
-      const leadCount = Number(leadCountRow?.n ?? 0);
-      if (leadCount > 0) {
-        res.json({ ok: true, date: businessDate, leadCount, zeroCheckedIn: false, alreadyHasLeads: true });
-        return;
-      }
-      const existing = await queryOne<{ id: string }>(
-        db,
-        `SELECT id::text FROM fan_reports WHERE user_id = $1 AND business_date = $2::date AND page_name = '今日零进粉'`,
-        [actor.id, businessDate]
-      );
-      if (!existing) {
-        const client = await db.connect();
-        try {
-          await client.query("BEGIN");
+      const client = await db.connect();
+      try {
+        await client.query("BEGIN");
+        await lockZeroFanDay(client, actor.id, businessDate);
+        const count = await queryOne<{ n: string }>(client,
+          "SELECT count(*)::text AS n FROM fan_leads WHERE user_id = $1 AND received_on = $2::date AND voided_at IS NULL",
+          [actor.id, businessDate]);
+        const leadCount = Number(count?.n ?? 0);
+        if (leadCount === 0) {
           const inserted = await queryOne(
             client,
             `INSERT INTO fan_reports (
                 user_id, team_id, business_date, added_count, page_name,
                 ms_today, ws_today, ms_month, ws_month, valid_today,
                 comm_replied, comm_read_no_reply, comm_unread, comm_invalid, note, last_submitted_by
-             ) VALUES ($1,$2,$3,0,'今日零进粉',0,0,NULL,NULL,0,0,0,0,0,'今日零进粉打卡',$4)
+             ) VALUES ($1,$2,$3,0,$5,0,0,NULL,NULL,0,0,0,0,0,'今日零进粉打卡',$4)
+             ON CONFLICT (user_id, business_date, page_name) DO NOTHING
              RETURNING id`,
-            [actor.id, membership.team_id, businessDate, actor.id]
+            [actor.id, membership.team_id, businessDate, actor.id, zeroFanPage]
           );
-          await writeAudit(client, {
+          if (inserted) await writeAudit(client, {
             actorId: actor.id,
             action: "fan_zero_checkin",
             entityType: "fan_report",
-            entityId: String(inserted!.id),
+            entityId: String(inserted.id),
             after: { businessDate, addedCount: 0, note: "今日零进粉打卡" },
             ip: req.ip
           });
-          await client.query("COMMIT");
-        } catch (err) {
-          await client.query("ROLLBACK");
-          throw err;
-        } finally {
-          client.release();
         }
+        await client.query("COMMIT");
+        res.json({ ok: true, date: businessDate, leadCount, zeroCheckedIn: leadCount === 0, alreadyHasLeads: leadCount > 0 });
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
       }
-      res.json({ ok: true, date: businessDate, leadCount: 0, zeroCheckedIn: true, alreadyHasLeads: false });
+    } catch (error) { next(error); }
+  });
+
+  router.delete("/zero-report/today", async (req, res, next) => {
+    try {
+      const actor = req.actor!;
+      if (actor.role !== "cs") throw new HttpError(403, "仅客服本人可撤回今日零进粉打卡");
+      const today = businessToday(new Date(), config.businessTimezone);
+      if ((req.query.businessDate ?? req.body?.businessDate ?? today) !== today) {
+        throw new HttpError(400, "仅可撤回当天的零进粉打卡，历史打卡不可撤回");
+      }
+      const client = await db.connect();
+      try {
+        await client.query("BEGIN");
+        await lockZeroFanDay(client, actor.id, today);
+        if (businessToday(new Date(), config.businessTimezone) !== today) {
+          throw new HttpError(400, "业务日已切换，历史打卡不可撤回");
+        }
+        await removeZeroFanCheckin(client, actor.id, today, "fan_zero_checkin_withdraw", req.ip);
+        const count = await queryOne<{ n: string }>(client,
+          "SELECT count(*)::text AS n FROM fan_leads WHERE user_id = $1 AND received_on = $2::date AND voided_at IS NULL",
+          [actor.id, today]);
+        await client.query("COMMIT");
+        res.json({ date: today, leadCount: Number(count?.n ?? 0), zeroCheckedIn: false, checkedInAt: null });
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
     } catch (error) { next(error); }
   });
 

@@ -14,6 +14,7 @@ import { yuan } from "../dashboardDisplay";
 import { OrderStatusTags, StatusFilterBar } from "../OrderStatusTagView";
 import { classifyOrderStatus, factsFromCrm, matchesStatusFilter, type StatusFilter } from "../orderStatusTags";
 import { CsFillOverview } from "../CsFillOverview";
+import { ZeroFanCheckin } from "../ZeroFanCheckin";
 import OrderAfterSalesFill from "./OrderAfterSalesFill";
 import FanFillForm from "./FanFillForm";
 import { loadServiceDirectory, type FillAccount } from "./serviceDirectory";
@@ -161,11 +162,22 @@ export default function CustomerFillWorkspace({ today }: { today: string }) {
       fans={actor?fanCounts:null} preset={fanPreset} onPreset={setFanPreset}/> }
     {!actor && page !== "reimbursements" && page !== "home" && <section className="card"><h2>{loading ? "正在读取客服" : "暂无可用客服"}</h2><p>请选择可用的接待账号。</p></section>}
     {actor && page === "leads" && !customer && <section className="card cs-leads-page">
-      <div className="cs-page-head"><div className="cs-page-row"><h2>客户档案</h2><span className="cs-count-pill" role="status">今日 <strong>{leadCount}</strong> 条</span></div><div className="cs-split-actions"><button type="button" disabled={!selected} onClick={()=>leadDrawer.current?.showModal()}>＋ 登记新客资</button>{leadCount===0 && (checked ? <span className="cs-quiet-btn">今日已打卡</span> : <button className="secondary" type="button" onClick={()=>setCheckins(values=>[...values,checkinKey])}>今日 0 粉打卡</button>)}</div></div>
+      <div className="cs-page-head">
+        <div className="cs-page-row"><h2>客户档案</h2><span className="cs-count-pill" role="status">今日 <strong>{leadCount}</strong> 条</span></div>
+        <ZeroFanCheckin key={checkinKey} available={leadCount===0} checked={checked} onChange={next => {
+          setCheckins(values => next ? [...new Set([...values, checkinKey])] : values.filter(key => key !== checkinKey));
+          return next;
+        }}>
+          <button type="button" disabled={!selected} onClick={()=>leadDrawer.current?.showModal()}>＋ 登记新客资</button>
+        </ZeroFanCheckin>
+      </div>
       {selected ? <dialog className="fill-drawer" ref={leadDrawer} aria-label="登记新客资"><div className="fill-drawer-body"><header className="commerce-line"><h2>登记新客资</h2><button type="button" className="secondary" onClick={()=>leadDrawer.current?.close()}>关闭</button></header><FanFillForm key={selected.id} today={today} account={selected} employees={[]} tenures={[]} onRegister={(leads, source) => {
       try {
         if (selected.holderSince && source.businessDate < selected.holderSince) throw Error("该填报日期早于当前客服接手日期，请由主管核对历史归属");
         crm.dispatch({ type: "registerLeads", leads: leads.filter(lead => lead.customer.trim()).map(lead => ({ name: lead.customer, accountId: selected.id, employeeId: actor.employeeId, employeeName: actor.employeeName, teamId: selected.teamId || actor.teamIds[0], teamName: selected.teamName || "", source: source.pageName, createdOn: source.businessDate, adAccountId: source.adAccountId, need: lead.summary, channel: lead.channel, contact: lead.contact, invalidReason: lead.invalidReason, invalidNote: lead.invalidNote })) });
+        if (source.businessDate === today && leads.some(lead => lead.customer.trim())) {
+          setCheckins(values => values.filter(key => key !== checkinKey));
+        }
         setNotice("已登记到本次客资库。无效申请要等主管确认后，才标记为无效。");
         leadDrawer.current?.close();
 

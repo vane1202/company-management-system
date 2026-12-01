@@ -11,6 +11,7 @@ import { HttpError } from '../types.js';
 import { commissionInputs, welfareDeductions } from '../lib/commissionInputs.js';
 import { commissionLine, estimateCsCommission } from '../lib/commissionCalc.js';
 import { centsToMoney } from '../lib/money.js';
+import { lockZeroFanDay, removeZeroFanCheckin } from '../lib/zeroFanCheckin.js';
 
 // Auto-approved presets have no supervisor confirmation for their current invalid state.
 const supervisorConfirmed = `(l.invalid_review_status='approved' AND l.invalid_reviewed_at IS NOT NULL
@@ -143,10 +144,12 @@ export function createFanLeadsRouter(db:Pool,config:AppConfig){
     const days=await getBackfillDays(db,config.fanReportBackfillDays);if(diffDays(p.receivedOn,today)>=days)throw new HttpError(403,`新增承接仅可补报近${days}天`);
     const membership=await membershipOnDate(db,actor.id,p.receivedOn);if(!membership)throw new HttpError(400,'该承接日期没有小组归属');
     const c=await db.connect();try{await c.query('BEGIN');
+      await lockZeroFanDay(c,actor.id,p.receivedOn);
       // 请求键避免手机重复提交；事务内唯一冲突后再读取已完成请求。
       const values=[requestKey,actor.id,membership.team_id,p.receivedOn,p.pageName,p.personaCode,p.operatorName,p.channel,p.customerLabel,p.customerRef,p.contactStatus,p.repliedOn,p.qualifiedOn,p.needSummary,p.invalidReason,p.invalidReasonCode,p.invalidReviewStatus,p.lossReason,p.nextFollowup,p.note,actor.id];
       const row=(await c.query(`INSERT INTO fan_leads(request_key,user_id,team_id,received_on,page_name,persona_code,operator_name,channel,customer_label,customer_ref,contact_status,replied_on,qualified_on,need_summary,invalid_reason,invalid_reason_code,invalid_review_status,loss_reason,next_followup,note,created_by,updated_by) VALUES(${values.map((_,i)=>'$'+(i+1)).join(',')},$21) ON CONFLICT(request_key) DO NOTHING RETURNING *`,values)).rows[0];
       if(!row){const old=(await c.query('SELECT id,user_id FROM fan_leads WHERE request_key=$1',[requestKey])).rows[0];if(old?.user_id!==actor.id)throw new HttpError(409,'请求键已使用');await c.query('COMMIT');res.json({id:old.id});return;}
+      if(p.receivedOn===today)await removeZeroFanCheckin(c,actor.id,today,'fan_zero_checkin_cleared_by_lead',req.ip);
       await writeAudit(c,{actorId:actor.id,action:'fan_lead_create',entityType:'fan_lead',entityId:row.id,after:row,ip:req.ip});await c.query('COMMIT');res.json({id:row.id});
     }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
   }catch(e){next(e);}});

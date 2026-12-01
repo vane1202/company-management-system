@@ -450,6 +450,32 @@ main.customer-fill .cs-search-line input[type="search"] { flex:1; min-width:0; h
 main.customer-fill .cs-leads-compact, main.customer-fill .cs-leads-page { display:grid; gap:10px; }
 main.customer-fill .cs-leads-compact .cs-customer-book, main.customer-fill .cs-leads-page .cs-customer-book { gap:8px; }
 main.customer-fill .cs-performance { display:grid; gap:10px; }
+.zero-fan-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--jade-light);
+  color: var(--jade-dark);
+  font-size: 13px;
+}
+.zero-fan-notice button { flex-shrink: 0; height: 32px; min-height: 32px; padding: 0 10px; margin: 0; font-size: 13px; white-space: nowrap; }
+.zero-fan-confirm {
+  box-sizing: border-box;
+  width: min(400px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+}
+.zero-fan-confirm::backdrop { background: rgb(14 44 39 / 42%); }
+.zero-fan-confirm h3 { margin: 0 0 8px; font-size: 17px; }
+.zero-fan-confirm p { margin: 0 0 16px; line-height: 1.5; }
+.zero-fan-confirm-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.zero-fan-confirm-actions button { margin: 0; white-space: nowrap; }
 main.customer-fill .cs-perf-toolbar .period-toolbar-wrap { margin:0; }
 main.customer-fill .cs-perf-toolbar .period-toolbar, main.customer-fill .cs-perf-toolbar .period-toolbar-left { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; width:100%; min-width:0; }
 main.customer-fill .cs-perf-toolbar .overview-segments { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; min-width:0; }
