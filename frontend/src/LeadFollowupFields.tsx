@@ -128,6 +128,7 @@ export function FollowupQuickPills({
           自选
         </button>
       </div>
+      {value && <small className="lead-followup-selected">选定 {value}</small>}
       {customOpen && (
         <input
           type="date"

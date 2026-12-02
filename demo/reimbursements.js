@@ -1,6 +1,6 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.CmsReimbursements=factory();})(typeof window!=='undefined'?window:globalThis,function(){
  const categories={temporary:'临时支出',advance:'业务垫付',travel:'差旅外出',purchase:'临时采购',other:'其他报销'};
- const claimTypes=new Set(['live_room','business','welfare','office']);
+ const claimTypes=new Set(['live_room','business','welfare','office','gift_purchase']);
  const fail=(message,status=400)=>{const e=Error(message);e.status=status;throw e;};
  const cents=value=>{if(typeof value!=='string'||!/^\d{1,10}(\.\d{1,2})?$/.test(value))fail('请填写有效人民币金额');const [a,b='']=value.split('.');return BigInt(a)*100n+BigInt(b.padEnd(2,'0'));};
  const money=value=>`${value/100n}.${String(value%100n).padStart(2,'0')}`;
@@ -30,9 +30,16 @@
       ? 'business'
       : 'office';
    if(!claimTypes.has(claimType))fail('报销分类无效');
+   if(staff&&claimType==='gift_purchase')fail('赠品采购入库请由客服主管或财务发起');
    const welfareCustomer=claimType==='welfare'&&typeof input.welfareCustomer==='string'?input.welfareCustomer.trim().slice(0,128):'';
-   if(!staff&&!Object.hasOwn(categories,input.category))fail('报销类别无效');
+   const giftName=claimType==='gift_purchase'?text(input.giftName,'赠品名称',120):'';
+   const giftQtyRaw=claimType==='gift_purchase'?Number(input.giftQty):0;
+   if(claimType==='gift_purchase'&&(!Number.isInteger(giftQtyRaw)||giftQtyRaw<=0))fail('赠品数量须为正整数');
+   const giftQty=claimType==='gift_purchase'?giftQtyRaw:0;
+   const effectiveCategory=claimType==='gift_purchase'?'purchase':input.category;
+   if(!staff&&!Object.hasOwn(categories,effectiveCategory))fail('报销类别无效');
    const amount=cents(input.amount);if(amount<=0n)fail('报销金额必须大于0');
+   const giftUnitCost=claimType==='gift_purchase'?money((amount+BigInt(giftQty)/2n)/BigInt(giftQty)):'';
    const source=!selfApplicant&&claimType==='business'&&input.expenseId?expenses.find(e=>e.id===input.expenseId&&!e.voided_at):null;
    if(!selfApplicant&&claimType==='business'&&input.expenseId&&!source)fail('关联费用不存在');
    if(source&&(source.pending_cny==null||amount>cents(source.pending_cny)))fail('报销金额超过关联费用待付金额');
@@ -73,7 +80,8 @@
    }
    const {liveRoomId,liveRoomName}=resolveLiveRoom(input,ctx.liveRooms);
    const stage=staff?'supervisor':'finance';
-   next.claims.push({id,requestKey,claimant,teamId:pickedTeam?.id||'',department:pickedTeam?pickedTeam.name:(staff?'演示客服组':supervisor?'客服主管':typeof input.department==='string'?input.department.slice(0,64):''),claimType,welfareCustomer,postedExpenseId:'',orderId:linkedOrder?.id||'',orderRef:linkedOrder?.orderRef||'',customerLabel:linkedOrder?.customerLabel||'',orderDate:linkedOrder?.businessDate||'',liveRoomId,liveRoomName,category:staff?(claimType==='office'?'other':'advance'):input.category,purpose:text(input.purpose,'报销事由',500),amount:money(amount),expenseDate,claimDate,expenseId:source?.id||'',receiptRef:receipt,proofs,stage,ownerRole:ctx.role,createdById:ctx.actorId||'',createdByRole:ctx.role,forwardedBy:supervisor?actor:'',forwardedAt:supervisor?now:'',note:typeof input.note==='string'?input.note.slice(0,1000):'',status:'pending',version:1,createdBy:actor,createdAt:now,history:[]});return next;
+   const purposeText=claimType==='gift_purchase'?(typeof input.purpose==='string'&&input.purpose.trim()?text(input.purpose,'报销事由',500):`赠品批量采购：${giftName} × ${giftQty}`):text(input.purpose,'报销事由',500);
+   next.claims.push({id,requestKey,claimant,teamId:pickedTeam?.id||'',department:pickedTeam?pickedTeam.name:(staff?'演示客服组':supervisor?'客服主管':typeof input.department==='string'?input.department.slice(0,64):''),claimType,welfareCustomer,giftName,giftQty,giftUnitCost,giftStocked:false,postedExpenseId:'',orderId:linkedOrder?.id||'',orderRef:linkedOrder?.orderRef||'',customerLabel:linkedOrder?.customerLabel||'',orderDate:linkedOrder?.businessDate||'',liveRoomId,liveRoomName,category:staff?(claimType==='office'?'other':'advance'):effectiveCategory,purpose:purposeText,amount:money(amount),expenseDate,claimDate,expenseId:source?.id||'',receiptRef:receipt,proofs,stage,ownerRole:ctx.role,createdById:ctx.actorId||'',createdByRole:ctx.role,forwardedBy:supervisor?actor:'',forwardedAt:supervisor?now:'',note:typeof input.note==='string'?input.note.slice(0,1000):'',status:'pending',version:1,createdBy:actor,createdAt:now,history:[]});return next;
   }
   const claimIndex=next.claims.findIndex(c=>c.id===input.id);if(claimIndex<0)fail('报销单不存在',404);
   const claim=next.claims[claimIndex];
@@ -89,10 +97,16 @@
    if(claim.stage!=='finance'||claim.status!=='rejected')fail('仅财务已退回状态的本人报销单可修改重提',409);
    const claimType=typeof input.claimType==='string'&&input.claimType.trim()?input.claimType.trim():(claim.claimType||'live_room');
    if(!claimTypes.has(claimType))fail('报销分类无效');
-   if(!Object.hasOwn(categories,input.category))fail('报销类别无效');
+   const effectiveResubmitCategory=claimType==='gift_purchase'?'purchase':input.category;
+   if(!Object.hasOwn(categories,effectiveResubmitCategory))fail('报销类别无效');
    const amount=cents(input.amount);if(amount<=0n)fail('报销金额必须大于0');
    const expenseDate=date(input.expenseDate,today);
-   const purpose=text(input.purpose,'报销事由',500);
+   const giftName=claimType==='gift_purchase'?text(input.giftName,'赠品名称',120):'';
+   const giftQtyRaw=claimType==='gift_purchase'?Number(input.giftQty):0;
+   if(claimType==='gift_purchase'&&(!Number.isInteger(giftQtyRaw)||giftQtyRaw<=0))fail('赠品数量须为正整数');
+   const giftQty=claimType==='gift_purchase'?giftQtyRaw:0;
+   const giftUnitCost=claimType==='gift_purchase'?money((amount+BigInt(giftQty)/2n)/BigInt(giftQty)):'';
+   const purpose=claimType==='gift_purchase'?(typeof input.purpose==='string'&&input.purpose.trim()?text(input.purpose,'报销事由',500):`赠品批量采购：${giftName} × ${giftQty}`):text(input.purpose,'报销事由',500);
    const note=typeof input.note==='string'?input.note.slice(0,1000):'';
    const welfareCustomer=claimType==='welfare'&&typeof input.welfareCustomer==='string'?input.welfareCustomer.trim().slice(0,128):'';
    const orders=Array.isArray(ctx.orders)?ctx.orders:[];
@@ -114,7 +128,11 @@
    }
    claim.claimType=claimType;
    claim.welfareCustomer=welfareCustomer;
-   claim.category=input.category;
+   claim.giftName=giftName;
+   claim.giftQty=giftQty;
+   claim.giftUnitCost=giftUnitCost;
+   claim.giftStocked=false;
+   claim.category=effectiveResubmitCategory;
    claim.amount=money(amount);
    claim.expenseDate=expenseDate;
    claim.claimDate=today;
@@ -173,6 +191,7 @@
    if(input.decision==='approved'&&claim.expenseId){const e=expenses.find(e=>e.id===claim.expenseId&&!e.voided_at);if(!e||e.pending_cny==null||cents(claim.amount)>cents(e.pending_cny))fail('关联费用待付余额已变化，请核对');}
    claim.status=input.decision;claim.reviewNote=text(input.reason,'核对说明',500);claim.reviewedBy=actor;claim.reviewedAt=now;
    if(input.decision==='approved'&&claim.claimType==='business'&&claim.orderId&&!claim.expenseId&&!claim.postedExpenseId)claim.postedExpenseId='reim-exp-'+claim.id;
+   if(input.decision==='approved'&&claim.claimType==='gift_purchase')claim.giftStocked=true;
   }else if(input.action==='pay'){
    if(claim.status!=='approved')fail('请先核对确认报销单');
    const reference=text(input.reference,'付款流水号');if(next.payments.some(p=>p.reference===reference)||(ctx.references||[]).includes(reference))fail('该付款流水号已登记');

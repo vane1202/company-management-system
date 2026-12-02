@@ -56,7 +56,7 @@ export function createFanLeadsRouter(db:Pool,config:AppConfig){
     const page=Number(req.query.page??0);
     if(!Number.isSafeInteger(page)||page<0||page>10000)throw new HttpError(400,'页码无效');
     const invalid=req.query.invalid==='true';
-    const {rows}=await db.query(select.replace('SELECT l.*','SELECT l.*,latest.status,latest.cancelled,latest.order_count')+`
+    const {rows}=await db.query(select.replace('SELECT l.*','SELECT l.*,latest.status,latest.cancelled,latest.order_count,COALESCE(prepay.bal,0)::numeric(14,2)::text AS prepay_balance')+`
       LEFT JOIN LATERAL (
         SELECT matched.status, matched.cancelled,
           COUNT(*) FILTER (WHERE matched.status<>'refunded' AND NOT matched.cancelled) OVER ()::int AS order_count
@@ -65,11 +65,31 @@ export function createFanLeadsRouter(db:Pool,config:AppConfig){
           FROM orders o WHERE o.customer_lead_id=l.id AND o.user_id=l.user_id) matched
         ORDER BY matched.business_date DESC,matched.created_at DESC,matched.id LIMIT 1
       ) latest ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(sum(CASE WHEN direction='credit' THEN amount_cny ELSE -amount_cny END),0) AS bal
+        FROM customer_prepay_ledger p WHERE p.customer_id=l.id AND p.status='active'
+      ) prepay ON TRUE
       WHERE l.user_id=$1 AND l.voided_at IS NULL AND ($2='' OR strpos(lower(l.customer_label),lower($2))>0)
       AND ${invalid?supervisorConfirmed:`NOT ${supervisorConfirmed}`}
       ORDER BY l.received_on DESC,l.created_at DESC,l.id LIMIT 31 OFFSET $3`,[actor.id,term,page*30]);
     res.set('Cache-Control','private, no-store').json({rows:rows.slice(0,30).map(r=>({...serialize(r),
-      reviewedAt:invalid?r.invalid_reviewed_at:null,lastOrderStatus:r.status??null,lastOrderCancelled:Boolean(r.cancelled),order_count:Number(r.order_count??0)})),hasMore:rows.length>30});
+      reviewedAt:invalid?r.invalid_reviewed_at:null,lastOrderStatus:r.status??null,lastOrderCancelled:Boolean(r.cancelled),order_count:Number(r.order_count??0),prepayBalance:Number(r.prepay_balance??0)>0?String(r.prepay_balance):'0.00'})),hasMore:rows.length>30});
+  }catch(e){next(e);}});
+  router.get('/:id/prepay-ledger',async(req,res,next)=>{try{
+    const id=parseAccountId(req.params.id),row=(await db.query(select+' WHERE l.id=$1',[id])).rows[0];
+    if(!row)throw new HttpError(404,'客户档案不存在');
+    await assertRead(db,req.actor!,row);
+    const {rows:entries}=await db.query<{id:string;orderId:string|null;orderRef:string;paymentId:string|null;direction:string;amountCny:string;note:string;status:string;createdAt:string;createdByName:string}>(
+      `SELECT p.id::text AS id,p.order_id::text AS "orderId",COALESCE(o.order_ref,'') AS "orderRef",p.payment_id::text AS "paymentId",p.direction,p.amount_cny::text AS "amountCny",p.note,p.status,p.created_at::text AS "createdAt",COALESCE(u.display_name,'') AS "createdByName"
+       FROM customer_prepay_ledger p
+       LEFT JOIN orders o ON o.id=p.order_id
+       LEFT JOIN users u ON u.id=p.created_by
+       WHERE p.customer_id=$1
+       ORDER BY p.created_at DESC,p.id DESC`,
+      [id]
+    );
+    const balRow=(await db.query<{bal:string}>("SELECT COALESCE(sum(CASE WHEN direction='credit' THEN amount_cny ELSE -amount_cny END),0)::numeric(14,2)::text AS bal FROM customer_prepay_ledger WHERE customer_id=$1 AND status='active'",[id])).rows[0];
+    res.set('Cache-Control','private, no-store').json({balance:Number(balRow?.bal??0)>0?String(balRow?.bal):'0.00',entries});
   }catch(e){next(e);}});
   router.get('/personal-fans',async(req,res,next)=>{try{
     const actor=req.actor!;

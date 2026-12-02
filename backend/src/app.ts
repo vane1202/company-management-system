@@ -74,7 +74,12 @@ export function createApp(db: Pool, config: AppConfig) {
   app.disable("x-powered-by");
   const parseJson = express.json({ limit: "200kb" });
   app.use((req, res, next) => {
-    if (req.method === "POST" && /^\/api\/finance\/reimbursements\/?$/i.test(req.path)) return next();
+    if (
+      req.method === "POST" &&
+      (/^\/api\/finance\/reimbursements\/?$/i.test(req.path) || /^\/api\/orders\/merge-ship\/?$/i.test(req.path))
+    ) {
+      return next();
+    }
     parseJson(req, res, next);
   });
 

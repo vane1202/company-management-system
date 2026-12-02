@@ -19,10 +19,12 @@ export function createOrderChargesRouter(db: Pool, config: AppConfig) {
     const id=uuid(req.params.id), {order,details}=await writeOrder(c,req.actor!,id), b=req.body??{};
     if(order.cancelled)throw new HttpError(409,'跑单订单不能追加应收，请先核对并撤销跑单');
     if(order.status==='refunded')throw new HttpError(409,'退款订单不能追加应收');
-    const body={orderId:id,businessDate:dateField(b.businessDate,config.businessTimezone),label:textField(b.label,'客户收费项目'),amountCny:amount(b.amountCny,'人民币报价',true),customerAmount:details.customer_currency==='CNY'?amount(b.amountCny,'人民币报价',true):amount(b.customerAmount,'追加约定应收',true),note:textField(b.note??'','备注',500,false)};
+    const itemId=b.itemId?uuid(b.itemId):null;
+    if(itemId&&!(await c.query('SELECT 1 FROM order_items WHERE id=$1 AND order_id=$2',[itemId,id])).rowCount)throw new HttpError(400,'关联商品不属于本订单');
+    const body={orderId:id,businessDate:dateField(b.businessDate,config.businessTimezone),label:textField(b.label,'客户收费项目'),amountCny:amount(b.amountCny,'人民币报价',true),customerAmount:details.customer_currency==='CNY'?amount(b.amountCny,'人民币报价',true):amount(b.customerAmount,'追加约定应收',true),note:textField(b.note??'','备注',500,false),itemId};
     if(body.businessDate<String(order.business_date))throw new HttpError(400,'收费日期不能早于成交日期');
     const hash=hashPayload(body),old=await replay(c,'order_charges',uuid(b.requestKey),hash,id);if(old)return{id:old.id,replayed:true};
-    const row=(await c.query('INSERT INTO order_charges(order_id,business_date,label,amount_cny,customer_amount,note,created_by,request_key,payload_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',[id,body.businessDate,body.label,body.amountCny,body.customerAmount,body.note,req.actor!.id,b.requestKey,hash])).rows[0];
+    const row=(await c.query('INSERT INTO order_charges(order_id,business_date,label,amount_cny,customer_amount,note,created_by,request_key,payload_hash,item_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',[id,body.businessDate,body.label,body.amountCny,body.customerAmount,body.note,req.actor!.id,b.requestKey,hash,itemId])).rows[0];
     await syncOrderAmounts(c,id);await writeAudit(c,{actorId:req.actor!.id,action:'order_charge_create',entityType:'order',entityId:id,after:{id:row.id,...body},ip:req.ip});return{id:row.id};
   }));
   router.post('/:chargeId/void',mutate(async(c,req)=>{

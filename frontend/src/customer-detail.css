@@ -30,22 +30,25 @@
 .customer-order-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:16px 0 8px; font-variant-numeric:tabular-nums; }
 .customer-order-heading h2 { margin:0; }
 .customer-order-total { font-size:12px; padding:4px 8px; border-radius:999px; background:var(--jade-light); color:var(--jade-dark); }
-.compact-order > summary, .crm-order-row.compact-order > summary { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; padding:10px 12px; cursor:pointer; list-style:none; font-variant-numeric:tabular-nums; }
-.crm-order-row.compact-order > summary > small:last-child { flex-shrink:1; }
+.compact-order > summary, .crm-order-row.compact-order > summary { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding:12px 13px; cursor:pointer; list-style:none; font-variant-numeric:tabular-nums; }
+.compact-order > summary::before, .crm-order-row.compact-order > summary::before { content:none; display:none; }
 .compact-order > .fill-order-detail { padding:10px; border-top:1px solid var(--line); }
 .compact-order > summary::-webkit-details-marker { display:none; }
-.compact-order > summary .order-card-title { min-width:0; display:flex; flex-wrap:nowrap; align-items:center; gap:5px; }
-.compact-order > summary .order-card-title > strong { flex:1; min-width:0; }
-.compact-order > summary .order-status-tags { flex:0 0 auto; flex-wrap:nowrap; }
+.compact-order > summary .cs-order-head-left { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:4px; text-align:left; }
+.compact-order > summary .cs-order-head-right { flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-end; gap:4px; text-align:right; }
+.compact-order > summary .cs-order-head-amount { display:inline-flex; align-items:center; justify-content:flex-end; gap:6px; white-space:nowrap; }
+.compact-order > summary .cs-order-head-amount > b { font-size:15px; font-weight:700; color:#0f172a; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.compact-order > summary .cs-order-chevron { width:7px; height:7px; flex:0 0 auto; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:rotate(-45deg); transition:transform 150ms ease; margin-right:2px; }
+.compact-order[open] > summary .cs-order-chevron { transform:rotate(45deg); }
+.compact-order > summary .order-card-title { min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+.compact-order > summary .order-card-title > strong { flex:0 1 auto; min-width:0; }
+.compact-order > summary .order-status-tags { flex:0 0 auto; flex-wrap:wrap; max-width:100%; }
 .compact-order > summary .order-tag { font-size:10px; padding:2px 4px; white-space:nowrap; }
-.compact-order > summary .order-status-tags { max-width:100%; flex-wrap:wrap; }
 .compact-order > summary strong { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
 .compact-order > summary b { font-size:15px; white-space:nowrap; }
 .compact-order > summary small { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0; font-size:11px; color:var(--muted); }
-.compact-order > summary .compact-balance { color:#9c6a1f; text-align:right; }
+.compact-order > summary .compact-balance { color:#9c6a1f; text-align:right; font-variant-numeric:tabular-nums; }
 .compact-order .order-status-tags { gap:4px; }
-.compact-order > summary .order-expand::after { content:" ›"; }
-.compact-order[open] > summary .order-expand::after { content:" ⌄"; }
 .customer-deal-entry > button { width:100%; margin-top:10px; }
 .compact-order { border:1px solid var(--line); border-radius:10px; margin:8px 0; min-width:0; }
 .compact-order .is-void { color:var(--muted); text-decoration:line-through; }

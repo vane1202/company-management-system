@@ -9,15 +9,24 @@ export function ZeroFanCheckin({ available, checked, onChange, children }: {
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const [action, setAction] = useState<"checkin" | "withdraw">("checkin");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const withdrawing = action === "withdraw";
 
   function open(next: typeof action) {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setAction(next);
     setError("");
     dialog.current?.showModal();
+  }
+
+  function restoreFocus() {
+    const opener = openerRef.current;
+    if (opener && opener.isConnected) {
+      window.requestAnimationFrame(() => opener.focus());
+    }
   }
 
   async function confirm() {
@@ -49,7 +58,7 @@ export function ZeroFanCheckin({ available, checked, onChange, children }: {
       <button type="button" className="secondary" onClick={() => open("withdraw")}>撤回打卡</button>
     </div>}
     <dialog ref={dialog} className="zero-fan-confirm" aria-labelledby="zero-fan-title" aria-describedby="zero-fan-description"
-      onCancel={event => { if (busy) event.preventDefault(); }}>
+      onCancel={event => { if (busy) event.preventDefault(); }} onClose={restoreFocus}>
       <h3 id="zero-fan-title">{withdrawing ? "确认撤回今日 0 粉打卡？" : "确认今日零进粉打卡？"}</h3>
       <p id="zero-fan-description">{withdrawing ? "撤回后，若今日仍无客资登记，加粉日报将恢复为未报。" : "确认后加粉日报将同步标记今日已报（0 粉）；若误触或后续有新进粉，当日可随时撤回。"}</p>
       {error && <p className="error" role="alert">{error}</p>}

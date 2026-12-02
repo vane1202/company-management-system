@@ -11,6 +11,7 @@ import { managedTeamIds, type Actor } from "../users.js";
 import { uuid } from "../lib/commerce.js";
 import { teamOrderSql } from "../lib/teamOrder.js";
 import { canonicalLiveRoom, liveRoomHosts } from "../lib/liveRoomIdentity.js";
+import { computeWeightedGiftCost } from "../lib/businessClosures.js";
 
 function reimbursementActor(actor: Actor | undefined): Actor {
   if (actor?.role === "finance" || actor?.role === "cs_supervisor" ||
@@ -47,7 +48,7 @@ const CLAIM_CATEGORIES: Record<string, string> = {
   purchase: "临时采购",
   other: "其他报销"
 };
-const CLAIM_TYPES = new Set(["live_room", "business", "welfare", "office"]);
+const CLAIM_TYPES = new Set(["live_room", "business", "welfare", "office", "gift_purchase"]);
 
 async function syncOrderCosts(client: PoolClient, orderId: string) {
   await client.query(
@@ -274,6 +275,10 @@ async function reimbursementSnapshot(client: PoolClient, actor: Actor, scope: st
             COALESCE(c.posted_expense_id::text, '') AS "postedExpenseId",
             COALESCE(c.live_room_id, '') AS "liveRoomId",
             COALESCE(c.live_room_name, '') AS "liveRoomName",
+            COALESCE(c.gift_name, '') AS "giftName",
+            c.gift_qty AS "giftQty",
+            c.gift_unit_cost::text AS "giftUnitCost",
+            COALESCE(c.gift_inventory_id::text, '') AS "giftInventoryId",
             c.purpose, c.amount_cny::text AS amount,
             c.expense_date::text AS "expenseDate", c.claim_date::text AS "claimDate",
             COALESCE(c.expense_id::text, '') AS "expenseId", c.receipt_ref AS "receiptRef", c.note, c.status, c.version,
@@ -368,7 +373,12 @@ async function reimbursementSnapshot(client: PoolClient, actor: Actor, scope: st
           ORDER BY o.business_date DESC, o.created_at DESC
           LIMIT 200`
       )).rows;
-  if (actor.role !== "finance") return { state: { claims, payments: [] }, categories: CLAIM_CATEGORIES, expenses: [], teams, orders, liveRooms, currentUserId: actor.id, currentUserName: actor.displayName };
+  const giftInventory = (await client.query<{ id: string; name: string; unitCost: string; stockQty: number; updatedAt: string }>(
+    `SELECT id::text AS id, name, unit_cost::text AS "unitCost", stock_qty AS "stockQty", updated_at::text AS "updatedAt"
+       FROM gift_inventory
+      ORDER BY (stock_qty > 0) DESC, name ASC`
+  )).rows;
+  if (actor.role !== "finance") return { state: { claims, payments: [] }, categories: CLAIM_CATEGORIES, expenses: [], teams, orders, liveRooms, giftInventory, currentUserId: actor.id, currentUserName: actor.displayName };
   const payments = (await client.query(
     `SELECT id::text AS id, claim_id::text AS "claimId", amount_cny::text AS amount, paid_on::text AS date,
             payee, account, reference
@@ -387,7 +397,7 @@ async function reimbursementSnapshot(client: PoolClient, actor: Actor, scope: st
     if (pending <= 0n) return [];
     return [{ id: row.id, order_ref: row.order_ref, label: row.label, pending_cny: centsToMoney(pending) }];
   });
-  return { state: { claims, payments }, categories: CLAIM_CATEGORIES, expenses, teams, orders, liveRooms, currentUserId: actor.id, currentUserName: actor.displayName };
+  return { state: { claims, payments }, categories: CLAIM_CATEGORIES, expenses, teams, orders, liveRooms, giftInventory, currentUserId: actor.id, currentUserName: actor.displayName };
 }
 
 async function applyReimbursement(client: PoolClient, input: Record<string, unknown>, ctx: { actor: Actor; scope: string[]; actorId: string; today: string; ip?: string }) {
@@ -441,13 +451,26 @@ async function applyReimbursement(client: PoolClient, input: Record<string, unkn
           ? "business"
           : "office";
     if (!CLAIM_TYPES.has(rawType)) throw new HttpError(400, "报销分类无效");
-    const claimType = rawType as "live_room" | "business" | "welfare" | "office";
+    const claimType = rawType as "live_room" | "business" | "welfare" | "office" | "gift_purchase";
+    if (staff && claimType === "gift_purchase") throw new HttpError(403, "赠品批量采购请由客服主管或财务发起报销");
     const welfareCustomer = claimType === "welfare" && typeof input.welfareCustomer === "string"
       ? input.welfareCustomer.trim().slice(0, 128)
       : "";
     if (!staff && !Object.hasOwn(CLAIM_CATEGORIES, String(input.category))) throw new HttpError(400, "报销类别无效");
     const amount = parseMoney(input.amount, "报销金额");
     if (moneyToCents(amount) <= 0n) throw new HttpError(400, "报销金额必须大于0");
+    let giftName = "";
+    let giftQty: number | null = null;
+    let giftUnitCost: string | null = null;
+    if (claimType === "gift_purchase") {
+      giftName = text(input.giftName, "赠品名称", 128);
+      const qtyRaw = Number(input.giftQty);
+      if (!Number.isInteger(qtyRaw) || qtyRaw <= 0 || qtyRaw > 100000) {
+        throw new HttpError(400, "赠品采购数量须为大于 0 的整数");
+      }
+      giftQty = qtyRaw;
+      giftUnitCost = centsToMoney(computeWeightedGiftCost(0, 0n, giftQty, moneyToCents(amount)).batchUnitCostCents);
+    }
     const expenseId = !selfApplicant && claimType === "business" && typeof input.expenseId === "string" && input.expenseId ? input.expenseId : null;
     let orderId: string | null = null;
     if (expenseId) {
@@ -490,27 +513,30 @@ async function applyReimbursement(client: PoolClient, input: Record<string, unkn
     if (expenseDate > claimDate) throw new HttpError(400, "费用日期不能晚于报销登记日期");
     const department = team ? team.name : supervisor ? "客服主管" : typeof input.department === "string" ? input.department.trim().slice(0, 64) : "";
     const note = typeof input.note === "string" ? input.note.trim().slice(0, 1000) : "";
-    const category = staff ? (claimType === "office" ? "other" : "advance") : String(input.category);
+    const category = staff ? (claimType === "office" ? "other" : "advance") : claimType === "gift_purchase" ? "purchase" : String(input.category);
     const workflowStage = staff ? "supervisor" : "finance";
     const forwardedBy = supervisor ? ctx.actorId : null;
+    const purposeText = claimType === "gift_purchase"
+      ? (typeof input.purpose === "string" && input.purpose.trim() ? text(input.purpose, "报销事由", 500) : `赠品批量采购：${giftName} × ${giftQty}`)
+      : text(input.purpose, "报销事由", 500);
     const saved = (await client.query(
       `INSERT INTO reimbursement_claims
-        (request_key, claimant, department, category, claim_type, welfare_customer, purpose, amount_cny, expense_date, claim_date, expense_id, receipt_ref, note, status, created_by, workflow_stage, team_id, order_id, live_room_id, live_room_name, forwarded_by, forwarded_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending',$14,$15,$16,$17,$18,$19,$20,CASE WHEN $20::uuid IS NULL THEN NULL ELSE now() END)
+        (request_key, claimant, department, category, claim_type, welfare_customer, purpose, amount_cny, expense_date, claim_date, expense_id, receipt_ref, note, status, created_by, workflow_stage, team_id, order_id, live_room_id, live_room_name, gift_name, gift_qty, gift_unit_cost, forwarded_by, forwarded_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,CASE WHEN $23::uuid IS NULL THEN NULL ELSE now() END)
        RETURNING id`,
-      [requestKey, claimant, department, category, claimType, welfareCustomer, text(input.purpose, "报销事由", 500), amount, expenseDate, claimDate, expenseId, receipt, note, ctx.actorId, workflowStage, team?.id ?? null, orderId, liveRoomId, liveRoomName, forwardedBy]
+      [requestKey, claimant, department, category, claimType, welfareCustomer, purposeText, amount, expenseDate, claimDate, expenseId, receipt, note, ctx.actorId, workflowStage, team?.id ?? null, orderId, liveRoomId, liveRoomName, giftName, giftQty, giftUnitCost, forwardedBy]
     )).rows[0];
     for (const [position,proof] of proofs.entries()) {
       await client.query("INSERT INTO reimbursement_proofs(claim_id,position,mime_type,image_bytes) VALUES($1,$2,$3,$4)",
         [saved.id,position,proof.mime,proof.bytes]);
     }
-    await writeAudit(client, { actorId: ctx.actorId, action: "reimbursement_create", entityType: "reimbursement_claim", entityId: saved.id, after: { proofCount: proofs.length, stage: workflowStage, claimType, welfareCustomer, teamId: team?.id ?? null, orderId, liveRoomId, liveRoomName }, ip: ctx.ip });
+    await writeAudit(client, { actorId: ctx.actorId, action: "reimbursement_create", entityType: "reimbursement_claim", entityId: saved.id, after: { proofCount: proofs.length, stage: workflowStage, claimType, welfareCustomer, teamId: team?.id ?? null, orderId, liveRoomId, liveRoomName, giftName, giftQty, giftUnitCost }, ip: ctx.ip });
     return;
   }
 
   const id = uuid(input.id);
-  const claim = (await client.query<{ id: string; status: string; version: number; amount_cny: string; expense_id: string | null; posted_expense_id: string | null; claim_type: string; order_id: string | null; purpose: string; expense_date: string; claimant: string; department: string; team_id: string | null; workflow_stage: string; created_by: string; live_room_id: string | null; live_room_name: string | null; receipt_ref: string }>(
-    `SELECT id::text, status, version, amount_cny::text, expense_id::text, posted_expense_id::text, claim_type, order_id::text, purpose, expense_date::text, claimant, department, team_id::text, workflow_stage, created_by::text, live_room_id, live_room_name, receipt_ref
+  const claim = (await client.query<{ id: string; status: string; version: number; amount_cny: string; expense_id: string | null; posted_expense_id: string | null; claim_type: string; order_id: string | null; purpose: string; expense_date: string; claimant: string; department: string; team_id: string | null; workflow_stage: string; created_by: string; live_room_id: string | null; live_room_name: string | null; gift_name: string; gift_qty: number | null; gift_unit_cost: string | null; gift_inventory_id: string | null; receipt_ref: string }>(
+    `SELECT id::text, status, version, amount_cny::text, expense_id::text, posted_expense_id::text, claim_type, order_id::text, purpose, expense_date::text, claimant, department, team_id::text, workflow_stage, created_by::text, live_room_id, live_room_name, COALESCE(gift_name,'') AS gift_name, gift_qty, gift_unit_cost::text, gift_inventory_id::text, receipt_ref
        FROM reimbursement_claims WHERE id = $1 FOR UPDATE`,
     [id]
   )).rows[0];
@@ -553,13 +579,27 @@ async function applyReimbursement(client: PoolClient, input: Record<string, unkn
     }
     const rawType = typeof input.claimType === "string" && input.claimType.trim() ? input.claimType.trim() : claim.claim_type;
     if (!CLAIM_TYPES.has(rawType)) throw new HttpError(400, "报销分类无效");
-    const claimType = rawType as "live_room" | "business" | "welfare" | "office";
+    const claimType = rawType as "live_room" | "business" | "welfare" | "office" | "gift_purchase";
     if (!Object.hasOwn(CLAIM_CATEGORIES, String(input.category))) throw new HttpError(400, "报销类别无效");
-    const category = String(input.category);
+    const category = claimType === "gift_purchase" ? "purchase" : String(input.category);
     const amount = parseMoney(input.amount, "报销金额");
     if (moneyToCents(amount) <= 0n) throw new HttpError(400, "报销金额必须大于0");
     const expenseDate = dateOnOrBefore(input.expenseDate, ctx.today, "费用日期");
-    const purpose = text(input.purpose, "报销事由", 500);
+    let giftName = "";
+    let giftQty: number | null = null;
+    let giftUnitCost: string | null = null;
+    if (claimType === "gift_purchase") {
+      giftName = text(input.giftName, "赠品名称", 128);
+      const qtyRaw = Number(input.giftQty);
+      if (!Number.isInteger(qtyRaw) || qtyRaw <= 0 || qtyRaw > 100000) {
+        throw new HttpError(400, "赠品采购数量须为大于 0 的整数");
+      }
+      giftQty = qtyRaw;
+      giftUnitCost = centsToMoney(computeWeightedGiftCost(0, 0n, giftQty, moneyToCents(amount)).batchUnitCostCents);
+    }
+    const purpose = claimType === "gift_purchase"
+      ? (typeof input.purpose === "string" && input.purpose.trim() ? text(input.purpose, "报销事由", 500) : `赠品批量采购：${giftName} × ${giftQty}`)
+      : text(input.purpose, "报销事由", 500);
     const note = typeof input.note === "string" ? input.note.trim().slice(0, 1000) : "";
     const welfareCustomer = claimType === "welfare" && typeof input.welfareCustomer === "string" ? input.welfareCustomer.trim().slice(0, 128) : "";
     let orderId: string | null = null;
@@ -615,16 +655,19 @@ async function applyReimbursement(client: PoolClient, input: Record<string, unkn
               live_room_id = $11,
               live_room_name = $12,
               receipt_ref = $13,
+              gift_name = $14,
+              gift_qty = $15,
+              gift_unit_cost = $16,
               status = 'pending',
               workflow_stage = 'finance',
-              forwarded_by = $14,
+              forwarded_by = $17,
               forwarded_at = now(),
               review_note = NULL,
               reviewed_by = NULL,
               reviewed_at = NULL,
               version = version + 1
         WHERE id = $1`,
-      [claim.id, claimType, welfareCustomer, category, amount, expenseDate, ctx.today, purpose, note, orderId, liveRoomId, liveRoomName, nextReceiptRef, ctx.actorId]
+      [claim.id, claimType, welfareCustomer, category, amount, expenseDate, ctx.today, purpose, note, orderId, liveRoomId, liveRoomName, nextReceiptRef, giftName, giftQty, giftUnitCost, ctx.actorId]
     );
     await writeAudit(client, {
       actorId: ctx.actorId,
@@ -736,14 +779,52 @@ async function applyReimbursement(client: PoolClient, input: Record<string, unkn
       if (moneyToCents(claim.amount_cny) > pending) throw new HttpError(409, "关联费用待付余额已变化，请核对");
     }
     let postedExpenseId = claim.posted_expense_id;
+    let giftInventoryId = claim.gift_inventory_id;
     if (input.decision === "approved" && claim.claim_type === "business" && claim.order_id && !claim.expense_id && !postedExpenseId) {
       postedExpenseId = await postReimbursementExpense(client, { ...claim, order_id: claim.order_id }, ctx.actorId);
     }
+    if (input.decision === "approved" && claim.claim_type === "gift_purchase" && !giftInventoryId) {
+      const normalizedGiftName = claim.gift_name.trim() || claim.purpose.trim().slice(0, 128);
+      const qty = claim.gift_qty && claim.gift_qty > 0 ? claim.gift_qty : 1;
+      const batchTotalCents = moneyToCents(claim.amount_cny);
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", ["gift:" + normalizedGiftName.toLowerCase()]);
+      const existingInv = (
+        await client.query<{ id: string; stock_qty: number; unit_cost: string }>(
+          "SELECT id::text AS id, stock_qty, unit_cost::text AS unit_cost FROM gift_inventory WHERE lower(btrim(name)) = lower(btrim($1)) FOR UPDATE",
+          [normalizedGiftName]
+        )
+      ).rows[0];
+      if (existingInv) {
+        const calc = computeWeightedGiftCost(existingInv.stock_qty, moneyToCents(existingInv.unit_cost), qty, batchTotalCents);
+        await client.query(
+          "UPDATE gift_inventory SET stock_qty = $2, unit_cost = $3, updated_at = now() WHERE id = $1",
+          [existingInv.id, calc.newStockQty, centsToMoney(calc.newUnitCostCents)]
+        );
+        giftInventoryId = existingInv.id;
+      } else {
+        const calc = computeWeightedGiftCost(0, 0n, qty, batchTotalCents);
+        const insertedInv = (
+          await client.query<{ id: string }>(
+            "INSERT INTO gift_inventory(name, unit_cost, stock_qty) VALUES($1,$2,$3) RETURNING id::text AS id",
+            [normalizedGiftName, centsToMoney(calc.newUnitCostCents), calc.newStockQty]
+          )
+        ).rows[0];
+        giftInventoryId = insertedInv.id;
+      }
+      await writeAudit(client, {
+        actorId: ctx.actorId,
+        action: "gift_inventory_stock_in",
+        entityType: "gift_inventory",
+        entityId: giftInventoryId,
+        after: { claimId: claim.id, giftName: normalizedGiftName, qty, amountCny: claim.amount_cny },
+        ip: ctx.ip
+      });
+    }
     await client.query(
       `UPDATE reimbursement_claims
-          SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(), posted_expense_id = $5, version = version + 1
+          SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(), posted_expense_id = $5, gift_inventory_id = $6, version = version + 1
         WHERE id = $1`,
-      [claim.id, input.decision, reason, ctx.actorId, postedExpenseId]
+      [claim.id, input.decision, reason, ctx.actorId, postedExpenseId, giftInventoryId]
     );
     await writeAudit(client, { actorId: ctx.actorId, action: "reimbursement_review", entityType: "reimbursement_claim", entityId: claim.id, after: { decision: input.decision, reason, postedExpenseId }, ip: ctx.ip });
     return;

@@ -1,3 +1,4 @@
+import { checkPrepayReversalAllowed, PREPAY_CONSUMED_BLOCK_MESSAGE } from "../lib/businessClosures.js";
 import { imageBytes, sendImage } from "../imageResponse.js";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { commissionInputs, welfareDeductions } from "../lib/commissionInputs.js";
@@ -35,10 +36,10 @@ export function createFinanceRouter(db:Pool, config:AppConfig) {
   router.get("/", (_req, res, next) => {
     void withTransaction(db, async (c) => {
       // Deliberately excludes cost prices, private photos and unrelated personnel data.
-      const payments=(await c.query(`SELECT p.id,p.order_id,o.order_ref,o.customer_label,d.persona_name,d.persona_code,${liveRoomSql("d.live_room_code")} AS live_room_code,d.host_name,d.customer_code,d.operator_name,u.service_account_label AS wechat_id,p.payment_date,p.amount,p.currency,p.credit_amount,p.received_cny,d.customer_currency,p.purpose,p.channel,p.third_party,p.reference,p.voided_at,p.void_reason,p.verify_status,p.verify_reason,p.verified_cny,p.fee_cny,p.verified_on,(SELECT a.id FROM order_attachments a WHERE a.payment_id=p.id AND a.kind='payment_proof' ORDER BY a.created_at DESC LIMIT 1) AS proof_id,COALESCE((SELECT sum(a.foreign_amount) FROM settlement_allocations a JOIN finance_settlements s ON s.id=a.settlement_id WHERE a.payment_id=p.id AND s.voided_at IS NULL),0)::numeric(14,2) AS settled_amount FROM customer_payments p JOIN orders o ON o.id=p.order_id JOIN order_details d ON d.order_id=o.id JOIN users u ON u.id=o.user_id ORDER BY p.payment_date DESC,p.created_at DESC`)).rows.map(p=>({...p,pendingAmount:p.voided_at||!p.third_party?"0.00":centsToMoney(moneyToCents(p.amount)-moneyToCents(p.settled_amount))}));
+      const payments=(await c.query(`SELECT p.id,p.order_id,o.order_ref,o.customer_label,d.persona_name,d.persona_code,${liveRoomSql("d.live_room_code")} AS live_room_code,d.host_name,d.customer_code,d.operator_name,u.service_account_label AS wechat_id,p.payment_date,p.amount,p.currency,p.credit_amount,p.received_cny,d.customer_currency,p.purpose,p.channel,p.third_party,p.reference,p.voided_at,p.void_reason,p.verify_status,p.verify_reason,p.verified_cny,p.fee_cny,p.verified_on,COALESCE(p.is_prepay_deduction,FALSE) AS is_prepay_deduction,COALESCE(p.prepay_overpay_cny,0)::numeric(14,2)::text AS prepay_overpay_cny,(SELECT a.id FROM order_attachments a WHERE a.payment_id=p.id AND a.kind='payment_proof' ORDER BY a.created_at DESC LIMIT 1) AS proof_id,COALESCE((SELECT sum(a.foreign_amount) FROM settlement_allocations a JOIN finance_settlements s ON s.id=a.settlement_id WHERE a.payment_id=p.id AND s.voided_at IS NULL),0)::numeric(14,2) AS settled_amount FROM customer_payments p JOIN orders o ON o.id=p.order_id JOIN order_details d ON d.order_id=o.id JOIN users u ON u.id=o.user_id ORDER BY p.payment_date DESC,p.created_at DESC`)).rows.map(p=>({...p,pendingAmount:p.voided_at||!p.third_party?"0.00":centsToMoney(moneyToCents(p.amount)-moneyToCents(p.settled_amount))}));
       const settlements=(await c.query(`SELECT s.id,s.reference,s.channel,s.currency,s.settled_on,s.fee_amount,s.fee_currency,s.fee_percent,s.fx_rate,s.net_cny,s.note,s.voided_at,s.void_reason,COALESCE((SELECT json_agg(json_build_object('paymentId',a.payment_id,'foreignAmount',a.foreign_amount::text,'netCny',a.net_cny::text)) FROM settlement_allocations a WHERE a.settlement_id=s.id),'[]'::json) AS allocations FROM finance_settlements s ORDER BY s.settled_on DESC,s.created_at DESC`)).rows;
       const pending=Object.fromEntries(["CNY","TWD","USD","SGD","HKD"].map(cur=>[cur,addMoney(payments.filter(p=>p.currency===cur).map(p=>p.pendingAmount))]));
-      const directCny=addMoney(payments.filter(p=>!p.voided_at&&p.verify_status==="confirmed"&&!p.third_party&&p.currency==="CNY").map(p=>p.verified_cny??p.amount));
+      const directCny=addMoney(payments.filter(p=>!p.voided_at&&!p.is_prepay_deduction&&p.verify_status==="confirmed"&&!p.third_party&&p.currency==="CNY").map(p=>p.verified_cny??p.amount));
       const settledCny=addMoney(settlements.filter(s=>!s.voided_at).map(s=>s.net_cny));
       return {payments,settlements,summary:{pending,directCny,settledCny,totalCny:addMoney([directCny,settledCny])}};
     }, true).then((result) => res.set("Cache-Control", "private, no-store").json(result)).catch(next);
@@ -98,6 +99,32 @@ export function createFinanceRouter(db:Pool, config:AppConfig) {
     if (payment.voided_at) throw new HttpError(409, "\u6536\u6b3e\u5df2\u4f5c\u5e9f");
     if (payment.verify_status !== "pending") throw new HttpError(409, "\u53ea\u80fd\u9000\u56de\u5f85\u6838\u8d26\u7684\u6536\u6b3e");
     const reason = textField(req.body?.reason, "\u9000\u56de\u539f\u56e0", 500);
+    const ledgerRows = (
+      await c.query<{ id: string; customer_id: string; direction: string; amount_cny: string }>(
+        "SELECT id, customer_id, direction, amount_cny::text FROM customer_prepay_ledger WHERE payment_id=$1 AND status='active' FOR UPDATE",
+        [id]
+      )
+    ).rows;
+    if (ledgerRows.length) {
+      const customerId = ledgerRows[0].customer_id;
+      await c.query("SELECT id FROM fan_leads WHERE id=$1 FOR UPDATE", [customerId]);
+      const creditTotalCents = ledgerRows
+        .filter((l) => l.direction === "credit")
+        .reduce((s, l) => s + moneyToCents(l.amount_cny), 0n);
+      if (creditTotalCents > 0n) {
+        const balRow = (
+          await c.query<{ bal: string }>(
+            "SELECT COALESCE(sum(CASE WHEN direction='credit' THEN amount_cny ELSE -amount_cny END),0)::numeric(14,2)::text AS bal FROM customer_prepay_ledger WHERE customer_id=$1 AND status='active'",
+            [customerId]
+          )
+        ).rows[0];
+        const guard = checkPrepayReversalAllowed(moneyToCents(balRow?.bal ?? "0"), creditTotalCents);
+        if (!guard.allowed) {
+          throw new HttpError(409, guard.error || PREPAY_CONSUMED_BLOCK_MESSAGE);
+        }
+      }
+      await c.query("UPDATE customer_prepay_ledger SET status='reversed' WHERE payment_id=$1 AND status='active'", [id]);
+    }
     await c.query("UPDATE customer_payments SET verify_status='rejected', verify_reason=$2, verified_cny=NULL, fee_cny=NULL, verified_on=NULL, verified_by=$3, verified_at=now() WHERE id=$1", [id, reason, req.actor!.id]);
     await writeAudit(c, { actorId: req.actor!.id, action: "customer_payment_reject", entityType: "customer_payment", entityId: id, after: { reason }, ip: req.ip });
     return { id };

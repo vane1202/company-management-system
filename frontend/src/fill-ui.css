@@ -794,3 +794,6789 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
   .pay-review-actions, .pay-review-form { grid-column: 1 / -1; }
   .pay-review input, .pay-review select, .pay-proof input, .pay-resubmit-form input, .pay-resubmit-form select { font-size: 16px; }
 }
+
+
+/* ---------- 新版客服填报端首页（Marrowlane × Ledgerly 纯白极简风） ---------- */
+:root main.customer-fill.cs-home-v2 {
+  background: #F6F8F7;
+  border-radius: 18px;
+}
+:root main.customer-fill.cs-home-v2 .card.fill-account {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  border: 1px solid #E5E9E8 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px -12px rgba(15, 23, 42, 0.12) !important;
+}
+:root main.customer-fill.cs-home-v2 .card.fill-account::after { display: none; }
+:root main.customer-fill.cs-home-v2 .fill-avatar {
+  background: #E7F3EF;
+  border-color: #CFE4DD;
+  color: #0F766E;
+}
+:root main.customer-fill.cs-home-v2 .fill-identity-text strong { color: #0F172A; }
+:root main.customer-fill.cs-home-v2 .fill-identity-text span { color: #64748B; }
+:root main.customer-fill.cs-home-v2 .fill-account label { color: #64748B; }
+:root main.customer-fill.cs-home-v2 .fill-account :is(select, input) {
+  background-color: #F8FAFC;
+  border: 1px solid #DCE3E1;
+  color: #0F172A;
+}
+:root main.customer-fill.cs-home-v2 .fill-account button.secondary {
+  background: #FFFFFF;
+  border: 1px solid #CFE4DD;
+  color: #0F766E;
+}
+:root main.customer-fill.cs-home-v2 .fill-account button.secondary:hover {
+  background: #E7F3EF;
+}
+:root main.customer-fill.cs-home-v2 .fill-account details.fill-login-help {
+  background: #F8FAFC;
+  border-color: #DCE3E1;
+}
+:root main.customer-fill.cs-home-v2 .fill-account details.fill-login-help > summary { color: #334155; }
+:root main.customer-fill.cs-home-v2 .fill-account :is(p, .notice) { color: #64748B; }
+
+@media (min-width: 701px) {
+  :root main.customer-fill.cs-home-v2 .fill-nav {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 0 18px;
+    background: #FFFFFF;
+    border: 1px solid #E5E9E8;
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  }
+  :root main.customer-fill.cs-home-v2 .fill-nav button {
+    min-height: 44px;
+    padding: 10px 4px;
+    border: 0 !important;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: #64748B !important;
+    font-weight: 500;
+    box-shadow: none !important;
+  }
+  :root main.customer-fill.cs-home-v2 .fill-nav button:hover {
+    color: #0F172A !important;
+  }
+  :root main.customer-fill.cs-home-v2 .fill-nav button[aria-pressed="true"] {
+    background: transparent !important;
+    border-bottom-color: #0F766E !important;
+    color: #0F766E !important;
+    font-weight: 700;
+  }
+}
+
+@media (max-width: 700px) {
+  :root main.customer-fill.cs-home-v2 {
+    padding: 10px 12px calc(76px + env(safe-area-inset-bottom, 0px));
+    border-radius: 0;
+  }
+  :root main.customer-fill.cs-home-v2 .fill-nav {
+    background: #FFFFFF !important;
+    border-top: 1px solid #E5E9E8 !important;
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06) !important;
+  }
+  :root main.customer-fill.cs-home-v2 .fill-nav button {
+    color: #64748B !important;
+  }
+  :root main.customer-fill.cs-home-v2 .fill-nav button[aria-pressed="true"] {
+    background: #E7F3EF !important;
+    border-color: #CFE4DD !important;
+    color: #0F766E !important;
+  }
+  :root main.customer-fill.cs-home-v2 .fill-nav button[aria-pressed="true"] .fill-nav-icon {
+    color: #0F766E;
+  }
+}
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 14px;
+  align-items: start;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-caption {
+  font-size: 12px;
+  color: #64748B;
+  font-weight: 500;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-action-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-btn-outline {
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #DCE3E1;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-btn-outline:hover {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-btn-primary {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #0F766E;
+  border: 1px solid #0F766E;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-btn-primary:hover {
+  background: #115E59;
+}
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-main,
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean .card.cs-clean-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px 18px;
+  background: #FFFFFF !important;
+  border: 1px solid #E5E9E8 !important;
+  border-radius: 14px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px -12px rgba(15, 23, 42, 0.12) !important;
+  color: #0F172A !important;
+  text-align: left;
+}
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #64748B;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean h2::before { content: none; }
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-sales-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-sales-head {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-meta {
+  font-size: 12px;
+  color: #94A3B8;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-overview-metric {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-overview-metric strong {
+  font: 700 clamp(22px, 4.2vw, 28px)/1.12 var(--font-mono, monospace);
+  color: #0F172A;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-unit {
+  font-size: 12.5px;
+  color: #64748B;
+  font-weight: 500;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-ring-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-ring {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-ring svg {
+  transform: rotate(-90deg);
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-ring span {
+  position: absolute;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-ring-box small {
+  font-size: 10.5px;
+  color: #94A3B8;
+}
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-sales-breakdown {
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid #EEF2F1;
+  gap: 8px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-sales-breakdown > div {
+  background: #F8FAFC;
+  border: 1px solid #E5E9E8;
+  color: #475569;
+  padding: 8px 10px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-sales-breakdown dd {
+  color: #0F172A;
+}
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-kpi-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-kpi {
+  gap: 8px;
+  padding: 14px 15px !important;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-kpi-btn {
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 100ms ease;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-kpi-btn:hover {
+  border-color: #B7DBD0 !important;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-kpi .cs-overview-metric strong {
+  font-size: 22px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: #94A3B8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-pill.is-mint,
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-pill.is-closed {
+  background: #ECFDF5;
+  color: #15803D;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-pill.is-amber,
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-pill.is-pending {
+  background: #FEF3C7;
+  color: #B45309;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-pill.is-lost {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-fans-heading {
+  min-height: 30px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-fans-heading h2 {
+  font-size: 14.5px;
+  color: #0F172A;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-fans-period {
+  padding: 2px;
+  border-radius: 999px;
+  background: #F1F4F3;
+  border: 1px solid #E5E9E8;
+  gap: 2px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-fans-period button {
+  min-height: 26px;
+  min-width: 38px;
+  padding: 2px 9px;
+  border: 0 !important;
+  border-radius: 999px;
+  background: transparent !important;
+  color: #64748B !important;
+  font-size: 11.5px;
+  font-weight: 500;
+  box-shadow: none !important;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-fans-period button[aria-pressed="true"] {
+  background: #FFFFFF !important;
+  color: #0F766E !important;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-fans-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-fans-summary .cs-overview-metric strong {
+  font-size: 24px;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-rate {
+  font-size: 12px;
+  font-weight: 600;
+  color: #0F766E;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-progress {
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: #E8ECEB;
+  overflow: hidden;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-progress > div {
+  height: 100%;
+  border-radius: 999px;
+  background: #2F6F5E;
+  transition: width 240ms ease;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-fans-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid #EEF2F1;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-fans-grid > div {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-fans-grid > div:nth-child(2) {
+  border-left: 1px solid #EEF2F1;
+  border-right: 1px solid #EEF2F1;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-fans-grid dt {
+  font-size: 11px;
+  color: #64748B;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-fans-grid dd {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-fans-grid dd.is-accent { color: #0F766E; }
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-fans-grid dd.is-muted { color: #94A3B8; }
+
+:root main.customer-fill .cs-fill-overview.cs-home-clean .card.cs-clean-followup-card {
+  padding: 0 !important;
+  gap: 0;
+  overflow: hidden;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 13px 16px;
+  border-bottom: 1px solid #EEF2F1;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-list-head h2 {
+  font-size: 14px;
+  color: #0F172A;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-list-filters {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-list-filters button {
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 0 !important;
+  border-radius: 999px;
+  background: transparent !important;
+  color: #64748B !important;
+  font-size: 11px;
+  font-weight: 500;
+  box-shadow: none !important;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-list-filters button[aria-pressed="true"] {
+  background: #E7F3EF !important;
+  color: #0F766E !important;
+  font-weight: 700;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-list {
+  display: grid;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 16px;
+  border: 0 !important;
+  border-bottom: 1px solid #EEF2F1 !important;
+  border-radius: 0 !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+  text-align: left;
+  cursor: pointer;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-row:last-child {
+  border-bottom: 0 !important;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-row:hover {
+  background: #FAFBFB !important;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-row-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-row-main strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F172A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-row-main small {
+  font-size: 11px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-row-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-chevron {
+  font-size: 16px;
+  line-height: 1;
+  color: #94A3B8;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-empty {
+  display: grid;
+  gap: 4px;
+  padding: 24px 16px;
+  text-align: center;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-empty strong {
+  font-size: 13px;
+  color: #475569;
+}
+:root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-empty small {
+  font-size: 11.5px;
+  color: #94A3B8;
+}
+
+@media (max-width: 859px) {
+  :root main.customer-fill .cs-fill-overview.cs-home-clean {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 11px;
+  }
+  :root main.customer-fill .cs-fill-overview.cs-home-clean .card.cs-clean-card {
+    padding: 14px 15px;
+  }
+  :root main.customer-fill .cs-fill-overview.cs-home-clean .cs-clean-kpi {
+    padding: 12px 13px !important;
+  }
+  :root main.customer-fill .cs-fill-overview.cs-home-clean .cs-sales-breakdown > div {
+    padding: 8px 9px;
+    font-size: 12px;
+  }
+  :root main.customer-fill .cs-fill-overview.cs-home-clean .cs-sales-breakdown dd {
+    font-size: 12.5px;
+  }
+}
+
+
+/* ---------- 新版客户档案列表页（与纯白极简首页统一视觉） ---------- */
+:root main.customer-fill.cs-archive-v2 > header.desk-heading {
+  display: none;
+}
+:root main.customer-fill.cs-archive-v2 .fill-identity-summary > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:root main.customer-fill.cs-archive-v2 .fill-mobile-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  margin-left: 4px;
+}
+
+:root main.customer-fill .cs-archive-shell {
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #0F172A;
+}
+
+:root main.customer-fill .cs-archive-head-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+}
+:root main.customer-fill .cs-archive-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+:root main.customer-fill h1.cs-archive-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #0F172A;
+  letter-spacing: -0.01em;
+}
+:root main.customer-fill .cs-archive-shell .cs-count-pill {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #E7F3EF;
+  color: #0F766E;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill .cs-archive-shell .cs-count-pill strong {
+  color: #0F766E;
+  font-weight: 700;
+}
+
+:root main.customer-fill .cs-archive-head-right {
+  display: contents;
+}
+:root main.customer-fill .cs-archive-shell .cs-split-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+:root main.customer-fill .cs-archive-shell .cs-split-actions button,
+:root main.customer-fill .cs-archive-shell .cs-quiet-btn {
+  width: auto;
+  min-height: 40px;
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+:root main.customer-fill .cs-archive-shell button.cs-archive-refresh-desktop {
+  background: #FFFFFF !important;
+  border: 1px solid #DCE3E1 !important;
+  color: #0F172A !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+}
+:root main.customer-fill .cs-archive-shell button.cs-archive-refresh-desktop:hover:not(:disabled) {
+  background: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+}
+:root main.customer-fill .cs-archive-shell button.cs-archive-primary-btn {
+  background: #0F766E !important;
+  border: 1px solid #0F766E !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.18) !important;
+}
+:root main.customer-fill .cs-archive-shell button.cs-archive-primary-btn:hover:not(:disabled) {
+  background: #115E59 !important;
+  border-color: #115E59 !important;
+}
+:root main.customer-fill .cs-archive-shell .zero-fan-notice {
+  grid-column: 1 / -1;
+  background: #E7F3EF;
+  border: 1px solid #CFE4DD;
+  color: #0F766E;
+  font-size: 12.5px;
+}
+
+:root main.customer-fill .cs-archive-shell .cs-split-actions button:active:not(:disabled),
+:root main.customer-fill .cs-archive-card button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+:root main.customer-fill .cs-archive-shell :is(button, input):focus-visible {
+  outline: 2px solid #0F766E;
+  outline-offset: 2px;
+}
+:root main.customer-fill .cs-archive-shell button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+:root main.customer-fill .cs-archive-account-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px solid #E5E9E8;
+  color: #64748B;
+  font-size: 13px;
+}
+:root main.customer-fill .cs-archive-hint-btn {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #E7F3EF !important;
+  border: 1px solid #CFE4DD !important;
+  color: #0F766E !important;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+:root main.customer-fill .cs-archive-hint-btn:hover {
+  background: #D6ECE4 !important;
+}
+
+:root main.customer-fill .cs-customer-book.cs-archive-card {
+  display: grid;
+  gap: 0;
+  padding: 16px 18px 8px;
+  background: #FFFFFF;
+  border: 1px solid #E5E9E8;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px -12px rgba(15, 23, 42, 0.12);
+}
+
+:root main.customer-fill .cs-archive-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+:root main.customer-fill .cs-archive-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  max-width: 340px;
+  min-width: 0;
+}
+:root main.customer-fill .cs-archive-search svg {
+  position: absolute;
+  left: 12px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+:root main.customer-fill .cs-archive-search input[type="search"] {
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 12px 8px 36px;
+  border-radius: 10px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 14px;
+}
+:root main.customer-fill .cs-archive-search input[type="search"]::placeholder {
+  color: #94A3B8;
+}
+:root main.customer-fill .cs-archive-search input[type="search"]:focus {
+  border-color: #0F766E;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+  outline: none;
+}
+
+:root main.customer-fill .cs-archive-unlinked-btn {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: #FFFFFF !important;
+  border: 1px solid #DCE3E1 !important;
+  color: #0F766E !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+:root main.customer-fill .cs-archive-unlinked-btn:hover {
+  background: #F8FAFC !important;
+  border-color: #B7DBD0 !important;
+}
+:root main.customer-fill .cs-archive-unlinked-btn[aria-pressed="true"] {
+  background: #E7F3EF !important;
+  border-color: #9ED3C3 !important;
+}
+
+:root main.customer-fill .cs-archive-card .cs-unlinked {
+  margin-bottom: 12px;
+  border: 1px solid #E5E9E8;
+  background: #F8FAFC;
+}
+
+:root main.customer-fill .cs-archive-mobile-bar {
+  display: none;
+}
+
+:root main.customer-fill .cs-archive-cols {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.45fr) minmax(90px, 0.9fr) minmax(105px, 1fr) minmax(112px, 1fr) minmax(120px, 0.95fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: #F5F7F6;
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:root main.customer-fill .cs-archive-list {
+  display: grid;
+}
+:root main.customer-fill .cs-archive-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.45fr) minmax(90px, 0.9fr) minmax(105px, 1fr) minmax(112px, 1fr) minmax(120px, 0.95fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0 !important;
+  border-bottom: 1px solid #EEF2F1 !important;
+  border-radius: 0 !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+  text-align: left;
+  cursor: pointer;
+}
+:root main.customer-fill .cs-archive-row:last-child {
+  border-bottom: 0 !important;
+}
+:root main.customer-fill .cs-archive-row:hover {
+  background: #FAFBFB !important;
+}
+:root main.customer-fill .cs-archive-row:focus-visible {
+  outline: 2px solid #0F766E;
+  outline-offset: -2px;
+  border-radius: 8px !important;
+}
+
+:root main.customer-fill .cs-archive-meta {
+  display: contents;
+}
+:root main.customer-fill .cs-archive-name {
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: #0F172A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root main.customer-fill .cs-archive-status {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+:root main.customer-fill .cs-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+:root main.customer-fill .cs-status-pill.is-amber {
+  background: #FEF3C7;
+  color: #B45309;
+}
+:root main.customer-fill .cs-status-pill.is-emerald {
+  background: #E7F3EF;
+  color: #0F766E;
+}
+:root main.customer-fill .cs-status-pill.is-info {
+  background: #EAF2FC;
+  color: #2563EB;
+}
+:root main.customer-fill .cs-status-pill.is-neutral {
+  background: #F1F5F4;
+  color: #64748B;
+}
+:root main.customer-fill .cs-archive-channel {
+  font-size: 13px;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root main.customer-fill .cs-archive-date {
+  font-size: 13px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root main.customer-fill .cs-archive-orders {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+:root main.customer-fill .cs-archive-orders .cs-order-count-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+:root main.customer-fill .cs-archive-orders .cs-order-count-wrap > span:last-child {
+  font-size: 17px;
+  line-height: 1;
+  color: #94A3B8;
+}
+:root main.customer-fill .cs-archive-card .cs-order-count {
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill .cs-archive-card .cs-order-count[data-count="empty"] {
+  background: #F1F5F4;
+  color: #64748B;
+}
+:root main.customer-fill .cs-archive-card .cs-order-count[data-count="one"] {
+  background: #E7F3EF;
+  color: #0F766E;
+}
+:root main.customer-fill .cs-archive-card .cs-order-count[data-count="repeat"] {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+:root main.customer-fill .cs-archive-state,
+:root main.customer-fill .cs-archive-loading {
+  padding: 24px 12px;
+  text-align: center;
+  color: #64748B;
+  font-size: 13px;
+}
+:root main.customer-fill .cs-archive-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+:root main.customer-fill .cs-archive-state .notice,
+:root main.customer-fill .cs-archive-state .error {
+  margin: 0;
+}
+:root main.customer-fill .cs-archive-state button.secondary {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #DCE3E1;
+  color: #0F766E;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+:root main.customer-fill .cs-archive-pagination {
+  padding: 12px 4px 6px;
+  border-top: 1px solid #EEF2F1;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  :root main.customer-fill .cs-archive-cols {
+    display: none;
+  }
+  :root main.customer-fill .cs-archive-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name orders"
+      "meta meta";
+    gap: 7px 10px;
+    padding: 13px 2px;
+    min-height: 0;
+  }
+  :root main.customer-fill .cs-archive-name {
+    grid-area: name;
+  }
+  :root main.customer-fill .cs-archive-orders {
+    grid-area: orders;
+    justify-self: end;
+    flex-shrink: 0;
+  }
+  :root main.customer-fill .cs-archive-orders .cs-order-count-wrap {
+    width: auto;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  :root main.customer-fill .cs-archive-meta {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+  }
+  :root main.customer-fill .cs-archive-date {
+    order: 1;
+    font-size: 12.5px;
+  }
+  :root main.customer-fill .cs-archive-channel {
+    order: 2;
+    font-size: 12.5px;
+    color: #64748B;
+  }
+  :root main.customer-fill .cs-archive-channel::before {
+    content: "·";
+    margin-right: 6px;
+    color: #94A3B8;
+  }
+  :root main.customer-fill .cs-archive-status {
+    order: 3;
+    margin-left: 2px;
+  }
+}
+
+@media (max-width: 700px) {
+  :root main.customer-fill.cs-archive-v2 {
+    padding: 10px 12px calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  :root main.customer-fill .cs-archive-head-bar {
+    gap: 8px 10px;
+  }
+  :root main.customer-fill .cs-archive-title-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  :root main.customer-fill .cs-archive-shell .cs-count-pill {
+    align-self: flex-start;
+  }
+  :root main.customer-fill h1.cs-archive-title {
+    font-size: 20px;
+  }
+  :root main.customer-fill .cs-archive-shell button.cs-archive-refresh-desktop {
+    display: none !important;
+  }
+  :root main.customer-fill .cs-archive-shell .cs-split-actions {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  :root main.customer-fill .cs-customer-book.cs-archive-card {
+    padding: 12px 14px 4px;
+  }
+  :root main.customer-fill .cs-archive-toolbar {
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+  :root main.customer-fill .cs-archive-search {
+    max-width: none;
+  }
+  :root main.customer-fill .cs-archive-search input[type="search"] {
+    font-size: 16px;
+    height: 42px;
+  }
+  :root main.customer-fill .cs-archive-unlinked-btn {
+    height: 42px;
+    min-height: 42px;
+    padding: 0 12px;
+  }
+  :root main.customer-fill .cs-archive-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0 10px;
+    border-bottom: 1px solid #EEF2F1;
+    color: #64748B;
+    font-size: 12.5px;
+  }
+  :root main.customer-fill .cs-archive-refresh-mobile {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    height: 32px;
+    padding: 0 4px;
+    border: 0 !important;
+    background: transparent !important;
+    color: #0F766E !important;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: none !important;
+  }
+}
+
+/* ---------- 新版个人业绩页（与首页/客户档案统一纯白极简风） ---------- */
+:root main.customer-fill.cs-perf-v2 > header.desk-heading {
+  display: none;
+}
+:root main.customer-fill.cs-perf-v2 .fill-identity-summary > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:root main.customer-fill.cs-perf-v2 .fill-mobile-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  margin-left: 4px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-shell {
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-perf-v2 h1.cs-perf-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #0F172A;
+  letter-spacing: -0.01em;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+:root main.customer-fill.cs-perf-v2 button.cs-perf-refresh-desktop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 10px;
+  background: #FFFFFF !important;
+  border: 1px solid #DCE3E1 !important;
+  color: #0F172A !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+:root main.customer-fill.cs-perf-v2 button.cs-perf-refresh-desktop:hover:not(:disabled) {
+  background: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-create > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: #0F766E !important;
+  border: 1px solid #0F766E !important;
+  color: #FFFFFF !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.18) !important;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-create > button:hover:not(:disabled) {
+  background: #115E59 !important;
+  border-color: #115E59 !important;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-shell button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-shell :is(button, summary, input):focus-visible {
+  outline: 2px solid #0F766E;
+  outline-offset: 2px;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-shell button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 日期工具栏 */
+:root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .period-toolbar-wrap {
+  margin: 0;
+}
+@media (min-width: 701px) {
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .period-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .period-toolbar-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    min-width: 0;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .overview-segments {
+    display: inline-grid;
+    grid-template-columns: repeat(3, minmax(64px, auto));
+    width: auto;
+    height: 38px;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 10px;
+    background: #EDF2F0;
+    border: 1px solid #E2E8E6;
+    box-sizing: border-box;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .overview-segments button {
+    height: 30px;
+    min-height: 30px;
+    max-height: 30px;
+    padding: 0 16px;
+    border: 0 !important;
+    border-radius: 7px;
+    background: transparent !important;
+    color: #64748B !important;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: none !important;
+    white-space: nowrap;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .overview-segments button:hover {
+    color: #0F172A !important;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .overview-segments button[aria-pressed="true"] {
+    background: #FFFFFF !important;
+    color: #0F766E !important;
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom {
+    position: relative;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom > summary {
+    height: 38px;
+    min-height: 38px;
+    max-height: 38px;
+    max-width: none;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid #DCE3E1;
+    background: #FFFFFF;
+    color: #0F766E;
+    font-size: 13px;
+    font-weight: 600;
+    box-sizing: border-box;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom > summary:hover {
+    border-color: #B7DBD0;
+    background: #FAFDFC;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom.is-active > summary,
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom[open] > summary {
+    background: #E7F3EF;
+    border-color: #9ED3C3;
+    color: #0F766E;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom-form {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px 10px;
+    min-width: 280px;
+    width: auto;
+    margin-top: 0;
+    padding: 12px;
+    background: #FFFFFF;
+    border: 1px solid #DCE3E1;
+    border-radius: 14px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom-actions button {
+    background: #0F766E;
+    border-color: #0F766E;
+    color: #FFFFFF;
+    border-radius: 8px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .period-toolbar-right {
+    margin-left: auto;
+    width: auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .period-toolbar-caption {
+    font-size: 13px;
+    color: #64748B;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 业绩汇总白卡 */
+:root main.customer-fill.cs-perf-v2 .cs-perf-summary-card,
+:root main.customer-fill.cs-perf-v2 .cs-perf-orders-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E9E8;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px -12px rgba(15, 23, 42, 0.12);
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-summary-card {
+  display: grid;
+  padding: 18px 20px;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-hero {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #EEF2F1;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-hero-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0F766E;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-valid-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #E7F3EF;
+  color: #0F766E;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-valid-pill strong {
+  color: #0F766E;
+  font-weight: 700;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-hero-amount {
+  font-size: clamp(26px, 4.2vw, 32px);
+  line-height: 1.15;
+  font-weight: 750;
+  color: #0F172A;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-breakdown {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-top: 14px;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-metric {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding-inline: 18px;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-metric:first-child {
+  padding-left: 0;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-metric:last-child {
+  padding-right: 0;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-metric + .cs-perf-metric {
+  border-left: 1px solid #EEF2F1;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-metric-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-metric-label {
+  font-size: 13px;
+  color: #64748B;
+  white-space: nowrap;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-metric-count {
+  font-size: 12px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-metric-val {
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-metric.is-offset .cs-perf-metric-val {
+  color: #475569;
+  font-weight: 650;
+}
+
+/* 订单记录白卡 */
+:root main.customer-fill.cs-perf-v2 .cs-perf-orders-card {
+  display: grid;
+  padding: 18px 20px 8px;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-orders-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-orders-head h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 16.5px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #0F172A;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-refresh-mobile {
+  display: none;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-status-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+:root main.customer-fill.cs-perf-v2 .cs-status-filters button {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+:root main.customer-fill.cs-perf-v2 .cs-status-filters button:hover {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: #0F172A;
+}
+:root main.customer-fill.cs-perf-v2 .cs-status-filters button.is-on {
+  background: #E7F3EF !important;
+  border-color: #9ED3C3 !important;
+  color: #0F766E !important;
+  font-weight: 700;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.15fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: #F5F7F6;
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 600;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-cols > span:last-child {
+  text-align: right;
+  min-width: 112px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-list {
+  display: grid;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.15fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 0;
+  padding: 13px 14px;
+  border: 0 !important;
+  border-bottom: 1px solid #EEF2F1 !important;
+  border-radius: 0 !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+  text-align: left;
+  cursor: pointer;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-row:last-child {
+  border-bottom: 0 !important;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-row:hover {
+  background: #FAFBFB !important;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-row:focus-visible {
+  outline: 2px solid #0F766E;
+  outline-offset: -2px;
+  border-radius: 8px !important;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-customer {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: #0F172A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-meta {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-perf-v2 .order-status-tags {
+  gap: 6px;
+}
+:root main.customer-fill.cs-perf-v2 .order-tag {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+}
+:root main.customer-fill.cs-perf-v2 .order-tag.tone-wait {
+  background: #F1F5F4;
+  color: #475569;
+}
+:root main.customer-fill.cs-perf-v2 .order-tag.tone-ship {
+  background: #F1F5F4;
+  color: #64748B;
+  box-shadow: none;
+}
+:root main.customer-fill.cs-perf-v2 .order-tag.tone-shipped {
+  background: #EFF3F5;
+  color: #475569;
+}
+:root main.customer-fill.cs-perf-v2 .order-tag.tone-balance,
+:root main.customer-fill.cs-perf-v2 .order-tag.tone-after {
+  background: #FEF3C7;
+  color: #B45309;
+  box-shadow: none;
+}
+:root main.customer-fill.cs-perf-v2 .order-tag.tone-settled {
+  background: #E7F3EF;
+  color: #0F766E;
+}
+:root main.customer-fill.cs-perf-v2 .order-tag.tone-ph {
+  background: #F5F3EF;
+  color: #6D645C;
+  box-shadow: none;
+}
+:root main.customer-fill.cs-perf-v2 .order-tag.tone-void {
+  background: #FEE2E2;
+  color: #B91C1C;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-balance-due {
+  font-size: 12px;
+  font-weight: 650;
+  color: #B45309;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-balance-short {
+  display: none;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-amount-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 112px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-amount-cell b {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-amount-cell b.is-void {
+  color: #94A3B8;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.2px;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-chevron {
+  font-size: 17px;
+  line-height: 1;
+  color: #94A3B8;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 14px;
+  text-align: center;
+  color: #64748B;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-state strong {
+  font-size: 14px;
+  font-weight: 650;
+  color: #0F172A;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-state.is-error strong {
+  color: #B91C1C;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-state p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748B;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-empty-btn {
+  min-height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #DCE3E1;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-empty-btn:hover {
+  background: #E7F3EF;
+  border-color: #9ED3C3;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-empty-cta {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: #0F766E;
+  border: 1px solid #0F766E;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+}
+:root main.customer-fill.cs-perf-v2 .cs-perf-empty-cta:hover {
+  background: #115E59;
+}
+
+@media (max-width: 700px) {
+  :root main.customer-fill.cs-perf-v2 {
+    padding: 10px 12px calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  :root main.customer-fill.cs-perf-v2 h1.cs-perf-title {
+    font-size: 20px;
+  }
+  :root main.customer-fill.cs-perf-v2 button.cs-perf-refresh-desktop {
+    display: none !important;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-create > button {
+    height: 38px;
+    min-height: 38px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .period-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    position: relative;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .period-toolbar-left {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    position: relative;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .overview-segments {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 10px;
+    background: #EDF2F0;
+    border: 1px solid #E2E8E6;
+    box-sizing: border-box;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .overview-segments button {
+    height: 32px;
+    min-height: 32px;
+    max-height: 32px;
+    padding: 0 6px;
+    border: 0 !important;
+    border-radius: 7px;
+    background: transparent !important;
+    color: #64748B !important;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: none !important;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .overview-segments button[aria-pressed="true"] {
+    background: #FFFFFF !important;
+    color: #0F766E !important;
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom {
+    position: static;
+    min-width: 0;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom > summary {
+    height: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    max-width: 152px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #DCE3E1;
+    background: #FFFFFF;
+    color: #0F766E;
+    font-size: 13px;
+    font-weight: 600;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom.is-active > summary,
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom[open] > summary {
+    background: #E7F3EF;
+    border-color: #9ED3C3;
+    color: #0F766E;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom-form {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 8px);
+    z-index: 35;
+    width: 100%;
+    min-width: 0;
+    margin-top: 0;
+    padding: 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    box-sizing: border-box;
+    background: #FFFFFF;
+    border: 1px solid #DCE3E1;
+    border-radius: 14px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom-form input[type="date"] {
+    width: 100%;
+    min-height: 42px;
+    font-size: 16px;
+    box-sizing: border-box;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .pt-custom-actions button {
+    width: 100%;
+    min-height: 42px;
+    background: #0F766E;
+    border-color: #0F766E;
+    color: #FFFFFF;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar[data-custom="false"] .period-toolbar-right {
+    display: none;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar[data-custom="true"] .period-toolbar-right {
+    display: flex;
+    justify-content: flex-start;
+    margin-left: 0;
+    width: 100%;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .period-toolbar-caption {
+    font-size: 12px;
+    color: #0F766E;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-summary-card {
+    padding: 15px 16px 12px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-hero {
+    padding-bottom: 12px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-hero-amount {
+    font-size: 28px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-breakdown {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-top: 12px;
+    row-gap: 10px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-metric {
+    padding-inline: 12px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-metric:first-child {
+    padding-left: 0;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-metric:nth-child(2) {
+    padding-right: 0;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-metric.is-offset {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 0 0;
+    border-left: 0;
+    border-top: 1px solid #EEF2F1;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-metric.is-offset .cs-perf-metric-top {
+    display: contents;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-metric.is-offset .cs-perf-metric-label {
+    margin-right: auto;
+    font-size: 12.5px;
+    color: #64748B;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-metric.is-offset .cs-perf-metric-count {
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-metric.is-offset .cs-perf-metric-count::after {
+    content: " ·";
+    margin-left: 3px;
+    color: #94A3B8;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-metric.is-offset .cs-perf-metric-val {
+    font-size: 13px;
+    font-weight: 700;
+    color: #475569;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-orders-card {
+    padding: 14px 15px 4px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-refresh-mobile {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    height: 32px;
+    padding: 0 4px;
+    border: 0 !important;
+    background: transparent !important;
+    color: #0F766E !important;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: none !important;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-status-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0 0 10px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-status-filters button {
+    width: 100%;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 6px;
+    border-radius: 9px;
+    font-size: 13px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-cols {
+    display: none;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-year {
+    display: none;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "customer amount"
+      "meta meta"
+      "status status";
+    gap: 4px 10px;
+    padding: 13px 0;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-order-info {
+    display: contents;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-customer {
+    grid-area: customer;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-amount-cell {
+    grid-area: amount;
+    min-width: 0;
+    gap: 5px;
+    justify-self: end;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-meta {
+    grid-area: meta;
+    font-size: 12.5px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-status-cell {
+    grid-area: status;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding-top: 4px;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-balance-full {
+    display: none;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-balance-short {
+    display: inline;
+  }
+  :root main.customer-fill.cs-perf-v2 .cs-perf-balance-due {
+    margin-left: auto;
+    font-size: 12.5px;
+  }
+}
+
+/* ---------- 新版垫付报销页（仅作用于客服端 mode="staff"） ---------- */
+:root main.customer-fill.cs-reim-v2 > header.desk-heading {
+  display: none;
+}
+:root main.customer-fill.cs-reim-v2 .fill-identity-summary > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:root main.customer-fill.cs-reim-v2 .fill-mobile-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  margin-left: 4px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-shell {
+  display: grid;
+  gap: 14px;
+  max-width: 100%;
+  min-width: 0;
+  color: #0F172A;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-reim-v2 h1.cs-reim-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #0F172A;
+  letter-spacing: -0.01em;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+:root main.customer-fill.cs-reim-v2 button.cs-reim-refresh-desktop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 10px;
+  background: #FFFFFF !important;
+  border: 1px solid #DCE3E1 !important;
+  color: #0F172A !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+:root main.customer-fill.cs-reim-v2 button.cs-reim-refresh-desktop:hover:not(:disabled) {
+  background: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+}
+:root main.customer-fill.cs-reim-v2 button.cs-reim-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: #0F766E !important;
+  border: 1px solid #0F766E !important;
+  color: #FFFFFF !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.18) !important;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+:root main.customer-fill.cs-reim-v2 button.cs-reim-primary-btn:hover:not(:disabled) {
+  background: #115E59 !important;
+  border-color: #115E59 !important;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-shell button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-shell :is(button, input, select):focus-visible {
+  outline: 2px solid #0F766E;
+  outline-offset: 2px;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-shell button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-feedback {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #E7F3EF;
+  border: 1px solid #CFE4DD;
+  color: #0F766E;
+  font-size: 13px;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+  font-size: 13px;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-inline-error button {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+  font-size: 12.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-card {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  padding: 18px 20px 8px;
+  background: #FFFFFF;
+  border: 1px solid #E5E9E8;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px -12px rgba(15, 23, 42, 0.12);
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-rail {
+  position: relative;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-strip .fin-pill {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  box-shadow: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-strip .fin-pill:hover {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: #0F172A;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-strip .fin-pill[aria-pressed="true"] {
+  background: #E7F3EF !important;
+  border-color: #9ED3C3 !important;
+  color: #0F766E !important;
+  font-weight: 700;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-scroll-cue {
+  display: none;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-search-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  max-width: 340px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-search svg {
+  position: absolute;
+  left: 12px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-search input[type="search"] {
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 12px 8px 36px;
+  border-radius: 10px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 14px;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-search input[type="search"]::placeholder {
+  color: #94A3B8;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-search input[type="search"]:focus {
+  border-color: #0F766E;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+  outline: none;
+}
+:root main.customer-fill.cs-reim-v2 button.cs-reim-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: #FFFFFF !important;
+  border: 1px solid #DCE3E1 !important;
+  color: #0F172A !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill.cs-reim-v2 button.cs-reim-filter-btn:hover {
+  background: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+}
+:root main.customer-fill.cs-reim-v2 button.cs-reim-filter-btn[data-active="true"],
+:root main.customer-fill.cs-reim-v2 button.cs-reim-filter-btn[aria-expanded="true"] {
+  background: #E7F3EF !important;
+  border-color: #9ED3C3 !important;
+  color: #0F766E !important;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-panel {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E5E9E8;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-panel label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748B;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-panel :is(select, input[type="date"]) {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  min-height: 38px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
+:root main.customer-fill.cs-reim-v2 button.cs-reim-filter-reset {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #FFFFFF !important;
+  border: 1px solid #DCE3E1 !important;
+  color: #0F766E !important;
+  font-size: 12px;
+  font-weight: 600;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-range-err {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-mobile-head {
+  display: none;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-cols {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.85fr) minmax(90px, 0.95fr) minmax(102px, 0.95fr) minmax(105px, 1fr) minmax(105px, 0.9fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: #F5F7F6;
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 600;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-cols > span:last-child {
+  text-align: right;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-list {
+  display: grid;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.85fr) minmax(90px, 0.95fr) minmax(102px, 0.95fr) minmax(105px, 1fr) minmax(105px, 0.9fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 13px 14px;
+  border: 0 !important;
+  border-bottom: 1px solid #EEF2F1 !important;
+  border-radius: 0 !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+  text-align: left;
+  cursor: pointer;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-row:last-child {
+  border-bottom: 0 !important;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-row:hover {
+  background: #FAFBFB !important;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-row:focus-visible {
+  outline: 2px solid #0F766E;
+  outline-offset: -2px;
+  border-radius: 8px !important;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-purpose-cell {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-purpose {
+  font-size: 14.5px;
+  line-height: 1.4;
+  font-weight: 650;
+  color: #0F172A;
+  overflow-wrap: anywhere;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-desktop {
+  font-size: 12px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-type-cell {
+  font-size: 13px;
+  color: #475569;
+  min-width: 0;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-date-cell {
+  font-size: 13px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-mobile-meta {
+  display: none;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-pill.is-amber {
+  background: #FEF3C7;
+  color: #B45309;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-pill.is-danger {
+  background: #FEE2E2;
+  color: #B91C1C;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-status-pill.is-emerald {
+  background: #E7F3EF;
+  color: #0F766E;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-amount-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  white-space: nowrap;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-amount-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-amount-top b {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-chevron {
+  font-size: 17px;
+  line-height: 1;
+  color: #94A3B8;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-amount-label {
+  display: none;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 14px;
+  text-align: center;
+  color: #64748B;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-state strong {
+  font-size: 14px;
+  font-weight: 650;
+  color: #0F172A;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-state.is-error strong {
+  color: #B91C1C;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-state p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748B;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-empty-btn {
+  min-height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #DCE3E1;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-empty-btn:hover {
+  background: #E7F3EF;
+  border-color: #9ED3C3;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-empty-cta {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: #0F766E;
+  border: 1px solid #0F766E;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+}
+:root main.customer-fill.cs-reim-v2 .cs-reim-empty-cta:hover {
+  background: #115E59;
+}
+:root main.customer-fill.cs-reim-v2 .wh-caption {
+  margin: 0 2px;
+  font-size: 12px;
+  color: #94A3B8;
+}
+
+@media (max-width: 900px) and (min-width: 701px) {
+  :root main.customer-fill.cs-reim-v2 .cs-reim-filter-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-cols,
+  :root main.customer-fill.cs-reim-v2 .cs-reim-row {
+    grid-template-columns: minmax(130px, 1.55fr) minmax(74px, 0.85fr) minmax(88px, 0.85fr) minmax(92px, 0.95fr) minmax(92px, 0.85fr);
+    gap: 10px;
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 700px) {
+  :root main.customer-fill.cs-reim-v2 {
+    padding: 10px 12px calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  :root main.customer-fill.cs-reim-v2 h1.cs-reim-title {
+    font-size: 20px;
+  }
+  :root main.customer-fill.cs-reim-v2 button.cs-reim-refresh-desktop {
+    display: none !important;
+  }
+  :root main.customer-fill.cs-reim-v2 button.cs-reim-primary-btn {
+    height: 38px;
+    min-height: 38px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-card {
+    padding: 12px 14px 4px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-status-rail {
+    margin-bottom: 10px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-status-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding: 2px 32px 2px 0;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-status-strip::-webkit-scrollbar {
+    display: none;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-status-strip .fin-pill {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-scroll-cue {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 34px;
+    height: auto;
+    min-height: 32px;
+    padding: 0 2px 0 8px;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, #FFFFFF 45%) !important;
+    color: #0F766E !important;
+    font-size: 18px;
+    font-weight: 700;
+    box-shadow: none !important;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-search-row {
+    gap: 8px;
+    padding-bottom: 12px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-search {
+    max-width: none;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-search input[type="search"] {
+    height: 42px;
+    min-height: 42px;
+    font-size: 16px;
+  }
+  :root main.customer-fill.cs-reim-v2 button.cs-reim-filter-btn {
+    height: 42px;
+    min-height: 42px;
+    padding: 0 13px;
+    font-size: 13px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-filter-panel {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-filter-panel :is(select, input[type="date"]) {
+    height: 42px;
+    min-height: 42px;
+    font-size: 16px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-mobile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 0 10px;
+    border-bottom: 1px solid #EEF2F1;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-mobile-head h2 {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #0F172A;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-refresh-mobile {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    height: 32px;
+    padding: 0 4px;
+    border: 0 !important;
+    background: transparent !important;
+    color: #0F766E !important;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: none !important;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-cols,
+  :root main.customer-fill.cs-reim-v2 .cs-reim-proof-desktop,
+  :root main.customer-fill.cs-reim-v2 .cs-reim-type-cell,
+  :root main.customer-fill.cs-reim-v2 .cs-reim-date-cell,
+  :root main.customer-fill.cs-reim-v2 .cs-reim-year {
+    display: none;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "purpose amount"
+      "meta amount"
+      "status status";
+    gap: 4px 10px;
+    padding: 13px 0;
+    align-items: start;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-purpose-cell {
+    grid-area: purpose;
+    display: block;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-mobile-meta {
+    grid-area: meta;
+    display: block;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: #64748B;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-amount-cell {
+    grid-area: amount;
+    display: grid;
+    justify-items: end;
+    align-content: start;
+    gap: 3px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-amount-top {
+    gap: 5px;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-amount-label {
+    display: block;
+    font-size: 12px;
+    color: #64748B;
+    line-height: 1.3;
+  }
+  :root main.customer-fill.cs-reim-v2 .cs-reim-status-cell {
+    grid-area: status;
+    padding-top: 4px;
+  }
+}
+
+/* ---------- 新版无效粉库页（仅作用于无效粉库只读列表） ---------- */
+:root main.customer-fill.cs-invalid-v2 > header.desk-heading {
+  display: none;
+}
+:root main.customer-fill.cs-invalid-v2 .fill-identity-summary > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:root main.customer-fill.cs-invalid-v2 .fill-mobile-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  margin-left: 4px;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-shell {
+  display: grid;
+  gap: 14px;
+  max-width: 100%;
+  min-width: 0;
+  color: #0F172A;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-invalid-v2 h1.cs-invalid-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #0F172A;
+  letter-spacing: -0.01em;
+}
+:root main.customer-fill.cs-invalid-v2 button.cs-invalid-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 10px;
+  background: #FFFFFF !important;
+  border: 1px solid #DCE3E1 !important;
+  color: #0F172A !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+:root main.customer-fill.cs-invalid-v2 button.cs-invalid-refresh-btn:hover:not(:disabled) {
+  background: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-shell button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-shell :is(button, input):focus-visible {
+  outline: 2px solid #0F766E;
+  outline-offset: 2px;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-shell button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-customer-book.cs-invalid-card {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  padding: 18px 20px 8px;
+  background: #FFFFFF;
+  border: 1px solid #E5E9E8;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px -12px rgba(15, 23, 42, 0.12);
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-toolbar {
+  padding-bottom: 14px;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 340px;
+  min-width: 0;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-search svg {
+  position: absolute;
+  left: 12px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-search input[type="search"] {
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 12px 8px 36px;
+  border-radius: 10px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 14px;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-search input[type="search"]::placeholder {
+  color: #94A3B8;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-search input[type="search"]:focus {
+  border-color: #0F766E;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+  outline: none;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-cols {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.9fr) minmax(200px, 2.0fr) minmax(150px, 1.15fr) minmax(104px, 0.75fr);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: #F5F7F6;
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 600;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-list {
+  display: grid;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.9fr) minmax(200px, 2.0fr) minmax(150px, 1.15fr) minmax(104px, 0.75fr);
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-bottom: 1px solid #EEF2F1;
+  min-width: 0;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-row:last-child {
+  border-bottom: 0;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-name {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: #0F172A;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-reason {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #334155;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-reg {
+  font-size: 13px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-review {
+  font-size: 13px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-review-suffix {
+  display: none;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 14px;
+  text-align: center;
+  color: #64748B;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-state strong {
+  font-size: 14px;
+  font-weight: 650;
+  color: #0F172A;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-state.is-error strong {
+  color: #B91C1C;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-state p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748B;
+}
+:root main.customer-fill.cs-invalid-v2 button.cs-invalid-clear-btn,
+:root main.customer-fill.cs-invalid-v2 button.cs-invalid-empty-btn {
+  min-height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #DCE3E1;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+}
+:root main.customer-fill.cs-invalid-v2 button.cs-invalid-clear-btn:hover,
+:root main.customer-fill.cs-invalid-v2 button.cs-invalid-empty-btn:hover {
+  background: #E7F3EF;
+  border-color: #9ED3C3;
+}
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-pagination {
+  padding: 12px 4px 6px;
+  border-top: 1px solid #EEF2F1;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) and (min-width: 701px) {
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-cols,
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-row {
+    grid-template-columns: minmax(90px, 0.85fr) minmax(150px, 1.85fr) minmax(130px, 1.15fr) minmax(88px, 0.75fr);
+    gap: 10px;
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 700px) {
+  :root main.customer-fill.cs-invalid-v2 {
+    padding: 10px 12px calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  :root main.customer-fill.cs-invalid-v2 h1.cs-invalid-title {
+    font-size: 20px;
+  }
+  :root main.customer-fill.cs-invalid-v2 button.cs-invalid-refresh-btn {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 13px;
+    color: #0F766E !important;
+    font-size: 13px;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-customer-book.cs-invalid-card {
+    padding: 12px 14px 4px;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-toolbar {
+    padding-bottom: 6px;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-search {
+    max-width: none;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-search input[type="search"] {
+    height: 42px;
+    min-height: 42px;
+    font-size: 16px;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-cols,
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-year {
+    display: none;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name review"
+      "reg reg"
+      "reason reason";
+    gap: 4px 10px;
+    padding: 13px 0;
+    align-items: baseline;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-name {
+    grid-area: name;
+    font-size: 15px;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-review {
+    grid-area: review;
+    justify-self: end;
+    font-size: 12.5px;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-review-suffix {
+    display: inline;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-reg {
+    grid-area: reg;
+    font-size: 12.5px;
+  }
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-reason {
+    grid-area: reason;
+    padding-top: 2px;
+    font-size: 13.5px;
+    color: #334155;
+  }
+}
+
+/* === CS Secondary Views v2 (Minimalist Pure-White + Emerald #0F766E) === */
+.ship-proof-view.cs-proof-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: rgba(11, 18, 22, 0.92);
+  backdrop-filter: blur(6px);
+  color: #f8fafc;
+  padding: 0;
+}
+
+.ship-proof-view.cs-proof-lightbox .ship-proof-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(14px, env(safe-area-inset-top, 14px)) 16px 12px;
+  background: linear-gradient(180deg, rgba(11, 18, 22, 0.72) 0%, rgba(11, 18, 22, 0) 100%);
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-title {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-title strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-title small {
+  font-size: 12px;
+  color: rgba(226, 232, 240, 0.76);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-link,
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-close,
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-link:hover,
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-close:hover,
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: min(94vw, 980px);
+  height: 100%;
+  margin: 0 auto;
+  padding: 8px 16px;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-stage img {
+  max-width: 100%;
+  max-height: min(74dvh, 720px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  background: #0f172a;
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px 16px max(18px, env(safe-area-inset-bottom, 18px));
+}
+
+.ship-proof-view.cs-proof-lightbox .cs-lightbox-counter {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(248, 250, 252, 0.88);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Detail mode top header hiding duplicate workspace title */
+:root main.customer-fill.cs-detail-v2 > header.desk-heading {
+  display: none;
+}
+
+/* Centered Zero-Fan Confirm Modal */
+:root main.customer-fill.cs-sec-v2 dialog.zero-fan-confirm {
+  margin: auto;
+  padding: 20px 20px 18px;
+  width: min(calc(100vw - 32px), 380px);
+  max-width: 380px;
+  border-radius: 16px;
+  border: 1px solid #e5ebe8;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.16);
+  z-index: 150;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.zero-fan-confirm::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.zero-fan-confirm .zero-fan-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.zero-fan-confirm .zero-fan-description {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #475569;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.zero-fan-confirm .zero-fan-confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.zero-fan-confirm .zero-fan-confirm-actions button {
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.zero-fan-confirm .zero-fan-confirm-actions button.secondary {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #d5dfdb;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.zero-fan-confirm .zero-fan-confirm-actions button:not(.secondary) {
+  background: #0f766e;
+  color: #ffffff;
+  border: 1px solid #0f766e;
+}
+
+/* Unified CS Secondary Drawers & Sheets */
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(100%, 520px);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: 100%;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #e2eae6;
+  border-radius: 0;
+  background: #f6f8f7;
+  color: #0f172a;
+  box-shadow: -16px 0 40px rgba(15, 23, 42, 0.12);
+  z-index: 120;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-lead-create-drawer {
+  width: min(100%, 600px);
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer::backdrop {
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer > .fill-drawer-body {
+  padding: 0;
+  min-height: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: #f6f8f7;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body > header.commerce-line,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body > .lead-title {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  margin: 0;
+  background: #ffffff;
+  border-bottom: 1px solid #e5ebe8;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-title-wrap {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body > header h2,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body > .lead-title h3 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-sub {
+  font-size: 12px;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body > header button.secondary,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body > .lead-title button.secondary {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #d7e1dd;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-card,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-form-section,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-lead-create-drawer .fill-drawer-body > .card {
+  margin: 12px 16px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid #e5ebe8;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  display: grid;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .hint,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .field,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .cs-warn-box,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .error {
+  margin-left: 16px;
+  margin-right: 16px;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .hint {
+  margin-top: 12px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .field {
+  margin-top: 10px;
+}
+
+.cs-lead-create-drawer .cs-lead-create-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cs-lead-create-drawer .cs-drawer-card .row {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  min-width: 0;
+}
+
+@media (max-width: 359px) {
+  .cs-lead-create-drawer .cs-lead-create-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-card-title,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-section-title,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-form-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f766e;
+  letter-spacing: 0.01em;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body :is(input, select, textarea) {
+  border: 1px solid #d8e2de;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+  padding: 9px 11px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body :is(input, select, textarea):focus {
+  outline: none;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body input.lead-locked-input,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body input:disabled {
+  background: #f1f5f4;
+  color: #64748b;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-foot,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .order-submit-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 8;
+  margin: 16px 0 0;
+  margin-top: auto;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: #ffffff;
+  border-top: 1px solid #e5ebe8;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .order-submit-bar {
+  display: grid;
+  gap: 6px;
+  align-items: stretch;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer form .cs-drawer-foot button,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-foot button,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .order-submit-row button,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-lead-create-drawer form button[type="submit"] {
+  width: auto;
+  margin: 0;
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer form .cs-drawer-foot button.secondary,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-foot button.secondary {
+  flex: 0 0 auto;
+  min-width: 76px;
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #d5dfdb;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer form .cs-drawer-foot button:not(.secondary),
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-foot button:not(.secondary),
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .order-submit-row button:not(.secondary),
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-lead-create-drawer form button[type="submit"] {
+  flex: 1 1 0;
+  background: #0f766e;
+  color: #ffffff;
+  border: 1px solid #0f766e;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-foot button:disabled,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .order-submit-row button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Account Selector Sheet Cards */
+:root main.customer-fill.cs-sec-v2 .cs-account-options {
+  display: grid;
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-account-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #e2eae6;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-account-option.is-selected {
+  border-color: #0f766e;
+  background: #ecfdf5;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-account-option-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-account-option-main strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-account-option-main small {
+  font-size: 12px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-account-badge {
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #d1fae5;
+  color: #065f46;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* Amber Dealt Warning Banner & Mint Preview/Balance Banners */
+:root main.customer-fill.cs-sec-v2 .cs-warn-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-link-order-preview,
+:root main.customer-fill.cs-sec-v2 .cs-pay-balance-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #ccfbf1;
+  background: #f0fdfa;
+  color: #115e59;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-link-order-preview strong,
+:root main.customer-fill.cs-sec-v2 .cs-pay-balance-bar strong {
+  color: #0f766e;
+  font-weight: 700;
+}
+
+/* Unlinked Orders Panel */
+:root main.customer-fill.cs-sec-v2 .cs-unlinked {
+  margin: 0 0 12px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid #e2eae6;
+  background: #f8faf9;
+  display: grid;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-head h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-head .hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-head button.secondary {
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-search {
+  max-width: 100%;
+  background: #ffffff;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-row {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid #e5ebe8;
+  background: #ffffff;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-row:hover {
+  border-color: #99f6e4;
+  background: #f0fdfa;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-row strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-row b,
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-right {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f766e;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-sec-v2 .cs-unlinked-row small {
+  font-size: 12px;
+  color: #64748b;
+}
+
+/* Customer Detail Topbar, 4-cell Profile Card, Orders Card */
+:root main.customer-fill.cs-detail-v2 .cs-detail-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+:root main.customer-fill.cs-detail-v2 .cs-detail-back,
+:root main.customer-fill.cs-detail-v2 .cs-detail-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  min-height: 36px;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #0f172a;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  min-width: 0;
+}
+
+:root main.customer-fill.cs-detail-v2 .cs-detail-back span:last-child,
+:root main.customer-fill.cs-detail-v2 .cs-detail-back-btn span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-detail-v2 .cs-detail-link-btn {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid #d5dfdb;
+  background: #ffffff;
+  color: #0f766e;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-detail-v2 .cs-detail-subtitle {
+  font-size: 12.5px;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-detail-v2 .card.customer-profile,
+:root main.customer-fill.cs-detail-v2 .card.cs-detail-orders-card {
+  background: #ffffff;
+  border: 1px solid #e5ebe8;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+:root main.customer-fill.cs-detail-v2 .customer-profile > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  line-height: 1.35;
+  padding: 2px 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  list-style: none;
+  cursor: pointer;
+}
+
+:root main.customer-fill.cs-detail-v2 .crm-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+:root main.customer-fill.cs-detail-v2 .crm-tags em {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.25;
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #0f766e;
+}
+
+:root main.customer-fill.cs-detail-v2 .crm-tags em.is-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+:root main.customer-fill.cs-detail-v2 .crm-tags em.is-invalid {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-grid > div {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #f8faf9;
+  border: 1px solid #eef2f0;
+  min-width: 0;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-grid > div.profile-need {
+  grid-column: 1 / -1;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-grid dt {
+  margin: 0 0 3px;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-grid dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-actions,
+:root main.customer-fill.cs-detail-v2 .cs-detail-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  padding-top: 10px;
+  border-top: 1px solid #eef2f0;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-actions > label.field {
+  order: 0;
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #eef2f0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-actions > label.field select {
+  width: auto;
+  min-width: 120px;
+  min-height: 36px;
+  padding: 4px 28px 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #d5dfdb;
+  font-size: 13px;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-actions .text-action.invalid-entry {
+  order: 1;
+  width: auto !important;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 !important;
+  padding: 6px 4px !important;
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b91c1c;
+  background: transparent;
+  border: 0;
+}
+
+:root main.customer-fill.cs-detail-v2 .profile-actions .cs-followup-trigger,
+:root main.customer-fill.cs-detail-v2 .cs-detail-profile-actions button.secondary {
+  order: 2;
+  margin-left: auto;
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #d5dfdb;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-detail-v2 .customer-profile .profile-foot {
+  float: none;
+  display: block;
+  margin-top: 8px;
+  text-align: left;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+:root main.customer-fill.cs-detail-v2 .cs-detail-orders-card > h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order {
+  border-radius: 12px;
+  border: 1px solid #e5ebe8;
+  background: #ffffff;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary,
+:root main.customer-fill.cs-detail-v2 .crm-order-row.compact-order > summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 13px;
+  min-height: 0;
+  line-height: 1.35;
+}
+
+:root main.role-desk details.compact-order > summary::before,
+:root .compact-order > summary::before,
+:root .crm-order-row.compact-order > summary::before {
+  content: none;
+  display: none;
+}
+
+:root main.role-desk details.compact-order[open] > summary {
+  margin-bottom: 0;
+  border-bottom: 1px solid #e5ebe8;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary .cs-order-head-left {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary .cs-order-head-right {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  text-align: right;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary .cs-order-head-amount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary .cs-order-head-amount > b {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary .cs-order-chevron {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-right: 2px solid #64748b;
+  border-bottom: 2px solid #64748b;
+  transform: rotate(-45deg);
+  transition: transform 150ms ease;
+  margin-right: 2px;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order[open] > summary .cs-order-chevron {
+  transform: rotate(45deg);
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary .order-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary .order-card-title > strong {
+  flex: 0 1 auto;
+  max-width: 100%;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary > b {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary small {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.4;
+  font-size: 12px;
+  color: #64748b;
+}
+
+:root main.customer-fill.cs-detail-v2 .compact-order > summary .compact-balance {
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b45309;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Followup Quick Pills + Selected Badge */
+:root main.customer-fill.cs-sec-v2 .lead-followup-pills button[aria-pressed="true"] {
+  background: #ecfdf5;
+  border-color: #0f766e;
+  color: #0f766e;
+  font-weight: 700;
+}
+
+:root main.customer-fill.cs-sec-v2 .lead-followup-selected {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f0fdfa;
+  border: 1px solid #ccfbf1;
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Order Detail Tabs & After-Sales Styles */
+:root main.customer-fill.cs-sec-v2 .order-detail-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f5f4;
+  border: 1px solid #e2eae6;
+}
+
+:root main.customer-fill.cs-sec-v2 .order-detail-tabs button {
+  min-height: 34px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-sec-v2 .order-detail-tabs button[aria-selected="true"] {
+  background: #ffffff;
+  color: #0f766e;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+:root main.customer-fill.cs-sec-v2 .as-panel {
+  display: grid;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-sec-v2 .as-sums {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f8faf9;
+  border: 1px solid #e5ebe8;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-sec-v2 .as-entry-primary {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 10px;
+  background: #0f766e !important;
+  border: 1px solid #0f766e !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-sec-v2 .as-cost-pills button[aria-pressed="true"] {
+  background: #ecfdf5;
+  border-color: #0f766e;
+  color: #0f766e;
+  font-weight: 700;
+}
+
+:root main.customer-fill.cs-sec-v2 .as-cost-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-sec-v2 .as-cost-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: #f0fdfa;
+  border: 1px solid #ccfbf1;
+  color: #115e59;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-sec-v2 .as-void-trigger {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fff5f5;
+}
+
+/* Mobile 390px Drawer & Bottom Sheet Overrides */
+@media (max-width: 700px) {
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer {
+    inset: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    margin: 0;
+    border-left: 0;
+  }
+
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-account-sheet,
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.invalid-lead-drawer {
+    inset: auto 0 0 0;
+    top: auto;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 85dvh;
+    margin: auto 0 0 0;
+    border-radius: 18px 18px 0 0;
+    border-top: 1px solid #e2eae6;
+    box-shadow: 0 -12px 36px rgba(15, 23, 42, 0.18);
+  }
+
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body > header.commerce-line,
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body > .lead-title {
+    padding: 12px 14px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-card,
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-form-section,
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-lead-create-drawer .fill-drawer-body > .card {
+    margin: 10px 12px 0;
+    padding: 12px 13px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .hint,
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .field,
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .cs-warn-box,
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.cs-invalid-sheet form > .error {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body :is(input, select, textarea),
+  :root main.customer-fill.cs-detail-v2 .profile-actions > label.field select {
+    font-size: 16px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-foot,
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .order-submit-bar {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root main.customer-fill.cs-detail-v2 .profile-grid {
+    gap: 7px;
+  }
+
+  :root main.customer-fill.cs-detail-v2 .card.cs-detail-orders-card {
+    padding: 12px;
+  }
+
+  :root main.customer-fill.cs-detail-v2 .crm-order-body {
+    padding: 10px;
+  }
+
+  :root main.customer-fill.cs-detail-v2 .as-fold > .card.as-panel {
+    padding: 10px;
+    margin: 6px 0 0;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-sums {
+    gap: 5px;
+    padding: 7px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-sums > div {
+    padding: 6px 5px;
+    border-radius: 9px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-sums small {
+    font-size: 11px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-sums strong {
+    font-size: 12.5px;
+    letter-spacing: -0.02em;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-cost-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-cost-row {
+    padding: 8px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-cost-row.is-amount-only .as-line-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-cost-row .as-cost-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-cost-row .as-cost-pills .text-action {
+    min-height: 24px;
+    padding: 0;
+    font-size: 11.5px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .as-cost-row input {
+    min-height: 38px;
+    padding: 6px 8px;
+  }
+}
+/* === Personal Performance Secondary Pages (cs-perf-v2 / cs-sec-v2) === */
+:root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .cs-perf-date-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .cs-perf-date-wrap > .pt-custom-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .cs-perf-date-wrap > .pt-custom-trigger:hover {
+  border-color: #B7DBD0;
+  background: #FAFDFC;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .cs-perf-date-wrap.is-active > .pt-custom-trigger,
+:root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .cs-perf-date-wrap.is-open > .pt-custom-trigger {
+  background: #E7F3EF;
+  border-color: #9ED3C3;
+  color: #0F766E;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: transparent;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  z-index: 95;
+  width: 348px;
+  max-width: calc(100vw - 32px);
+  padding: 14px 16px 16px;
+  background: #FFFFFF;
+  border: 1px solid #DCE3E1;
+  border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+  box-sizing: border-box;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-handle {
+  display: none;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-head {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 12px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-head small {
+  font-size: 12px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-form {
+  display: grid;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-field input[type="date"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid #D5DFDB;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-field input[type="date"][aria-invalid="true"] {
+  border-color: #DC2626;
+  background: #FEF2F2;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-field-error {
+  color: #DC2626;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-span-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-span-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #E7F3EF;
+  color: #0F766E;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-max-hint {
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-actions button {
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-actions button.secondary {
+  background: #FFFFFF;
+  border: 1px solid #D5DFDB;
+  color: #334155;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-date-sheet-actions .cs-date-apply-btn {
+  background: #0F766E;
+  border: 1px solid #0F766E;
+  color: #FFFFFF;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-empty-actions .cs-perf-empty-btn,
+:root main.customer-fill.cs-perf-v2 .cs-perf-empty-actions .cs-perf-empty-cta {
+  min-height: 40px;
+  border-radius: 10px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-deal-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #E7F3EF;
+  border: 1px solid #B7DBD0;
+  color: #0F5132;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-deal-notice .cs-notice-close {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, 0.12);
+  color: #0F5132;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Deal Drawer Customer Picker Polish */
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root > .fill-drawer-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-search-wrap {
+  position: relative;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-search-wrap input {
+  padding-right: 38px;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-search-clear {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #EDF2F0;
+  color: #475569;
+  font-size: 15px;
+  line-height: 1;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-picker-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-customer-list button {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #E5ECE9;
+  background: #FFFFFF;
+  align-items: center;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-customer-list button:hover {
+  border-color: #9ED3C3;
+  background: #FAFDFC;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-cust-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-cust-info strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-cust-info small {
+  white-space: normal;
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-pick-cta {
+  flex: 0 0 auto;
+  align-self: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F766E;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-empty-pick {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px 12px;
+  border-radius: 12px;
+  background: #F8FAF9;
+  border: 1px dashed #D5DFDB;
+  text-align: center;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-empty-pick strong {
+  font-size: 14px;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-order-create-lead-btn {
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid #9ED3C3;
+  background: #FFFFFF;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-picked-customer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 12px 16px 0;
+  border-radius: 12px;
+  background: #F0F7F5;
+  border: 1px solid #C6E5DB;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-picked-customer-bar small {
+  display: block;
+  font-size: 11.5px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-picked-customer-bar strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-picked-customer-bar button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #D5DFDB;
+  background: #FFFFFF;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Performance Order Detail Overlay / Slide-Over Drawer */
+:root main.customer-fill.cs-perf-v2 .cs-perf-detail-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  justify-content: flex-end;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-detail-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: rgba(15, 23, 42, 0.38);
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-detail-panel {
+  position: relative;
+  z-index: 115;
+  width: min(100%, 580px);
+  max-width: 100%;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #F6F8F7;
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.16);
+  box-sizing: border-box;
+  padding-bottom: 24px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail {
+  display: grid;
+  gap: 0;
+  align-content: start;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 20px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E5ECE9;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-pc-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-close-pc,
+:root main.customer-fill.cs-perf-v2 .cs-od-refresh {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-back {
+  display: none;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-heading {
+  padding: 12px 20px 6px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-heading h2 {
+  display: none;
+  margin: 0 0 2px;
+  font-size: 21px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-sub {
+  margin: 0;
+  font-size: 13px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail > .error,
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail > .card,
+:root main.customer-fill.cs-perf-v2 .cs-od-summary-card,
+:root main.customer-fill.cs-perf-v2 .fill-order-panel > .card,
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-wrap {
+  margin: 8px 20px 0;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-summary-card,
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-card,
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .fill-order-panel > .card {
+  background: #FFFFFF;
+  border: 1px solid #E5E9E8;
+  border-radius: 14px;
+  padding: 15px 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px -12px rgba(15, 23, 42, 0.12);
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-action-sm {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-action-danger {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #FECACA;
+  background: #FEF2F2;
+  color: #B91C1C;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-funds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-funds small {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-funds strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-funds .is-amber strong {
+  color: #B45309;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .order-detail-tabs.cs-od-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 20px 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .order-detail-tabs.cs-od-tabs button {
+  min-height: 38px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .order-detail-tabs.cs-od-tabs button[aria-pressed="true"] {
+  background: #0F766E !important;
+  border-color: #0F766E !important;
+  color: #FFFFFF !important;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-customer-btn,
+:root main.customer-fill.cs-perf-v2 .cs-od-back-full {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(100% - 40px);
+  margin: 12px 20px 0;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  color: #0F766E;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-wrap {
+  display: grid;
+  gap: 12px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-wrap .cs-od-customer-btn,
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-wrap .cs-od-back-full {
+  width: 100%;
+  margin: 0;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-card {
+  display: grid;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-readonly-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #F1F5F9;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-amount {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #EEF2F1;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-amount small {
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-amount strong {
+  font-size: 26px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-meta,
+:root main.customer-fill.cs-perf-v2 .cs-od-legacy-note {
+  margin: 0;
+  font-size: 13px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .order-photo-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .cs-card-photo-btn,
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .order-photo-add {
+  width: 96px;
+  height: 96px;
+  border-radius: 12px;
+  border: 1px solid #DCE3E1;
+  background: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .cs-card-photo-btn img {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  background: transparent;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .order-photo-add {
+  border-style: dashed;
+  color: #0F766E;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .pay-reject-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .pay-reject {
+  color: #B91C1C;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .cs-resubmit-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  background: #0F766E;
+  border: 0;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-demo-pay-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #EEF2F1;
+  display: grid;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-demo-pay-section h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-demo-pay-form {
+  display: grid;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-demo-pay-form button[type="submit"],
+:root main.customer-fill.cs-perf-v2 .pay-resubmit-form button[type="submit"] {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 11px;
+  border: 1px solid #0F766E;
+  background: #0F766E;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-cancel-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-cancel-sheet {
+  width: min(100%, 420px);
+  max-width: 100%;
+  box-sizing: border-box;
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 10px;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.22);
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-cancel-sheet h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-cancel-sub {
+  margin: 0;
+  font-size: 13px;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-cancel-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-cancel-actions button {
+  min-height: 42px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-cancel-confirm-btn {
+  background: #DC2626;
+  border: 1px solid #DC2626;
+  color: #FFFFFF;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-cancel-confirm-btn:disabled {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #B91C1C;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+@media (max-width: 700px) {
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .cs-perf-date-wrap {
+    position: static;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar .cs-perf-date-wrap > .pt-custom-trigger {
+    height: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    max-width: 152px;
+    padding: 0 12px;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-date-sheet-backdrop {
+    z-index: 120;
+    background: rgba(15, 23, 42, 0.42);
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-date-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    z-index: 125;
+    width: 100%;
+    max-width: 100%;
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.16);
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-date-sheet-handle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: #CBD5E1;
+    margin: 0 auto 10px;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-date-field input[type="date"] {
+    font-size: 16px;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-toolbar[data-custom="true"] .period-toolbar-caption {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #E7F3EF;
+    border: 1px solid #C6E5DB;
+    color: #0F766E;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-detail-backdrop {
+    display: none;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-detail-panel {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    box-shadow: none;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-od-topbar {
+    padding: 10px 14px;
+    border-bottom: 1px solid #EEF2F1;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-od-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #0F766E;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 4px 2px;
+    min-height: 34px;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-od-pc-title,
+  :root main.customer-fill.cs-perf-v2 .cs-od-close-pc {
+    display: none;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-od-heading {
+    padding: 12px 14px 4px;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-od-heading h2 {
+    display: block;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-order-detail > .error,
+  :root main.customer-fill.cs-perf-v2 .cs-perf-order-detail > .card,
+  :root main.customer-fill.cs-perf-v2 .cs-od-summary-card,
+  :root main.customer-fill.cs-perf-v2 .fill-order-panel > .card,
+  :root main.customer-fill.cs-perf-v2 .cs-od-legacy-wrap {
+    margin: 8px 14px 0;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-od-funds strong {
+    font-size: 15.5px;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .order-detail-tabs.cs-od-tabs {
+    margin: 10px 14px 2px;
+    gap: 6px;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .order-detail-tabs.cs-od-tabs button {
+    font-size: 12.5px;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-perf-order-detail .order-detail-tabs.cs-od-tabs button[aria-pressed="true"] {
+    background: #E7F3EF !important;
+    border-color: #9ED3C3 !important;
+    color: #0F766E !important;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-od-customer-btn,
+  :root main.customer-fill.cs-perf-v2 .cs-od-back-full {
+    width: calc(100% - 28px);
+    margin: 10px 14px 0;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-cancel-sheet-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  :root main.customer-fill.cs-perf-v2 .cs-cancel-sheet {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 20px 20px 0 0;
+    padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* === Staff Reimbursements & Invalid Leads Secondary Views (cs-reim-v2 / cs-invalid-v2) === */
+:root main.customer-fill.cs-reim-v2 .fin-num,
+:root main.customer-fill.cs-invalid-v2 .fin-num {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-search input[type="search"],
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-search-wrap input[type="search"] {
+  padding-right: 36px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-search input[type="search"]::-webkit-search-cancel-button,
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-search-wrap input[type="search"]::-webkit-search-cancel-button,
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-search input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-search-clear,
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-search-wrap .cs-reim-search-clear,
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 999px;
+  background: #EDF2F0 !important;
+  color: #475569 !important;
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: none !important;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: transparent;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-sheet {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 95;
+  width: 396px;
+  max-width: calc(100vw - 32px);
+  padding: 14px 16px 16px;
+  background: #FFFFFF;
+  border: 1px solid #DCE3E1;
+  border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+  box-sizing: border-box;
+  display: grid;
+  gap: 12px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-sheet-handle,
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-sheet-handle {
+  display: none;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-form {
+  display: grid;
+  gap: 12px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-grid-2 label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-form :is(select, input[type="date"]),
+:root main.customer-fill.cs-reim-v2 .cs-reim-drawer-panel :is(input, select, textarea),
+:root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-panel :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid #D5DFDB;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-form input[aria-invalid="true"] {
+  border-color: #DC2626;
+  background: #FEF2F2;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-field-error {
+  color: #DC2626;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-filter-count-pill {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #E7F3EF;
+  color: #0F766E;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Reimbursements Slide-Over Drawer (PC Right / Mobile Fullscreen) */
+:root main.customer-fill.cs-reim-v2 .cs-reim-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: rgba(15, 23, 42, 0.38);
+  display: flex;
+  justify-content: flex-end;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-drawer-panel {
+  width: min(100%, 540px);
+  max-width: 100%;
+  height: 100dvh;
+  background: #F6F8F7;
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 20px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E5ECE9;
+  flex-shrink: 0;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-drawer-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-head-close,
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-close-pc,
+:root main.customer-fill.cs-reim-v2 .cs-reim-sub-close {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid #DCE3E1 !important;
+  background: #FFFFFF !important;
+  color: #0F766E !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-back {
+  display: none;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 18px 24px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-form-card,
+:root main.customer-fill.cs-reim-v2 .cs-reim-detail-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E9E8;
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  display: grid;
+  gap: 11px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-form-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-form-card textarea {
+  min-height: 68px;
+  resize: vertical;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-card-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-type-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-type-opt {
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #DCE3E1 !important;
+  background: #FFFFFF !important;
+  color: #334155 !important;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.3;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-type-opt.is-active {
+  background: #E7F3EF !important;
+  border-color: #9ED3C3 !important;
+  color: #0F766E !important;
+  font-weight: 700;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-order-pick-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-order-trigger,
+:root main.customer-fill.cs-reim-v2 .cs-reim-order-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid #D5DFDB;
+  background: #F8FAF9;
+  color: #0F172A;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-order-summary-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-order-summary-text strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0F172A;
+  overflow-wrap: anywhere;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-order-summary-text small {
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-pick-cue,
+:root main.customer-fill.cs-reim-v2 .cs-reim-order-change {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0 !important;
+  background: transparent !important;
+  color: #0F766E !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-type-banner {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #E7F3EF;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-block {
+  display: grid;
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-head h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-count {
+  font-size: 12.5px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-chip {
+  position: relative;
+  display: inline-flex;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-thumb-btn {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 84px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid #CFE3DC !important;
+  background: #F4FAF8 !important;
+  color: #0F766E !important;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-thumb-btn.is-detail {
+  width: 96px;
+  padding: 7px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-thumb-btn img {
+  width: 100%;
+  height: 54px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #FFFFFF;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #FFFFFF !important;
+  background: #334155 !important;
+  color: #FFFFFF !important;
+  font-size: 13px;
+  line-height: 1;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-add {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 82px;
+  border-radius: 12px;
+  border: 1.5px dashed #C7D4CF;
+  background: #FFFFFF;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-proof-add input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-note-toggle {
+  justify-self: start;
+  padding: 2px 0;
+  color: #0F766E;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-form-err,
+:root main.customer-fill.cs-reim-v2 .cs-reim-field-err {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-drawer-foot {
+  padding: 10px 18px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: #FFFFFF;
+  border-top: 1px solid #E5ECE9;
+  display: grid;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-foot-hint {
+  font-size: 11.5px;
+  color: #64748B;
+  text-align: right;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-foot-btns {
+  display: grid;
+  grid-template-columns: 0.9fr 1.6fr;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-foot-btns button,
+:root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-foot button {
+  min-height: 42px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-foot-btns button.secondary,
+:root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-foot button.secondary {
+  background: #FFFFFF !important;
+  border: 1px solid #D5DFDB !important;
+  color: #334155 !important;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-submit-btn {
+  background: #0F766E !important;
+  border: 1px solid #0F766E !important;
+  color: #FFFFFF !important;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-submit-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Reimbursements Detail Cards */
+:root main.customer-fill.cs-reim-v2 .cs-reim-detail-card h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-hero-top h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #0F172A;
+  overflow-wrap: anywhere;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-hero-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-main-amt {
+  display: grid;
+  gap: 2px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-main-amt small {
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-main-amt strong {
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-type-tag {
+  font-size: 12.5px;
+  color: #64748B;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-partial {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  padding: 12px 16px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-partial > div:first-child {
+  padding-right: 12px;
+  border-right: 1px solid #EEF2F1;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-partial > div:last-child {
+  padding-left: 14px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-partial small {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-partial strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-d-partial strong.is-amber {
+  color: #B45309;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-return-box {
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+  display: grid;
+  gap: 4px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-return-box strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-return-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-info-grid > div.is-full {
+  grid-column: 1 / -1;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-info-grid dt {
+  margin: 0 0 3px;
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-info-grid dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0F172A;
+  overflow-wrap: anywhere;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-info-grid dd.is-emerald {
+  color: #0F766E;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-team-dd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-inline-btn {
+  min-height: 26px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid #B7DBD0 !important;
+  background: #FFFFFF !important;
+  color: #0F766E !important;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-rebind-cta {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 11px;
+  border: 1px solid #0F766E !important;
+  background: #0F766E !important;
+  color: #FFFFFF !important;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-no-proof {
+  margin: 0;
+  font-size: 13px;
+  color: #64748B;
+}
+
+/* Reimbursements Sub-Sheets (Order Picker / Rebind Confirm / Edit Team) */
+:root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 135;
+  background: rgba(15, 23, 42, 0.46);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-panel {
+  width: min(100%, 440px);
+  max-width: 100%;
+  max-height: min(86dvh, 620px);
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #64748B;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-search-wrap {
+  position: relative;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-search-wrap input {
+  padding-right: 36px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-list {
+  display: grid;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 280px;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid #E5ECE9 !important;
+  background: #FFFFFF !important;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-item.is-selected {
+  background: #E7F3EF !important;
+  border-color: #9ED3C3 !important;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-main strong {
+  font-size: 14px;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-main small {
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #0F766E;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-picker-empty {
+  margin: 0;
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-rebind-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-team-field {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+:root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-foot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* Invalid Leads Search Clear, Clickable Row & Read-Only Detail Drawer/Sheet */
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-search input[type="search"] {
+  padding-right: 36px;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-cols,
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-row {
+  grid-template-columns: minmax(100px, 0.85fr) minmax(180px, 1.9fr) minmax(136px, 1.1fr) minmax(96px, 0.72fr) minmax(84px, auto);
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-row-btn {
+  width: 100%;
+  margin: 0;
+  border: 0 !important;
+  border-bottom: 1px solid #EEF2F1 !important;
+  border-radius: 0 !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+  text-align: left;
+  cursor: pointer;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-row-btn:last-child {
+  border-bottom: 0 !important;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-row-btn:hover {
+  background: #FAFDFC !important;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-view-cue {
+  justify-self: end;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F766E;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  justify-content: flex-end;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: rgba(15, 23, 42, 0.38);
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-panel {
+  position: relative;
+  z-index: 115;
+  width: min(100%, 480px);
+  max-width: 100%;
+  height: 100dvh;
+  background: #F6F8F7;
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 20px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E5ECE9;
+  flex-shrink: 0;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-close {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid #DCE3E1 !important;
+  background: #FFFFFF !important;
+  color: #0F766E !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px 20px 24px;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E9E8;
+  border-radius: 14px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-top strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+  overflow-wrap: anywhere;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-reviewed-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-reason {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #F8FAF9;
+  border: 1px solid #E5EBE8;
+  display: grid;
+  gap: 5px;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-reason small {
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-reason p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #0F172A;
+  overflow-wrap: anywhere;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
+  gap: 12px;
+  margin: 0;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-meta > div {
+  min-width: 0;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-meta dt {
+  margin: 0 0 3px;
+  font-size: 12px;
+  color: #64748B;
+}
+
+:root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-meta dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0F172A;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) and (min-width: 701px) {
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-cols,
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-row {
+    grid-template-columns: minmax(84px, 0.8fr) minmax(130px, 1.65fr) minmax(120px, 1.1fr) minmax(84px, 0.72fr) minmax(74px, auto);
+    gap: 10px;
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 700px) {
+  :root main.customer-fill.cs-reim-v2 .cs-reim-filter-anchor {
+    position: static;
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-filter-backdrop {
+    z-index: 120;
+    background: rgba(15, 23, 42, 0.42);
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-filter-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    z-index: 125;
+    width: 100%;
+    max-width: 100%;
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.16);
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-sheet-handle,
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-sheet-handle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: #CBD5E1;
+    margin: 0 auto 6px;
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-filter-form :is(select, input[type="date"]),
+  :root main.customer-fill.cs-reim-v2 .cs-reim-drawer-panel :is(input, select, textarea),
+  :root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-panel :is(input, select, textarea) {
+    font-size: 16px;
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-drawer-panel {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    box-shadow: none;
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-drawer-head {
+    padding: 12px 14px;
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-drawer-body {
+    padding: 12px 14px 20px;
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-d-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #0F172A !important;
+    font-size: 16px;
+    font-weight: 700;
+    padding: 4px 2px;
+    min-height: 34px;
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-d-pc-title,
+  :root main.customer-fill.cs-reim-v2 .cs-reim-d-close-pc {
+    display: none;
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-drawer-foot {
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  :root main.customer-fill.cs-reim-v2 .cs-reim-subsheet-panel {
+    width: 100%;
+    max-width: 100%;
+    max-height: 82dvh;
+    border-radius: 20px 20px 0 0;
+    padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name review"
+      "reg reg"
+      "reason reason"
+      "action action";
+    padding: 13px 0;
+  }
+
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-view-cue {
+    grid-area: action;
+    justify-self: end;
+    padding-top: 2px;
+  }
+
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-layer {
+    align-items: flex-end;
+    justify-content: stretch;
+  }
+
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-panel {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 85dvh;
+    background: #FFFFFF;
+    border-radius: 20px 20px 0 0;
+    padding: 10px 0 calc(20px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.16);
+  }
+
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-head {
+    padding: 4px 16px 10px;
+    border-bottom: 0;
+  }
+
+  :root main.customer-fill.cs-invalid-v2 .cs-invalid-detail-body {
+    padding: 0 16px;
+  }
+}
+
+
+/* --- CS Business Closures (Merge Ship, Prepay Ledger, Gifts) --- */
+:root .cs-prepay-pill,
+:root .cs-pill-prepay {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e6f6ef;
+  color: #0b5d47;
+  border: 1px solid #b5e3cf;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root .cs-pill-overpay {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff7e6;
+  color: #9a5b00;
+  border: 1px solid #f4d399;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root .cs-prepay-banner {
+  margin: 10px 0 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #effaf4 0%, #f7fcfa 100%);
+  border: 1px solid #b9e4d1;
+}
+
+:root .cs-prepay-banner-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:root .cs-prepay-banner-main small {
+  display: block;
+  font-size: 12px;
+  color: #2c6654;
+}
+
+:root .cs-prepay-banner-main strong {
+  font-size: 20px;
+  color: #0e2c27;
+  font-variant-numeric: tabular-nums;
+}
+
+:root .cs-prepay-table-wrap {
+  margin-top: 10px;
+  overflow-x: auto;
+  border: 1px solid #d7e3df;
+  border-radius: 8px;
+  background: #fff;
+}
+
+:root .cs-prepay-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root .cs-prepay-table th,
+:root .cs-prepay-table td {
+  padding: 7px 10px;
+  border: 1px solid #e1eae6;
+  text-align: left;
+  white-space: nowrap;
+}
+
+:root .cs-prepay-table thead th {
+  background: #f4f8f6;
+  color: #365048;
+  font-weight: 600;
+}
+
+:root .cs-prepay-table th:first-child,
+:root .cs-prepay-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fff;
+}
+
+:root .cs-prepay-table thead th:first-child {
+  background: #f4f8f6;
+  z-index: 2;
+}
+
+:root .cs-order-heading-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:root .cs-merge-ship-trigger {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 13px;
+  border-color: #0b5d47;
+  color: #0b5d47;
+  background: #eef8f4;
+}
+
+:root .cs-batch-secondary-hint {
+  display: block;
+  margin: 6px 0 4px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #f5f7f6;
+  border: 1px solid #dce4e0;
+  color: #5c6b64;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root .cs-batch-primary-hint {
+  display: block;
+  margin: 6px 0 4px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #effaf5;
+  border: 1px solid #bee3d3;
+  color: #0b5d47;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root .cs-overpay-banner {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff8ea;
+  border: 1px solid #f3d28f;
+  color: #7c4800;
+  font-size: 13px;
+}
+
+:root .cs-prepay-deduct-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 13px;
+  background: #eef8f4;
+  border-color: #0e6f57;
+  color: #0b5d47;
+  font-variant-numeric: tabular-nums;
+}
+
+:root .cs-gift-tag {
+  background: #eef8f4;
+  color: #0b5d47;
+  border-color: #b7e2cf;
+}
+
+:root .cs-gift-form,
+:root .cs-aftersales-charge-form {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f9fcfa;
+  border: 1px solid #dce8e3;
+}
+
+/* MergeShipDrawer */
+.cs-ms-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(12, 26, 22, 0.45);
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+}
+
+.cs-ms-drawer {
+  width: 100%;
+  max-width: 520px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-shadow: -8px 0 32px rgba(14, 44, 39, 0.16);
+}
+
+.cs-ms-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e4ece8;
+}
+
+.cs-ms-head h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #0e2c27;
+}
+
+.cs-ms-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: #5b6e67;
+}
+
+.cs-merge-ship-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.cs-ms-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 18px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.cs-ms-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.cs-ms-section-head strong {
+  font-size: 13.5px;
+  color: #0e2c27;
+}
+
+.cs-ms-hint {
+  font-size: 12px;
+  color: #63756e;
+}
+
+.cs-ms-order-list {
+  display: grid;
+  gap: 8px;
+}
+
+.cs-ms-order-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #dce6e1;
+  background: #fafcfb;
+  cursor: pointer;
+}
+
+.cs-ms-order-row.is-checked {
+  border-color: #0b6e56;
+  background: #f1faf6;
+}
+
+.cs-ms-order-row input[type="checkbox"] {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.cs-ms-order-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cs-ms-order-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-ms-primary-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #0e2c27;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cs-ms-secondary-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #edf1ef;
+  color: #5b6b64;
+  font-size: 11px;
+}
+
+.cs-ms-rule-callout {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eef8f4;
+  border: 1px solid #bde3d3;
+  color: #0e3b30;
+  font-size: 12.5px;
+}
+
+.cs-ms-rule-callout p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
+.cs-ms-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.cs-ms-field {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  color: #28423b;
+}
+
+.cs-ms-field input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #cfdcd7;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.cs-ms-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid #e4ece8;
+  background: #fff;
+}
+
+@media (max-width: 640px) {
+  .cs-ms-backdrop {
+    align-items: flex-end;
+    justify-content: stretch;
+  }
+
+  .cs-ms-drawer {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -10px 30px rgba(14, 44, 39, 0.2);
+  }
+
+  .cs-ms-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cs-ms-drawer input,
+  .cs-ms-drawer select,
+  .cs-gift-form input,
+  .cs-gift-form select,
+  .cs-aftersales-charge-form input,
+  .cs-aftersales-charge-form select {
+    font-size: 16px;
+  }
+
+  .cs-ms-foot {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cs-ms-foot button {
+    flex: 1;
+  }
+}
+
+/* Layout polish for archive prepay pill, profile summary wrapping, and 390px gift grid */
+:root main.customer-fill .cs-archive-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+:root main.customer-fill .customer-profile > summary > span:first-child {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  :root .cs-gift-form .as-grid,
+  :root .cs-aftersales-charge-form .as-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Ensure order-pay-card stacks vertically in CustomerDetail / CrmOrderHistory too */
+:root .commerce-record.order-pay-card {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+:root .commerce-record.order-pay-card > .pay-reject-box {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+:root .as-line-top,
+:root .as-line-top > span {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+:root .cs-as-prepay-option {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #eef8f4;
+  border: 1px solid #b5e3cf;
+  color: #0b5d47;
+  display: grid;
+  gap: 5px;
+}
+:root .cs-as-prepay-toggle {
+  margin: 0;
+  font-weight: 600;
+}
+:root .cs-as-prepay-note {
+  margin: 0;
+  font-size: 12px;
+  color: #206350;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Deal drawer "+ 再加一件" & note padding alignment */
+.cs-deal-add-wrap {
+  margin-top: 8px;
+}
+
+.cs-deal-extra-wrap {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer fieldset.commerce-item {
+  margin: 12px 16px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid #e5ebe8;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-add-wrap {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0;
+  padding: 12px 16px 0;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-add-btn {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 42px;
+  margin: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px dashed #b9d3ca;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-extra-wrap {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0;
+  padding: 12px 16px 14px;
+  display: grid;
+  gap: 10px;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-extra-wrap .row,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-extra-wrap textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  font-size: 16px;
+}
+
+@media (max-width: 700px) {
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer fieldset.commerce-item {
+    margin: 10px 12px 0;
+    padding: 12px 13px;
+  }
+
+  :root main.customer-fill.cs-sec-v2 .deal-drawer-root .cs-picked-customer-bar {
+    margin: 10px 12px 0;
+  }
+
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-add-wrap {
+    padding: 10px 12px 0;
+  }
+
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-extra-wrap {
+    padding: 10px 12px 12px;
+  }
+}
+
+/* PaymentChannelField dropdown + conditional custom input */
+:root .cs-pay-channel-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+:root .cs-pay-channel-field > label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #44524d;
+  line-height: 1.35;
+}
+
+:root .cs-pay-channel-field > select,
+:root .cs-pay-channel-field > input.cs-pay-channel-custom {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  font-size: 16px;
+}

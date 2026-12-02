@@ -90,7 +90,7 @@
     const expenseRows=expenses.filter(row=>inside(row.date)&&!row.voided);
     const costs=Object.entries(categories).map(([key,label])=>{const rows=expenseRows.filter(row=>row.category===key);return{key,label,amount:rows.length?money(rows.reduce((n,row)=>n+cents(row.amount),0n)):null,count:rows.length,status:key==='salary'?'pending_payroll':rows.length?'registered':'unreported'};});
     const dailyTotalCents=expenseRows.reduce((n,row)=>n+cents(row.amount),0n);
-    const periodReims=reimbursements.filter(r=>r&&r.status==='approved'&&!r.postedExpenseId&&inside(r.date));
+    const periodReims=reimbursements.filter(r=>r&&r.status==='approved'&&!r.postedExpenseId&&r.claimType!=='gift_purchase'&&inside(r.date));
     const reimTotalCents=periodReims.reduce((n,r)=>n+cents(r.amount),0n);
     const payrollLocked=Boolean(payroll&&payroll.status==='ready'&&payroll.amount!=null);
     const payrollTotalCents=payrollLocked?cents(payroll.amount):0n;
@@ -171,7 +171,7 @@
       const dAdUsd=adSpends.filter(a=>a&&a.date===date&&a.spendUsd!=null).reduce((s,a)=>s+cents(a.spendUsd),0n);
       const dAdCny=BigInt(Math.round(Number(dAdUsd)*(Number(fxUsdRate)||7.24)));
       const dDaily=expenses.filter(row=>!row.voided&&row.date===date).reduce((s,r)=>s+cents(r.amount),0n);
-      const dReim=reimbursements.filter(r=>r&&r.status==='approved'&&!r.postedExpenseId&&r.date===date).reduce((s,r)=>s+cents(r.amount),0n);
+      const dReim=reimbursements.filter(r=>r&&r.status==='approved'&&!r.postedExpenseId&&r.claimType!=='gift_purchase'&&r.date===date).reduce((s,r)=>s+cents(r.amount),0n);
       const dOp=dDaily+dReim;
       const hasActivity=hasAnyOrder||dAdUsd>0n||dAfter>0n||dFee>0n;
       return{

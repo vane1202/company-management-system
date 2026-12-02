@@ -286,3 +286,21 @@
     font-size: 16px;
   }
 }
+
+
+/* Gift inventory reference panel for supervisor & finance */
+.reim-gift-inv-panel {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+}
+
+.reim-gift-inv-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #0e2c27;
+  font-size: 13.5px;
+}
+
+.reim-gift-inv-wrap {
+  margin-top: 10px;
+}

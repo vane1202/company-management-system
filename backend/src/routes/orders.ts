@@ -1,15 +1,47 @@
-import { Router } from "express";
+import { createHash, randomUUID } from "node:crypto";
+import express, { Router } from "express";
 import { liveRoomSql } from "../lib/liveRoomIdentity.js";
-import type { Pool } from "pg";
-import { readableOrderTeamScope } from "../lib/commerce.js";
+import type { Pool, PoolClient } from "pg";
+import { readableOrderTeamScope, textField, uuid, writeOrder } from "../lib/commerce.js";
+import { buildMergeFreightPlan, selectMergePrimaryOrder } from "../lib/businessClosures.js";
 import { writeAudit } from "../audit.js";
-import { query, queryOne } from "../db.js";
+import { query, queryOne, withTransaction } from "../db.js";
 import { businessToday, isIsoDate, toDateOnly } from "../lib/dates.js";
-import { addMoney, formatMoney, parseMoney } from "../lib/money.js";
+import { addMoney, centsToMoney, formatMoney, moneyToCents, parseMoney } from "../lib/money.js";
 import { recordSubmission, reviewPublicFields } from "../lib/review.js";
 import { HttpError, type OrderStatus } from "../types.js";
 import { isBossOrAdmin, managedTeamIds, type Actor } from "../users.js";
 import type { AppConfig } from "../config.js";
+
+function decodeShippingDataUrl(value: unknown) {
+  if (typeof value !== "string") throw new HttpError(400, "快递截图格式无效");
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) throw new HttpError(400, "快递截图仅支持 JPG、PNG 或 WebP");
+  const [, mime, encoded] = match;
+  const bytes = Buffer.from(encoded, "base64");
+  const valid =
+    mime === "image/png"
+      ? bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))
+      : mime === "image/jpeg"
+        ? bytes.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))
+        : bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+  if (!valid || bytes.toString("base64") !== encoded || bytes.length < 12 || bytes.length > 8 * 1024 * 1024) {
+    throw new HttpError(400, "快递截图损坏或超过 8 MB");
+  }
+  return { mime, bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
+}
+
+async function syncOrderShippingCost(c: PoolClient, orderId: string) {
+  await c.query(
+    `UPDATE orders
+        SET shipping_cost = COALESCE((SELECT sum(amount_cny) FROM order_expenses WHERE order_id = $1 AND voided_at IS NULL AND category = 'shipping'), 0),
+            updated_at = now(),
+            review_version = review_version + 1
+      WHERE id = $1`,
+    [orderId]
+  );
+  await c.query("UPDATE order_details SET version = version + 1 WHERE order_id = $1", [orderId]);
+}
 
 const STATUSES: OrderStatus[] = ["placed", "in_production", "shipped", "refunded"];
 
@@ -41,7 +73,7 @@ export function createOrderRouter(db: Pool, config: AppConfig): Router {
           WHERE p.order_id=o.id AND p.voided_at IS NULL AND p.verify_status <> 'rejected'),0))::text AS customer_balance` : "";
       const rows = await query(
         db,
-        `SELECT o.*${balanceColumn},EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled,EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.sourcing_no_settle) AS has_sourcing_no_settle,(CASE WHEN d.order_id IS NULL THEN o.amount ELSE COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny) FROM order_items i WHERE i.order_id=o.id),o.amount) END)::numeric(14,2)::text AS booking_amount,d.persona_code,d.persona_name,${liveRoomSql("d.live_room_code")} AS live_room_code,d.host_name,d.customer_code,d.operator_name,d.deal_channel,d.project_line,u.display_name,u.service_account_label AS wechat_id,u.account_kind,t.id::text AS team_id,t.name AS team_name,EXISTS(SELECT 1 FROM order_details d WHERE d.order_id=o.id) AS workflow_enabled,d.shipped_on,(CASE WHEN d.order_id IS NULL THEN NULL ELSE d.customer_due::text END) AS customer_due,d.customer_currency AS order_currency,pay.base_paid,pay.base_payment_count,pay.has_split_payment,pay.has_full_payment,pay.charge_paid,chg.charge_due FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN order_details d ON d.order_id=o.id LEFT JOIN LATERAL (SELECT m.team_id FROM team_memberships m WHERE m.user_id=o.user_id AND m.start_date<=o.business_date AND (m.end_date IS NULL OR m.end_date>=o.business_date) ORDER BY m.start_date DESC LIMIT 1) mem ON TRUE LEFT JOIN teams t ON t.id=COALESCE(o.performance_team_id,mem.team_id) LEFT JOIN LATERAL (
+        `SELECT o.*${balanceColumn},EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled,EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.sourcing_no_settle) AS has_sourcing_no_settle,(CASE WHEN d.order_id IS NULL THEN o.amount ELSE COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny) FROM order_items i WHERE i.order_id=o.id),o.amount) END)::numeric(14,2)::text AS booking_amount,d.persona_code,d.persona_name,${liveRoomSql("d.live_room_code")} AS live_room_code,d.host_name,d.customer_code,d.operator_name,d.deal_channel,d.project_line,u.display_name,u.service_account_label AS wechat_id,u.account_kind,t.id::text AS team_id,t.name AS team_name,EXISTS(SELECT 1 FROM order_details d WHERE d.order_id=o.id) AS workflow_enabled,d.shipped_on,(CASE WHEN d.order_id IS NULL THEN NULL ELSE d.customer_due::text END) AS customer_due,d.customer_currency AS order_currency,pay.base_paid,pay.base_payment_count,pay.has_split_payment,pay.has_full_payment,pay.charge_paid,chg.charge_due,sb.ship_date AS batch_ship_date,sb.primary_order_id AS batch_primary_order_id,po.order_ref AS batch_primary_order_ref,sb.freight_amount::text AS batch_freight_amount,(CASE WHEN sb.id IS NULL THEN 0 ELSE (SELECT count(*)::int FROM orders so WHERE so.shipment_batch_id=sb.id) END) AS batch_order_count FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN order_details d ON d.order_id=o.id LEFT JOIN shipment_batches sb ON sb.id=o.shipment_batch_id LEFT JOIN orders po ON po.id=sb.primary_order_id LEFT JOIN LATERAL (SELECT m.team_id FROM team_memberships m WHERE m.user_id=o.user_id AND m.start_date<=o.business_date AND (m.end_date IS NULL OR m.end_date>=o.business_date) ORDER BY m.start_date DESC LIMIT 1) mem ON TRUE LEFT JOIN teams t ON t.id=COALESCE(o.performance_team_id,mem.team_id) LEFT JOIN LATERAL (
             SELECT COALESCE(sum(p.credit_amount) FILTER (WHERE p.after_sale_charge_id IS NULL),0)::numeric(14,2)::text AS base_paid,
               count(*) FILTER (WHERE p.after_sale_charge_id IS NULL)::int AS base_payment_count,
               COALESCE(bool_or(p.after_sale_charge_id IS NULL AND p.purpose IN ('deposit','balance')),false) AS has_split_payment,
@@ -166,6 +198,309 @@ export function createOrderRouter(db: Pool, config: AppConfig): Router {
         if (isUniqueViolation(error)) throw new HttpError(409, "订单标识已存在，不能重复录入");
         throw error;
       }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/merge-ship", express.json({ limit: "21mb" }), async (req, res, next) => {
+    try {
+      const actor = req.actor!;
+      if (actor.role !== "cs") throw new HttpError(403, "仅归属客服可办理合并发货");
+      const b = req.body ?? {};
+      const rawIds = Array.isArray(b.orderIds) ? b.orderIds : [];
+      const orderIds = [...new Set(rawIds.map((item: unknown) => uuid(item)))];
+      if (orderIds.length < 2 || orderIds.length > 50) {
+        throw new HttpError(400, "合并发货请选择 2 至 50 笔未发货订单");
+      }
+      const today = businessToday(new Date(), config.businessTimezone);
+      const shipDate = String(b.shipDate ?? "");
+      if (!isIsoDate(shipDate) || shipDate > today) {
+        throw new HttpError(400, "实际发货日期无效或晚于今日");
+      }
+      const freightCny = centsToMoney(moneyToCents(parseMoney(String(b.freightAmount ?? "0"), "公用运费")));
+      if (!Array.isArray(b.proofs) || b.proofs.length < 1 || b.proofs.length > 3) {
+        throw new HttpError(400, "请上传 1 至 3 张快递记录截图");
+      }
+      const decodedProofs = b.proofs.map(decodeShippingDataUrl);
+      const requestKey = b.requestKey ? uuid(b.requestKey) : randomUUID();
+
+      const result = await withTransaction(db, async (c) => {
+        await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", ["merge-ship:" + requestKey]);
+        const replayed = (
+          await c.query<{ id: string; primary_order_id: string; ship_date: unknown; freight_amount: string }>(
+            "SELECT id, primary_order_id, ship_date, freight_amount::text FROM shipment_batches WHERE request_key=$1",
+            [requestKey]
+          )
+        ).rows[0];
+        if (replayed) {
+          const pri = (await c.query<{ order_ref: string }>("SELECT order_ref FROM orders WHERE id=$1", [replayed.primary_order_id])).rows[0];
+          const countRow = (await c.query<{ cnt: string }>("SELECT count(*)::text AS cnt FROM orders WHERE shipment_batch_id=$1", [replayed.id])).rows[0];
+          return {
+            batchId: replayed.id,
+            primaryOrderId: replayed.primary_order_id,
+            primaryOrderRef: pri?.order_ref ?? "",
+            shipDate: toDateOnly(replayed.ship_date),
+            freightAmount: formatMoney(replayed.freight_amount),
+            orderCount: Number(countRow?.cnt ?? orderIds.length),
+            replayed: true
+          };
+        }
+
+        const locked = (
+          await c.query<{
+            id: string;
+            user_id: string;
+            customer_lead_id: string | null;
+            order_ref: string;
+            business_date: unknown;
+            created_at: unknown;
+            status: string;
+            shipment_batch_id: string | null;
+            shipped_on: unknown;
+            has_details: boolean;
+            cancelled: boolean;
+          }>(
+            `SELECT o.id,
+                    o.user_id,
+                    o.customer_lead_id,
+                    o.order_ref,
+                    o.business_date,
+                    o.created_at,
+                    o.status,
+                    o.shipment_batch_id,
+                    d.shipped_on,
+                    (d.order_id IS NOT NULL) AS has_details,
+                    EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled
+               FROM orders o
+               LEFT JOIN order_details d ON d.order_id=o.id
+              WHERE o.id = ANY($1::uuid[])
+              ORDER BY o.id
+              FOR UPDATE OF o`,
+            [orderIds]
+          )
+        ).rows;
+        if (locked.length !== orderIds.length) {
+          throw new HttpError(404, "部分所选订单不存在，请刷新后重试");
+        }
+        const customerIds = new Set(locked.map((row) => row.customer_lead_id).filter(Boolean));
+        if (locked.some((row) => row.user_id !== actor.id)) {
+          throw new HttpError(403, "只能合并本人经办账号下的订单");
+        }
+        if (locked.some((row) => !row.customer_lead_id) || customerIds.size !== 1) {
+          throw new HttpError(400, "合并发货须选择同一位客户名下的有效订单");
+        }
+        if (locked.some((row) => !row.has_details)) {
+          throw new HttpError(409, "包含历史简版订单，暂不支持合并发货");
+        }
+        if (locked.some((row) => row.cancelled || row.status === "refunded")) {
+          throw new HttpError(409, "跑单或退款订单不能参与合并发货");
+        }
+        if (locked.some((row) => row.status === "shipped" || row.shipped_on || row.shipment_batch_id)) {
+          throw new HttpError(409, "所选订单中存在已发货记录，请刷新后核对");
+        }
+
+        const candidates = locked.map((row) => ({
+          id: String(row.id),
+          orderRef: String(row.order_ref),
+          businessDate: toDateOnly(row.business_date),
+          createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? "")
+        }));
+        const plan = buildMergeFreightPlan(candidates, shipDate, freightCny);
+        const customerId = String(locked[0].customer_lead_id);
+        const batchId = randomUUID();
+        await c.query(
+          `INSERT INTO shipment_batches(id, customer_id, ship_date, primary_order_id, freight_amount, request_key, created_by)
+           VALUES($1,$2,$3,$4,$5,$6,$7)`,
+          [batchId, customerId, plan.expenseBusinessDate, plan.primaryOrder.id, plan.freightCny, requestKey, actor.id]
+        );
+
+        const primaryProofIds: string[] = [];
+        for (const row of candidates) {
+          await c.query(
+            `UPDATE orders SET status='shipped', shipment_batch_id=$2, updated_at=now(), review_version=review_version+1 WHERE id=$1`,
+            [row.id, batchId]
+          );
+          await c.query(`UPDATE order_details SET shipped_on=$2, version=version+1 WHERE order_id=$1`, [row.id, shipDate]);
+          for (const [idx, shot] of decodedProofs.entries()) {
+            const existingAtt = (
+              await c.query<{ id: string }>(
+                "SELECT id FROM order_attachments WHERE order_id=$1 AND sha256=$2",
+                [row.id, shot.sha256]
+              )
+            ).rows[0];
+            let attId = existingAtt?.id;
+            if (!attId) {
+              const cnt = Number(
+                (await c.query("SELECT count(*) FROM order_attachments WHERE order_id=$1 AND kind='shipping_proof'", [row.id])).rows[0].count
+              );
+              if (cnt < 3) {
+                const inserted = (
+                  await c.query<{ id: string }>(
+                    `INSERT INTO order_attachments(order_id, item_id, filename, mime_type, image_bytes, sha256, created_by, kind)
+                     VALUES($1, NULL, $2, $3, $4, $5, $6, 'shipping_proof') RETURNING id`,
+                    [row.id, `合并发货快递截图-${idx + 1}`, shot.mime, shot.bytes, shot.sha256, actor.id]
+                  )
+                ).rows[0];
+                attId = inserted.id;
+              }
+            }
+            if (row.id === plan.primaryOrder.id && attId) primaryProofIds.push(attId);
+          }
+        }
+        await c.query("UPDATE shipment_batches SET proof_image_ids=$2 WHERE id=$1", [batchId, primaryProofIds]);
+
+        if (moneyToCents(plan.freightCny) > 0n) {
+          const expenseId = randomUUID();
+          const expNote = `合并发货批次（共 ${candidates.length} 单：${candidates.map((x) => x.orderRef).join("、")}），运费计入主单 ${plan.primaryOrder.orderRef}`;
+          const payloadHash = createHash("sha256")
+            .update(JSON.stringify({ batchId, primaryOrderId: plan.primaryOrder.id, freightCny: plan.freightCny, shipDate }))
+            .digest("hex");
+          await c.query(
+            `INSERT INTO order_expenses(id, order_id, business_date, category, label, amount_cny, created_by, request_key, payload_hash, counterparty, note, payment_tracking_started)
+             VALUES($1,$2,$3,'shipping',$4,$5,$6,$7,$8,'',$9,TRUE)`,
+            [expenseId, plan.primaryOrder.id, plan.expenseBusinessDate, plan.expenseLabel, plan.freightCny, actor.id, randomUUID(), payloadHash, expNote]
+          );
+          await c.query("UPDATE shipment_batches SET freight_expense_id=$2 WHERE id=$1", [batchId, expenseId]);
+          await syncOrderShippingCost(c, plan.primaryOrder.id);
+        }
+
+        await writeAudit(c, {
+          actorId: actor.id,
+          action: "order_merge_ship",
+          entityType: "shipment_batch",
+          entityId: batchId,
+          after: {
+            customerId,
+            shipDate,
+            primaryOrderId: plan.primaryOrder.id,
+            primaryOrderRef: plan.primaryOrder.orderRef,
+            freightAmount: plan.freightCny,
+            orderIds: candidates.map((x) => x.id)
+          },
+          ip: req.ip
+        });
+
+        return {
+          batchId,
+          primaryOrderId: plan.primaryOrder.id,
+          primaryOrderRef: plan.primaryOrder.orderRef,
+          shipDate,
+          freightAmount: plan.freightCny,
+          orderCount: candidates.length
+        };
+      });
+
+      res.status(201).json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/:id/unship", async (req, res, next) => {
+    try {
+      const id = uuid(req.params.id);
+      const reason = textField(req.body?.reason ?? "客户取消发货 / 退回未发货", "取消发货原因", 500);
+      const result = await withTransaction(db, async (c) => {
+        const { order, details } = await writeOrder(c, req.actor!, id);
+        if (order.status !== "shipped" && !details.shipped_on) {
+          throw new HttpError(409, "当前订单尚未发货，无需取消发货");
+        }
+        const batchId = order.shipment_batch_id ? String(order.shipment_batch_id) : null;
+        if (batchId) {
+          const batch = (
+            await c.query<{ id: string; primary_order_id: string; freight_expense_id: string | null }>(
+              "SELECT id, primary_order_id, freight_expense_id FROM shipment_batches WHERE id=$1 FOR UPDATE",
+              [batchId]
+            )
+          ).rows[0];
+          const remaining = (
+            await c.query<{ id: string; order_ref: string; business_date: unknown; created_at: unknown }>(
+              `SELECT o.id, o.order_ref, o.business_date, o.created_at
+                 FROM orders o
+                WHERE o.shipment_batch_id=$1 AND o.id<>$2
+                ORDER BY o.id
+                FOR UPDATE OF o`,
+              [batchId, id]
+            )
+          ).rows.map((r) => ({
+            id: String(r.id),
+            orderRef: String(r.order_ref),
+            businessDate: toDateOnly(r.business_date),
+            createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at ?? "")
+          }));
+          if (batch?.freight_expense_id) {
+            const expLocked = (
+              await c.query<{ locked: boolean }>(
+                `SELECT (
+                   EXISTS(SELECT 1 FROM supplier_payments p WHERE p.expense_id=$1 AND p.voided_at IS NULL)
+                   OR EXISTS(SELECT 1 FROM warehouse_bills w WHERE w.expense_id=$1 AND w.status<>'rejected')
+                   OR EXISTS(SELECT 1 FROM warehouse_lines w WHERE w.expense_id=$1)
+                 ) AS locked`,
+                [batch.freight_expense_id]
+              )
+            ).rows[0]?.locked;
+            if (remaining.length === 0) {
+              if (expLocked) {
+                throw new HttpError(409, "原合并发货运费已关联付款或库房结账，请先由财务或库房处理");
+              }
+              await c.query(
+                "UPDATE order_expenses SET voided_at=now(), void_reason=$2 WHERE id=$1 AND voided_at IS NULL",
+                [batch.freight_expense_id, reason]
+              );
+            } else if (String(batch.primary_order_id) === id) {
+              if (expLocked) {
+                throw new HttpError(409, "主单运费已关联付款或库房结账，请先由财务或库房处理后再移出主单");
+              }
+              const nextPrimary = selectMergePrimaryOrder(remaining);
+              await c.query(
+                "UPDATE order_expenses SET order_id=$2, label=$3 WHERE id=$1 AND voided_at IS NULL",
+                [batch.freight_expense_id, nextPrimary.id, `合并发货运费（共 ${remaining.length} 单）`]
+              );
+              await c.query("UPDATE shipment_batches SET primary_order_id=$2, updated_at=now() WHERE id=$1", [
+                batchId,
+                nextPrimary.id
+              ]);
+              await syncOrderShippingCost(c, nextPrimary.id);
+            } else {
+              await c.query(
+                "UPDATE order_expenses SET label=$2 WHERE id=$1 AND voided_at IS NULL",
+                [batch.freight_expense_id, `合并发货运费（共 ${remaining.length} 单）`]
+              );
+            }
+          } else if (batch && String(batch.primary_order_id) === id && remaining.length > 0) {
+            const nextPrimary = selectMergePrimaryOrder(remaining);
+            await c.query("UPDATE shipment_batches SET primary_order_id=$2, updated_at=now() WHERE id=$1", [
+              batchId,
+              nextPrimary.id
+            ]);
+          }
+        }
+
+        // 自动撤出库房端尚未打包提交的成品队列项
+        await c.query(
+          "DELETE FROM warehouse_lines WHERE order_id=$1 AND queue_kind='finished' AND status='priced'",
+          [id]
+        );
+        await c.query(
+          "UPDATE orders SET status='placed', shipment_batch_id=NULL WHERE id=$1",
+          [id]
+        );
+        await c.query("UPDATE order_details SET shipped_on=NULL WHERE order_id=$1", [id]);
+        await c.query("DELETE FROM order_attachments WHERE order_id=$1 AND kind='shipping_proof'", [id]);
+        await syncOrderShippingCost(c, id);
+
+        await writeAudit(c, {
+          actorId: req.actor!.id,
+          action: "order_unship",
+          entityType: "order",
+          entityId: id,
+          after: { reason, previousBatchId: batchId },
+          ip: req.ip
+        });
+        return { id, status: "placed", unshipped: true };
+      });
+      res.json(result);
     } catch (error) {
       next(error);
     }
@@ -327,6 +662,16 @@ function serializeOrder(row: Record<string, unknown> | undefined) {
     id: row.id,
     workflowEnabled: Boolean(row.workflow_enabled),
     customerLeadId: row.customer_lead_id ?? null,
+    shipmentBatchId: row.shipment_batch_id ?? null,
+    shipmentBatch: row.shipment_batch_id ? {
+      id: String(row.shipment_batch_id),
+      shipDate: toDateOnly(row.batch_ship_date),
+      primaryOrderId: String(row.batch_primary_order_id),
+      primaryOrderRef: String(row.batch_primary_order_ref ?? ""),
+      freightAmount: money(row.batch_freight_amount ?? "0"),
+      orderCount: Number(row.batch_order_count ?? 0),
+      isPrimary: String(row.batch_primary_order_id) === String(row.id)
+    } : null,
     customerBalance: row.customer_balance == null ? undefined : String(row.customer_balance),
     customerCurrency: row.order_currency ?? row.customer_currency ?? undefined,
     hasOpenBalance: row.customer_balance == null ? undefined : Number(row.customer_balance) > 0,

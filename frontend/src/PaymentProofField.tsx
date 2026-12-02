@@ -1,4 +1,5 @@
 import { AttachmentThumbnail } from "./AttachmentThumbnail";
+import { ProofLightbox } from "./ProofLightbox";
 ﻿import { useEffect, useState } from "react";
 import { resolveImageMime } from "./imageMime";
 
@@ -38,6 +39,12 @@ export function PaymentProofField({ file, remoteUrl, disabled, onChange }: {
       </span>
     </div> : <label className="order-photo-add pay-proof-add">{"\u9009\u62e9\u56fe\u7247"}<input type="file" accept="image/*" disabled={disabled} onChange={event => { const next = event.target.files?.[0] ?? null; event.currentTarget.value = ""; void pick(next); }} /></label>}
     {error && <p className="error" role="alert">{error}</p>}
-    {open && preview && <div className="ship-proof-viewer" role="dialog" onClick={() => setOpen(false)}><AttachmentThumbnail src={preview} alt="" /></div>}
+    <ProofLightbox
+      open={open && Boolean(preview)}
+      title="客户付款凭证"
+      shots={preview ? [{ src: preview, name: file?.name || "客户付款凭证" }] : []}
+      index={0}
+      onClose={() => setOpen(false)}
+    />
   </div>;
 }

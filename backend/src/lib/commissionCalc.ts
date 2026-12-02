@@ -1,4 +1,4 @@
-const directCategories = new Set(["design", "labor", "certificate", "box", "shipping", "packaging", "sourcing", "accessory"]);
+const directCategories = new Set(["design", "labor", "certificate", "box", "shipping", "packaging", "sourcing", "accessory", "gift"]);
 const shippingCategories = new Set(["shipping", "certificate", "box", "packaging"]);
 
 export type CommissionLine = {
@@ -68,6 +68,7 @@ export type CommissionInput = {
     order_ref: string;
     status: string;
     material_cost_cny?: string | null;
+    merged_shipped?: boolean;
     cancelled?: boolean;
     customer_label?: string | null;
   };
@@ -110,7 +111,7 @@ export function commissionLine(record: CommissionInput, channel: "live" | "priva
   const material = centsOf(materialText);
   if (materialText == null || materialText.trim() === "" || material == null) return pending(base, "料子本钱未登记");
   const expenses = (record.expenses ?? []).filter((expense) => !expense.voided_at);
-  if (!expenses.some((expense) => shippingCategories.has(expense.category))) return pending(base, "发货成本未登记");
+  if (!order.merged_shipped && !expenses.some((expense) => shippingCategories.has(expense.category))) return pending(base, "发货成本未登记");
   let extra = 0;
   for (const expense of expenses) {
     if (!directCategories.has(expense.category)) continue;

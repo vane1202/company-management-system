@@ -1,6 +1,6 @@
 import { AttachmentThumbnail } from "./AttachmentThumbnail";
-import { useEffect } from "react";
 import { resolveImageMime } from "./imageMime";
+import { ProofLightbox } from "./ProofLightbox";
 
 export type ShippingShot = { id: string; name: string; src: string; file?: File; remote?: boolean };
 
@@ -29,7 +29,7 @@ export function releaseShippingShot(shot: ShippingShot) {
 export function ShippingProofEditor({ shots, disabled, onAdd, onRemove, onReplace, onOpen }: {
   shots: ShippingShot[];
   disabled?: boolean;
-  onAdd: (files: FileList) => void;
+  onAdd: (files: FileList | File[]) => void;
   onRemove: (id: string) => void;
   onReplace: (id: string, file: File) => void;
   onOpen: (index: number) => void;
@@ -44,7 +44,7 @@ export function ShippingProofEditor({ shots, disabled, onAdd, onRemove, onReplac
           <label className="text-action">替换<input type="file" accept="image/*" disabled={disabled} onChange={event => { const file = event.target.files?.[0]; event.currentTarget.value = ""; if (file) onReplace(shot.id, file); }} /></label>
         </span>
       </div>)}
-      {shots.length < LIMIT && <label className="ship-proof-add">选择图片<input type="file" accept="image/*" multiple disabled={disabled} onChange={event => { const files = event.target.files; event.currentTarget.value = ""; if (files?.length) onAdd(files); }} /></label>}
+      {shots.length < LIMIT && <label className="ship-proof-add">选择图片<input type="file" accept="image/*" multiple disabled={disabled} onChange={event => { const files = Array.from(event.target.files ?? []); event.currentTarget.value = ""; if (files.length) onAdd(files); }} /></label>}
     </div>
   </div>;
 }
@@ -55,22 +55,14 @@ export function ShippingProofViewer({ shots, index, onClose, onIndex }: {
   onClose: () => void;
   onIndex: (index: number) => void;
 }) {
-  useEffect(() => {
-    if (index < 0) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [index, onClose]);
-  if (index < 0 || !shots[index]) return null;
-  return <div className="ship-proof-view" role="dialog" aria-modal="true" aria-label='快递记录截图'>
-    <button type="button" className="ship-proof-backdrop" aria-label='关闭预览' onClick={onClose} />
-    <div className="ship-proof-stage">
-      <img src={shots[index].src} alt={shots[index].name} />
-      <div className="ship-proof-nav">
-        {shots.length > 1 && <button type="button" className="secondary" onClick={() => onIndex((index + shots.length - 1) % shots.length)}>上一张</button>}
-        <button type="button" onClick={onClose}>关闭</button>
-        {shots.length > 1 && <button type="button" className="secondary" onClick={() => onIndex((index + 1) % shots.length)}>下一张</button>}
-      </div>
-    </div>
-  </div>;
+  return (
+    <ProofLightbox
+      open={index >= 0 && index < shots.length}
+      title="快递记录截图"
+      shots={shots.map(shot => ({ src: shot.src, name: shot.name }))}
+      index={index}
+      onIndex={onIndex}
+      onClose={onClose}
+    />
+  );
 }

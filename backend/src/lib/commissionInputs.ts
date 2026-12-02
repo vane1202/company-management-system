@@ -5,6 +5,7 @@ export async function commissionInputs(db: Pick<Pool, "query">, firstDay: string
   const { rows } = await db.query<CommissionInput & { channel: "live" | "private" }>(`
         SELECT json_build_object('id', o.id, 'business_date', o.business_date::text,
           'order_ref', o.order_ref, 'status', o.status, 'material_cost_cny', o.material_cost_cny::text,
+          'merged_shipped', o.shipment_batch_id IS NOT NULL,
           'cancelled', EXISTS (SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL)) AS "order",
           json_build_object('hostName', d.host_name, 'operatorName', d.operator_name) AS details,
           COALESCE(d.deal_channel, 'live') AS channel,

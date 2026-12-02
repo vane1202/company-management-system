@@ -1,6 +1,6 @@
 import { cents, money } from "./commerceUi";
 import { yuan } from "./dashboardDisplay";
-import type { Order } from "./api";
+import type { Order, OrderRecord } from "./api";
 
 export type OrderStatusFacts = {
   cancelled?: boolean;
@@ -27,6 +27,7 @@ export type OrderStatusView = {
   unshipped: boolean;
   aftersalesDue: boolean;
   followup: string | null;
+  balanceText: string | null;
 };
 
 function asCents(value: string | null | undefined): bigint {
@@ -76,10 +77,11 @@ export function classifyOrderStatus(facts: OrderStatusFacts): OrderStatusView {
   if (facts.hasSourcingNoSettle) tags.push({ key: "ph", label: "接待（PH）", tone: "ph" });
 
   const balance = due > paid ? due - paid : 0n;
+  const balanceText = payment === "balance" && dueKnown ? formatAmount(balance, facts.currency) : null;
   const followup = payment === "balance" && dueKnown
     ? "已付定金 " + formatAmount(paid, facts.currency) + " · 待补尾款 " + formatAmount(balance, facts.currency)
     : null;
-  return { tags, voided, payment, unshipped: !voided && !facts.shippedOn, aftersalesDue: aftersalesDue && !voided, followup };
+  return { tags, voided, payment, unshipped: !voided && !facts.shippedOn, aftersalesDue: aftersalesDue && !voided, followup, balanceText };
 }
 
 export type StatusFilter = "all" | "balance" | "unshipped" | "aftersales" | "settled-split" | "settled-full";
@@ -118,6 +120,32 @@ export function apiOrderFacts(order: Order): OrderStatusFacts {
   };
 }
 
+export function orderRecordFacts(record: OrderRecord): OrderStatusFacts {
+  const d = record.details;
+  const activePayments = (record.payments ?? []).filter(p => !p.voided_at && p.verify_status !== "rejected");
+  const basePayments = activePayments.filter(p => !p.after_sale_charge_id);
+  const basePaidCents = basePayments.reduce((sum, p) => sum + asCents(p.credit_amount || p.amount), 0n);
+  const hasSplitPayment = basePayments.some(p => p.purpose === "deposit" || p.purpose === "balance") || basePayments.length > 1;
+  const hasFullPayment = basePayments.length === 1 && basePayments[0]?.purpose === "full" && !hasSplitPayment;
+  const chargeDueCents = (record.charges ?? []).filter(c => !c.voided_at).reduce((sum, c) => sum + asCents(c.customer_amount), 0n);
+  const chargePaidCents = activePayments.filter(p => Boolean(p.after_sale_charge_id)).reduce((sum, p) => sum + asCents(p.credit_amount || p.amount), 0n);
+  const hasSourcingNoSettle = Boolean(record.items?.some(i => i.sourcing_no_settle));
+  return {
+    cancelled: record.order.cancelled,
+    status: record.order.status,
+    customerDue: d?.customerDue ?? null,
+    basePaid: money(basePaidCents),
+    basePaymentCount: basePayments.length,
+    hasSplitPayment,
+    hasFullPayment,
+    shippedOn: d?.shippedOn ?? null,
+    chargeDue: money(chargeDueCents),
+    chargePaid: money(chargePaidCents),
+    hasSourcingNoSettle,
+    currency: d?.customerCurrency
+  };
+}
+
 export function factsFromCrm(order: {
   cancelled: boolean;
   sourcingNoSettle?: boolean;
@@ -126,24 +154,25 @@ export function factsFromCrm(order: {
   feeCents: number;
   customerCurrency?: string;
   customerDueMinor?: number;
-  receipts?: { purpose: string; amountMinor: number }[];
+  shippedOn?: string | null;
+  receipts?: { purpose: string; amountMinor: number; voidedAt?: string; verifyStatus?: string }[];
   replacesId?: string;
   transferMinor?: number;
 }): OrderStatusFacts {
   const due = order.customerDueMinor ?? order.materialCents + (order.channel === "private" ? 0 : order.feeCents);
-  const receipts = order.receipts ?? [];
-  const received = receipts.reduce((sum, row) => sum + row.amountMinor, 0);
+  const activeReceipts = (order.receipts ?? []).filter(row => !row.voidedAt && row.verifyStatus !== "rejected");
+  const received = activeReceipts.reduce((sum, row) => sum + row.amountMinor, 0);
   const carried = order.replacesId ? order.transferMinor ?? 0 : 0;
   const paid = order.cancelled ? 0 : received + carried;
-  const split = receipts.some(row => row.purpose === "deposit" || row.purpose === "balance") || carried > 0;
+  const split = activeReceipts.some(row => row.purpose === "deposit" || row.purpose === "balance") || carried > 0 || activeReceipts.length > 1;
   return {
     cancelled: order.cancelled,
     customerDue: minorToYuan(due),
     basePaid: minorToYuan(Math.max(0, paid)),
-    basePaymentCount: receipts.length,
+    basePaymentCount: activeReceipts.length,
     hasSplitPayment: split,
-    hasFullPayment: receipts.length === 1 && receipts[0]?.purpose === "full" && !split,
-    shippedOn: null,
+    hasFullPayment: activeReceipts.length === 1 && activeReceipts[0]?.purpose === "full" && !split,
+    shippedOn: order.shippedOn ?? null,
     hasSourcingNoSettle: Boolean(order.sourcingNoSettle),
     currency: order.customerCurrency || "CNY"
   };

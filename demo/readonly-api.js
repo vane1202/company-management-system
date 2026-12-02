@@ -299,6 +299,90 @@
       return {...record,attachments,details};
     });
   }
+  const giftInventoryKey='cms-demo-gift-inventory-v1';
+  const giftStockedClaimsKey='cms-demo-gift-stocked-claims-v1';
+  const defaultDemoGifts=[
+    {id:'gift-box-jade',name:'高档翡翠锦盒',unitCost:'15.00',stockQty:20,updatedAt:'2026-12-01T08:00:00.000Z'},
+    {id:'gift-bracelet-red',name:'手工红绳编织手链',unitCost:'8.00',stockQty:35,updatedAt:'2026-12-01T08:00:00.000Z'},
+    {id:'gift-pouch-velvet',name:'绒面玉器保养礼袋',unitCost:'6.50',stockQty:40,updatedAt:'2026-12-01T08:00:00.000Z'}
+  ];
+  function readDemoGiftInventory(){
+    try{const parsed=JSON.parse(window.sessionStorage.getItem(giftInventoryKey)||'null');return Array.isArray(parsed)?parsed:defaultDemoGifts.slice();}catch{return defaultDemoGifts.slice();}
+  }
+  function syncGiftInventoryFromReimbursements(state){
+    try{
+      const claims=(state&&Array.isArray(state.claims))?state.claims:[];
+      let stockedIds=[];
+      try{const raw=JSON.parse(window.sessionStorage.getItem(giftStockedClaimsKey)||'[]');if(Array.isArray(raw))stockedIds=raw;}catch{}
+      const seen=new Set(stockedIds);
+      const list=readDemoGiftInventory().map(item=>({...item}));
+      let changed=false;
+      for(const c of claims){
+        if(!c||c.claimType!=='gift_purchase'||c.status!=='approved'||seen.has(c.id))continue;
+        const name=String(c.giftName||'').trim();
+        const addQty=Number(c.giftQty||0);
+        const totalCents=cents(c.amount||'0.00');
+        if(!name||!Number.isInteger(addQty)||addQty<=0||totalCents<=0n)continue;
+        const now=new Date().toISOString();
+        const idx=list.findIndex(item=>String(item.name||'').trim().toLowerCase()===name.toLowerCase());
+        if(idx>=0){
+          const prev=list[idx];
+          const newQty=Number(prev.stockQty||0)+addQty;
+          const totalValue=BigInt(prev.stockQty||0)*cents(prev.unitCost||'0.00')+totalCents;
+          const newUnit=money((totalValue+BigInt(newQty)/2n)/BigInt(newQty));
+          list[idx]={...prev,stockQty:newQty,unitCost:newUnit,updatedAt:now};
+        }else{
+          const newUnit=money((totalCents+BigInt(addQty)/2n)/BigInt(addQty));
+          list.push({id:'gift-'+c.id,name,unitCost:newUnit,stockQty:addQty,updatedAt:now});
+        }
+        seen.add(c.id);
+        changed=true;
+      }
+      if(changed){
+        window.sessionStorage.setItem(giftInventoryKey,JSON.stringify(list));
+        window.sessionStorage.setItem(giftStockedClaimsKey,JSON.stringify([...seen]));
+      }
+    }catch{/* Demo gift sync error does not break reimbursement state. */}
+  }
+  function crmWarehouseRecords(){
+    const base=withShippingProofs(orders.map(orderRecord));
+    try{
+      const crm=JSON.parse(window.sessionStorage.getItem('cms-demo-customer-crm-v1')||'null');
+      if(!crm||!Array.isArray(crm.orders))return base;
+      let saved={};
+      try{saved=JSON.parse(window.sessionStorage.getItem('cms-demo-shipping-proofs-v1')||'{}')||{};}catch{saved={};}
+      const existingIds=new Set(base.map(r=>r.order&&r.order.id));
+      const batches=Array.isArray(crm.shipmentBatches)?crm.shipmentBatches:[];
+      const charges=Array.isArray(crm.orderCharges)?crm.orderCharges:[];
+      const customers=Array.isArray(crm.customers)?crm.customers:[];
+      const extras=[];
+      for(const o of crm.orders){
+        if(!o||existingIds.has(o.id)||!Array.isArray(o.items)||!o.items.length)continue;
+        const batch=o.shipmentBatchId?batches.find(b=>b.id===o.shipmentBatchId):null;
+        const shippedOn=o.shippedOn||(batch?batch.shipDate:'')||(saved[o.id]?.shippedOn)||'';
+        const shots=Array.isArray(saved[o.id]?.shots)?saved[o.id].shots:(batch&&Array.isArray(batch.proofs)?batch.proofs:[]);
+        const cust=customers.find(c=>c.id===o.customerId);
+        const orderCharges=charges.filter(c=>c.orderId===o.id&&!c.voidedAt);
+        const chargeDueCents=orderCharges.reduce((s,c)=>s+BigInt(c.customerAmountMinor??c.amountMinor??0),0n);
+        const baseDueCents=BigInt(o.customerDueMinor??(o.materialCents+(o.channel==='private'?0:o.feeCents)));
+        const validReceipts=(o.receipts||[]).filter(r=>!r.voidedAt&&r.verifyStatus!=='rejected');
+        const paidCents=validReceipts.reduce((s,r)=>s+BigInt(r.creditMinor??r.amountMinor??0),0n);
+        const balCents=baseDueCents+chargeDueCents-paidCents;
+        const orderCancelled=Boolean(o.cancelled||o.replacedById);
+        extras.push({
+          legacy:false,
+          order:{id:o.id,order_ref:o.id,customer_label:cust?.name||'客户',cancelled:orderCancelled,status:orderCancelled?'cancelled':(shippedOn?'shipped':'placed'),business_date:o.businessDate,material_cost_cny:o.materialCostCny||money(BigInt(o.materialCents||0)),live_room_code:'',host_name:'',operator_name:o.employeeName||'',customer_code:cust?.customerRef||'',persona_name:cust?.source||''},
+          details:{operatorName:o.employeeName||'',shippedOn,baseCustomerDue:money(baseDueCents),customerDue:money(baseDueCents+chargeDueCents)},
+          items:o.items.map((it,idx)=>({id:it.id||(o.id+'-item-'+idx),kind:it.kind,label:it.label||(it.kind==='finished'?'翡翠成品':it.kind==='service'?'加工服务':'翡翠原石'),material_ref:it.materialRef||o.materialRef||'',price_cny:it.priceCny||'0.00',buying_fee_cny:it.buyingFeeCny||'0.00',sourcing_no_settle:Boolean(o.sourcingNoSettle)})),
+          attachments:shots.filter(s=>s&&s.url).map((s,idx)=>({id:s.id||`${o.id}-sp-${idx}`,item_id:null,filename:s.name||'shipping.png',mime_type:'image/png',kind:'shipping_proof',url:s.url})),
+          charges:orderCharges.map(c=>({id:c.id,amount_cny:money(BigInt(c.amountMinor??c.customerAmountMinor??0)),customer_amount:money(BigInt(c.customerAmountMinor??c.amountMinor??0)),voided_at:null})),
+          payments:validReceipts.map(r=>({id:r.id,credit_amount:money(BigInt(r.creditMinor??r.amountMinor??0)),after_sale_charge_id:r.afterSaleChargeId||null,voided_at:null,verify_status:r.verifyStatus||'pending'})),
+          balance:money(balCents>0n?balCents:0n)
+        });
+      }
+      return [...base,...extras];
+    }catch{return base;}
+  }
   const warehouseKey='cms-demo-warehouse-v1';
   function warehouseState(){const raw=window.sessionStorage.getItem(warehouseKey);if(!raw)return window.CmsFinanceSeed?window.CmsFinanceSeed.warehouse(today,shift):{bills:[],payments:[]};const state=JSON.parse(raw);if(!Array.isArray(state.bills)||!Array.isArray(state.payments))throw Error('Warehouse state invalid');return state;}
   function orderRecord(order){const result=baseOrderRecord(order);const extra=warehouseState().bills.filter(b=>b.orderId===order.id&&!b.expenseId&&b.status==='approved').map(b=>({id:'warehouse-exp-'+b.id,business_date:b.date,category:b.category,label:b.label,amount_cny:b.amount,counterparty:b.counterparty,note:b.note,voided_at:null}));const reimExtra=reimbursementState().claims.filter(c=>c.claimType==='business'&&c.orderId===order.id&&!c.expenseId&&c.status==='approved').map(c=>({id:'reim-exp-'+c.id,business_date:c.expenseDate,category:'accessory',label:'报销垫付 · '+c.purpose,amount_cny:c.amount,counterparty:c.claimant,note:'来自垫付报销单 '+c.id,voided_at:null,fromReimbursement:true}));const allExpenses=[...(result.expenses||[]),...extra,...reimExtra];return{...result,expenses:allExpenses,expenseTotal:sumMoney(allExpenses,'amount_cny')};}
@@ -451,7 +535,7 @@
     for(const o of operations.orders.filter(o=>o.bookedInPeriod||o.status==='unpaid'||o.status==='partial')){
       if(!rooms.has(o.roomKey))rooms.set(o.roomKey,{key:o.roomKey,roomCode:o.roomCode,hosts:o.hostName?[o.hostName]:[],personas:o.personaName?[o.personaName]:[],totals:empty()});
     }
-    const roomReimClaims=reimbursementState().claims.filter(c=>c.status==='approved'&&!c.postedExpenseId&&c.liveRoomName&&matchDate(c.expenseDate)).map(c=>({id:c.id,claimant:c.claimant,purpose:c.purpose,amount:c.amount,expense_date:c.expenseDate,live_room_name:c.liveRoomName,category:c.category}));
+    const roomReimClaims=reimbursementState().claims.filter(c=>c.status==='approved'&&!c.postedExpenseId&&c.claimType!=='gift_purchase'&&c.liveRoomName&&matchDate(c.expenseDate)).map(c=>({id:c.id,claimant:c.claimant,purpose:c.purpose,amount:c.amount,expense_date:c.expenseDate,live_room_name:c.liveRoomName,category:c.category}));
     if(!roomReimClaims.length&&matchDate(today)&&(!selected.room||selected.room==='DEMO-LIVE-01')&&!selected.host&&!selected.persona&&!selected.operator){
       roomReimClaims.push({id:'demo-room-reim-1',claimant:'演示·林小禾',purpose:'直播间补光灯与展示台耗材（主管填报示例）',amount:'120.00',expense_date:today,live_room_name:'一号直播间',category:'temporary'});
     }
@@ -636,24 +720,55 @@
     const settlementFees=settlements.filter(s=>!s.voided_at).map(s=>({date:s.settled_on,amount:s.fee_amount,currency:s.fee_currency,fxRate:s.fx_rate,voided:false}));
     const adSpends=ops.filter(r=>r.spendUsd!=null).map(r=>({date:r.businessDate,spendUsd:r.spendUsd}));
     const reimState=reimbursementState();
-    const reims=reimState.claims.map(c=>({id:c.id,date:c.expenseDate,amount:c.amount,status:c.status,postedExpenseId:c.postedExpenseId||''}));
+    const reims=reimState.claims.map(c=>({id:c.id,date:c.expenseDate,amount:c.amount,status:c.status,claimType:c.claimType||'',postedExpenseId:c.postedExpenseId||''}));
     const whState=warehouseState();
     const pendingVerifications=payments.filter(p=>!p.voided_at&&p.verify_status==='pending').length;
     const pendingExpenses=reimState.claims.filter(c=>c.status==='pending'&&(!c.stage||c.stage==='finance')).length;
     const pendingWarehouse=whState.bills.filter(b=>b.status==='submitted').length;
     try{
       const crm=JSON.parse(window.sessionStorage.getItem('cms-demo-customer-crm-v1')||'null');
+      const crmOrders=[];
       if(crm&&Array.isArray(crm.customers)&&Array.isArray(crm.orders)&&Array.isArray(crm.reviews)){
         const customers=crm.customers.filter(customer=>!customer.sample&&people.some(person=>person.id===customer.employeeId));
         for(const order of crm.orders){
           const customer=customers.find(customer=>customer.id===order.customerId);
           if(!customer||sales.some(row=>row.id===order.id))continue;
-          sales.push({id:order.id,date:order.businessDate,amount:money(BigInt(order.materialCents+(order.channel==='private'?0:order.feeCents))),materialCost:null,channel:order.channel,room:people.find(person=>person.id===order.employeeId)?.room||'unassigned',employeeId:order.employeeId,cancelled:order.cancelled,status:'placed'});
+          const room=people.find(person=>person.id===order.employeeId)?.room||'unassigned';
+          sales.push({id:order.id,date:order.businessDate,amount:money(BigInt(order.materialCents+(order.channel==='private'?0:order.feeCents))),materialCost:null,channel:order.channel,room,employeeId:order.employeeId,cancelled:order.cancelled,status:'placed'});
+          crmOrders.push({order,room});
         }
         for(const customer of customers){
           const latest=crm.reviews.filter(review=>review.customerId===customer.id).sort((a,b)=>a.requestedAt.localeCompare(b.requestedAt)).at(-1);
           const invalid=latest?.status==='approved';
           daily.push({date:customer.createdOn,employeeId:customer.employeeId,total:1,effective:invalid||latest?.status==='pending'?0:1,invalid:invalid?1:0,pendingInvalid:latest?.status==='pending'?1:0});
+        }
+        if(Array.isArray(crm.orderGifts)){
+          for(const gift of crm.orderGifts){
+            if(!gift||gift.voidedAt)continue;
+            const oMatch=crm.orders.find(o=>o.id===gift.orderId)||orders.find(o=>o.id===gift.orderId);
+            const room=oMatch?(oMatch.employeeId?(people.find(p=>p.id===oMatch.employeeId)?.room||'unassigned'):roomOfOrder(oMatch)):'unassigned';
+            const channel=oMatch?(oMatch.channel||oMatch.dealChannel)==='private'?'private':'live':'live';
+            orderExpenses.push({id:'crm-gift-'+gift.id,orderId:gift.orderId,date:gift.businessDate,category:'gift',amount:money(BigInt(gift.totalCostMinor||0)),room,channel,voided:false});
+          }
+        }
+      }
+      const savedCosts=JSON.parse(window.sessionStorage.getItem('cms-demo-order-costs-v1')||'{}');
+      if(savedCosts&&typeof savedCosts==='object'){
+        const seenExp=new Set(orderExpenses.map(e=>e.id).filter(Boolean));
+        for(const [orderKey,rows] of Object.entries(savedCosts)){
+          if(!Array.isArray(rows))continue;
+          const baseOrder=orders.find(o=>o.orderRef===orderKey||o.id===orderKey);
+          const crmMatch=crmOrders.find(x=>x.order.id===orderKey)||crm?.orders?.find(o=>o.id===orderKey);
+          const crmObj=crmMatch?(crmMatch.order||crmMatch):null;
+          const orderId=baseOrder?.id||crmObj?.id||'';
+          if(!orderId)continue;
+          const room=baseOrder?roomOfOrder(baseOrder):(crmMatch?.room||people.find(p=>p.id===crmObj?.employeeId)?.room||'unassigned');
+          const channel=baseOrder?(baseOrder.dealChannel==='private'?'private':'live'):(crmObj?.channel==='private'?'private':'live');
+          for(const row of rows){
+            if(!row||row.voided_at||seenExp.has(row.id))continue;
+            seenExp.add(row.id);
+            orderExpenses.push({id:row.id,orderId,date:row.business_date,category:row.category||'shipping',amount:row.amount_cny,room,channel,voided:false});
+          }
         }
       }
     }catch{/* Malformed browser trial data never replaces registered source records. */}
@@ -711,25 +826,28 @@
           const claims=state.claims.filter(c=>role==='finance'?(!c.stage||c.stage==='finance'):role==='cs_supervisor'?(c.ownerRole==='cs'||c.ownerRole==='cs_supervisor'):c.ownerRole==='cs');
           const claimTeams=role==='cs_supervisor'?[teams[0]]:teams.map(t=>({id:t.id,name:t.name}));
           const claimOrders=(role==='finance'?orders:visibleOrders()).map(o=>({id:o.id,orderRef:o.orderRef,customerLabel:o.customerLabel||'',businessDate:o.businessDate,amount:o.amount,teamId:o.teamId||teams[0]?.id||'',teamName:o.teamName||teams[0]?.name||''}));
-          return {state:{claims:claims.map(c=>({...c,paidAmount:window.CmsReimbursements.money(state.payments.filter(p=>p.claimId===c.id).reduce((n,p)=>n+cents(p.amount),0n))})),payments:role==='finance'?state.payments:[]},categories:window.CmsReimbursements.categories,expenses:role==='finance'?payables().expenses.filter(e=>!e.voided_at&&e.pending_cny!==null&&cents(e.pending_cny)>0n):[],teams:claimTeams,orders:claimOrders,liveRooms,currentUserId:currentUser().id,currentUserName:currentUser().displayName};
+          return {state:{claims:claims.map(c=>({...c,paidAmount:window.CmsReimbursements.money(state.payments.filter(p=>p.claimId===c.id).reduce((n,p)=>n+cents(p.amount),0n))})),payments:role==='finance'?state.payments:[]},categories:window.CmsReimbursements.categories,expenses:role==='finance'?payables().expenses.filter(e=>!e.voided_at&&e.pending_cny!==null&&cents(e.pending_cny)>0n):[],teams:claimTeams,orders:claimOrders,liveRooms,giftInventory:readDemoGiftInventory(),currentUserId:currentUser().id,currentUserName:currentUser().displayName};
         };
         if(method==='GET')return json(snapshot());
         if(method!=='POST')return json({error:'Unsupported method'},405);
         const claimTeams=role==='cs_supervisor'?[teams[0]]:teams.map(t=>({id:t.id,name:t.name}));
         const claimOrders=(role==='finance'?orders:visibleOrders()).map(o=>({id:o.id,orderRef:o.orderRef,customerLabel:o.customerLabel||'',businessDate:o.businessDate,amount:o.amount,teamId:o.teamId||teams[0]?.id||'',teamName:o.teamName||teams[0]?.name||''}));
         const next=window.CmsReimbursements.apply(reimbursementState(),JSON.parse(options.body||'{}'),{role,today,actor:currentUser().displayName,actorId:currentUser().id,expenses:payables().expenses,teams:claimTeams,orders:claimOrders,liveRooms,references:allPaymentReferences(),id:'reim-'+Date.now()+'-'+Math.random().toString(36).slice(2,9),now:new Date().toISOString()});
-        window.sessionStorage.setItem(reimbursementKey,JSON.stringify(next));return json(snapshot());
+        window.sessionStorage.setItem(reimbursementKey,JSON.stringify(next));syncGiftInventoryFromReimbursements(next);return json(snapshot());
       }catch(error){return json({error:error.message||'Reimbursement request failed'},error.status||400);}
     }
     if(path==='/api/demo/warehouse'){
       if(!['warehouse','finance'].includes(role))return json({error:'Warehouse or finance access required'},403);
       if(!window.CmsWarehouse)return json({error:'Warehouse module unavailable'},503);
       try{
-        const snapshot=()=>{const state=warehouseState();if(!Array.isArray(state.lines))state.lines=[];if(!Array.isArray(state.batches))state.batches=[];const records=withShippingProofs(orders.map(orderRecord));const flow=window.CmsWarehouse.project(records,state);return {state,expenses:payables().expenses,orders:orders.filter(o=>o.workflowEnabled&&!o.cancelled&&o.status!=='refunded').map(o=>({id:o.id,orderRef:o.orderRef,customerLabel:o.customerLabel,liveRoomCode:o.liveRoomCode,hostName:o.hostName,operatorName:o.operatorName,personaName:o.personaName,customerCode:o.customerCode})),kinds:window.CmsWarehouse.kinds,...flow};};
+        const snapshot=()=>{const state=warehouseState();if(!Array.isArray(state.lines))state.lines=[];if(!Array.isArray(state.batches))state.batches=[];const records=crmWarehouseRecords();const flow=window.CmsWarehouse.project(records,state);const baseOrders=orders.filter(o=>o.workflowEnabled&&!o.cancelled&&o.status!=='refunded').map(o=>({id:o.id,orderRef:o.orderRef,customerLabel:o.customerLabel,liveRoomCode:o.liveRoomCode,hostName:o.hostName,operatorName:o.operatorName,personaName:o.personaName,customerCode:o.customerCode}));const seenOrders=new Set(baseOrders.map(o=>o.id));const extraOrders=records.filter(r=>r.order&&!seenOrders.has(r.order.id)&&!r.order.cancelled&&r.order.status!=='refunded').map(r=>({id:r.order.id,orderRef:r.order.order_ref,customerLabel:r.order.customer_label,liveRoomCode:r.order.live_room_code||'',hostName:r.order.host_name||'',operatorName:r.order.operator_name||'',personaName:r.order.persona_name||'',customerCode:r.order.customer_code||''}));return {state,expenses:payables().expenses,orders:[...baseOrders,...extraOrders],kinds:window.CmsWarehouse.kinds,...flow};};
         if(method==='GET')return json(snapshot());
         if(method!=='POST')return json({error:'Unsupported method'},405);
         const body=JSON.parse(options.body||'{}');
-        const next=window.CmsWarehouse.apply(warehouseState(),body,{role,today,actor:currentUser().displayName,orders,records:withShippingProofs(orders.map(orderRecord)),expenses:payables().expenses,references:allPaymentReferences(),id:'wh-'+Date.now()+'-'+Math.random().toString(36).slice(2,9),now:new Date().toISOString()});
+        const records=crmWarehouseRecords();
+        const extraOrders=records.map(r=>r.order?{id:r.order.id,orderRef:r.order.order_ref,customerLabel:r.order.customer_label,liveRoomCode:r.order.live_room_code||'',hostName:r.order.host_name||'',operatorName:r.order.operator_name||'',personaName:r.order.persona_name||'',customerCode:r.order.customer_code||'',workflowEnabled:true,cancelled:r.order.cancelled,status:r.order.status}:null).filter(Boolean);
+        const mergedOrders=[...orders,...extraOrders.filter(eo=>!orders.some(o=>o.id===eo.id))];
+        const next=window.CmsWarehouse.apply(warehouseState(),body,{role,today,actor:currentUser().displayName,orders:mergedOrders,records,expenses:payables().expenses,references:allPaymentReferences(),id:'wh-'+Date.now()+'-'+Math.random().toString(36).slice(2,9),now:new Date().toISOString()});
         window.sessionStorage.setItem(warehouseKey,JSON.stringify(next));return json(snapshot());
       }catch(error){return json({error:error.message||'Warehouse request failed'},error.status||400);}
     }
@@ -740,7 +858,7 @@
       if(!window.CmsWarehouse)return json({error:'Warehouse module unavailable'},503);
       const orderId=decodeURIComponent(warehouseOrderMatch[1]);
       const state=warehouseState();if(!Array.isArray(state.lines))state.lines=[];if(!Array.isArray(state.batches))state.batches=[];
-      const records=withShippingProofs(orders.map(orderRecord));
+      const records=crmWarehouseRecords();
       const flow=window.CmsWarehouse.project(records,state);
       const visible=flow.queue.some(item=>item.orderId===orderId)||flow.lines.some(line=>line.orderId===orderId)||(state.bills||[]).some(bill=>bill.orderId===orderId);
       const record=visible?records.find(row=>row.order&&row.order.id===orderId):null;
@@ -1186,7 +1304,9 @@
       const url=URL.createObjectURL(await response.blob()),download=document.createElement("a");download.href=url;download.download="fictional-demo-fans.csv";download.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
     const disableWrites=()=>{
-      document.querySelectorAll("form").forEach((form)=>{if(form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.as-cost-form,.admin-team-form,.admin-team-edit,.cs-login-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
+      // This form records fictional leads in the current browser session only.
+      const localLeadForm = ".cs-lead-create-drawer .cs-demo-lead-form";
+      document.querySelectorAll("form").forEach((form)=>{if(form.matches(localLeadForm)||form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.as-cost-form,.admin-team-form,.admin-team-edit,.cs-login-form,.cs-followup-drawer form,.cs-invalid-sheet form,.cs-date-sheet-form,.cs-demo-pay-form,.pay-resubmit-form,.cs-cancel-order-form,.cs-reim-filter-form,.cs-reim-team-form,.cs-reim-rebind-form,.pay-review-form,.cs-merge-ship-form,.cs-unship-form,.cs-gift-form,.cs-gift-void-form,.cs-aftersales-charge-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
       document.querySelectorAll("button").forEach((button)=>{if(/^(确认重新发码|停用|启用|停用账号|启用账号)$/.test(button.textContent.trim())){button.disabled=true;button.title="公开只读演示，不保存修改";}});
     };
     new MutationObserver(disableWrites).observe(document.getElementById("root"),{childList:true,subtree:true});

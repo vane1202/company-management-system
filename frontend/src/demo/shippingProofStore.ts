@@ -15,6 +15,11 @@ function readStored(): Record<string, DemoShippingEntry> {
   }
 }
 
+export function readShippingEntry(orderId: string): DemoShippingEntry | null {
+  const page = window as ShippingWindow;
+  return page.CmsShippingProofs?.[orderId] ?? readStored()[orderId] ?? null;
+}
+
 export function rememberShippingProofs(orderId: string, shippedOn: string, shots: DemoShippingShot[]) {
   const page = window as ShippingWindow;
   const next = { ...readStored(), ...(page.CmsShippingProofs || {}), [orderId]: { shippedOn, shots } };
@@ -23,7 +28,20 @@ export function rememberShippingProofs(orderId: string, shippedOn: string, shots
   for (const [id, entry] of Object.entries(next)) {
     persisted[id] = { shippedOn: entry.shippedOn, shots: entry.shots.filter(shot => shot.url.startsWith("data:")) };
   }
-  try { sessionStorage.setItem(KEY, JSON.stringify(persisted)); } catch { /* ????????? */ }
+  try { sessionStorage.setItem(KEY, JSON.stringify(persisted)); } catch { /* ignore */ }
+}
+
+export function clearShippingProofs(orderId: string) {
+  const page = window as ShippingWindow;
+  const current = { ...readStored(), ...(page.CmsShippingProofs || {}) };
+  if (!(orderId in current)) return;
+  delete current[orderId];
+  page.CmsShippingProofs = current;
+  const persisted: Record<string, DemoShippingEntry> = {};
+  for (const [id, entry] of Object.entries(current)) {
+    persisted[id] = { shippedOn: entry.shippedOn, shots: entry.shots.filter(shot => shot.url.startsWith("data:")) };
+  }
+  try { sessionStorage.setItem(KEY, JSON.stringify(persisted)); } catch { /* ignore */ }
 }
 
 export async function dataUrl(file: File): Promise<string> {

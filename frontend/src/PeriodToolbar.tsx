@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { dashboardPresetRange } from "./dates";
 import "./period-toolbar.css";
 
@@ -27,7 +27,9 @@ export function PeriodToolbar({
   caption,
   actions,
   ariaLabel = "日期与筛选工具栏",
-  customLabel = "自定义日期"
+  customLabel = "自定义日期",
+  sheetMode = false,
+  customTriggerRef
 }: {
   today: string;
   preset: StandardPreset;
@@ -40,18 +42,80 @@ export function PeriodToolbar({
   actions?: ReactNode;
   ariaLabel?: string;
   customLabel?: string;
+  sheetMode?: boolean;
+  customTriggerRef?: RefObject<HTMLButtonElement>;
 }) {
   const activeRange = custom ?? dashboardPresetRange(today, preset);
   const [draft, setDraft] = useState(activeRange);
   const [dateError, setDateError] = useState("");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ from?: string; to?: string }>({});
   const detailsRef = useRef<HTMLDetailsElement>(null);
+  const fallbackTriggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = customTriggerRef ?? fallbackTriggerRef;
 
   useEffect(() => {
     setDraft(custom ?? dashboardPresetRange(today, preset));
   }, [today, preset, custom?.from, custom?.to]);
 
+  useEffect(() => {
+    if (!sheetMode || !sheetOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setDraft(custom ?? dashboardPresetRange(today, preset));
+        setFieldErrors({});
+        setSheetOpen(false);
+        window.requestAnimationFrame(() => triggerRef.current?.focus());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetMode, sheetOpen, custom, today, preset, triggerRef]);
+
+  function openSheet() {
+    setDraft(custom ?? dashboardPresetRange(today, preset));
+    setFieldErrors({});
+    setDateError("");
+    setSheetOpen(true);
+  }
+
+  function cancelSheet() {
+    setDraft(custom ?? dashboardPresetRange(today, preset));
+    setFieldErrors({});
+    setSheetOpen(false);
+    window.requestAnimationFrame(() => triggerRef.current?.focus());
+  }
+
   function submitCustom(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (sheetMode) {
+      const nextErrors: { from?: string; to?: string } = {};
+      if (!draft.from) {
+        nextErrors.from = "请选择开始日期";
+      } else if (draft.from > today) {
+        nextErrors.from = "开始日期不能晚于今天";
+      }
+      if (!draft.to) {
+        nextErrors.to = "请选择结束日期";
+      } else if (draft.to > today) {
+        nextErrors.to = "结束日期不能晚于今天";
+      } else if (draft.from && draft.from > draft.to) {
+        nextErrors.to = "结束日期不能早于开始日期";
+      } else if (draft.from && maxDays && daySpan(draft.from, draft.to) > maxDays) {
+        nextErrors.to = `自定义日期最多查询 ${maxDays} 天`;
+      }
+      if (nextErrors.from || nextErrors.to) {
+        setFieldErrors(nextErrors);
+        return;
+      }
+      setFieldErrors({});
+      setDateError("");
+      onCustom({ ...draft });
+      setSheetOpen(false);
+      window.requestAnimationFrame(() => triggerRef.current?.focus());
+      return;
+    }
     if (!draft.from || !draft.to || draft.from > draft.to || draft.to > today) {
       setDateError("请选择有效日期，结束日期不能晚于今天");
       return;
@@ -64,6 +128,8 @@ export function PeriodToolbar({
     onCustom({ ...draft });
     detailsRef.current?.removeAttribute("open");
   }
+
+  const draftSpan = daySpan(draft.from, draft.to);
 
   return (
     <div className="period-toolbar-wrap">
@@ -80,6 +146,8 @@ export function PeriodToolbar({
                   aria-pressed={selected}
                   onClick={() => {
                     setDateError("");
+                    setFieldErrors({});
+                    setSheetOpen(false);
                     detailsRef.current?.removeAttribute("open");
                     onPreset(key);
                   }}
@@ -89,36 +157,105 @@ export function PeriodToolbar({
               );
             })}
           </div>
-          <details ref={detailsRef} className={`pt-custom${custom ? " is-active" : ""}`}>
-            <summary>{custom ? `${custom.from.slice(5)} ~ ${custom.to.slice(5)}` : customLabel}</summary>
-            <form className="pt-custom-form" onSubmit={submitCustom}>
-              <label>
-                开始日期
-                <input
-                  required
-                  type="date"
-                  max={draft.to || today}
-                  value={draft.from}
-                  onChange={(e) => setDraft({ ...draft, from: e.target.value })}
-                />
-              </label>
-              <label>
-                结束日期
-                <input
-                  required
-                  type="date"
-                  min={draft.from}
-                  max={today}
-                  value={draft.to}
-                  onChange={(e) => setDraft({ ...draft, to: e.target.value })}
-                />
-              </label>
-              <div className="pt-custom-actions">
-                <button type="submit">查询</button>
-                {maxDays && <small>最多 {maxDays} 天</small>}
-              </div>
-            </form>
-          </details>
+          {sheetMode ? (
+            <div className={`pt-custom cs-perf-date-wrap${custom ? " is-active" : ""}${sheetOpen ? " is-open" : ""}`}>
+              <button
+                ref={triggerRef}
+                type="button"
+                className="pt-custom-trigger"
+                aria-expanded={sheetOpen}
+                aria-haspopup="dialog"
+                onClick={() => (sheetOpen ? cancelSheet() : openSheet())}
+              >
+                {custom ? `${custom.from.slice(5)} ~ ${custom.to.slice(5)}` : customLabel}
+              </button>
+              {sheetOpen && (
+                <>
+                  <div className="cs-date-sheet-backdrop" aria-hidden="true" onClick={cancelSheet} />
+                  <div className="cs-date-sheet" role="dialog" aria-label="自定义日期">
+                    <span className="cs-date-sheet-handle" aria-hidden="true" />
+                    <div className="cs-date-sheet-head">
+                      <h3>自定义日期</h3>
+                      <small>当前统计：{activeRange.from} 至 {activeRange.to}</small>
+                    </div>
+                    <form className="cs-date-sheet-form" noValidate onSubmit={submitCustom}>
+                      <div className="cs-date-grid">
+                        <label className="cs-date-field">
+                          <span>开始日期</span>
+                          <input
+                            type="date"
+                            aria-label="开始日期"
+                            aria-invalid={fieldErrors.from ? "true" : undefined}
+                            value={draft.from}
+                            onChange={(e) => {
+                              setDraft({ ...draft, from: e.target.value });
+                              if (fieldErrors.from || fieldErrors.to) setFieldErrors({});
+                            }}
+                          />
+                          {fieldErrors.from && <small className="cs-field-error" role="alert">{fieldErrors.from}</small>}
+                        </label>
+                        <label className="cs-date-field">
+                          <span>结束日期</span>
+                          <input
+                            type="date"
+                            aria-label="结束日期"
+                            aria-invalid={fieldErrors.to ? "true" : undefined}
+                            value={draft.to}
+                            onChange={(e) => {
+                              setDraft({ ...draft, to: e.target.value });
+                              if (fieldErrors.from || fieldErrors.to) setFieldErrors({});
+                            }}
+                          />
+                          {fieldErrors.to && <small className="cs-field-error" role="alert">{fieldErrors.to}</small>}
+                        </label>
+                      </div>
+                      {draftSpan > 0 && (
+                        <div className="cs-date-span-wrap">
+                          <span className="cs-date-span-pill">含起止日 · {draftSpan} 天</span>
+                          {maxDays && <small className="cs-date-max-hint">最多 {maxDays} 天</small>}
+                        </div>
+                      )}
+                      <div className="cs-date-sheet-actions">
+                        <button type="button" className="secondary" onClick={cancelSheet}>取消</button>
+                        <button type="submit" className="cs-date-apply-btn">应用日期</button>
+                      </div>
+                    </form>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <details ref={detailsRef} className={`pt-custom${custom ? " is-active" : ""}`}>
+              <summary>{custom ? `${custom.from.slice(5)} ~ ${custom.to.slice(5)}` : customLabel}</summary>
+              <form className="pt-custom-form" onSubmit={submitCustom}>
+                <label>
+                  开始日期
+                  <input
+                    required
+                    type="date"
+                    max={draft.to || today}
+                    value={draft.from}
+                    onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+                  />
+                </label>
+                <label>
+                  结束日期
+                  <input
+                    required
+                    type="date"
+                    min={draft.from}
+                    max={today}
+                    value={draft.to}
+                    onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+                  />
+                </label>
+                <div className="pt-custom-actions">
+                  <button type="submit">查询</button>
+                  {maxDays && <small>最多 {maxDays} 天</small>}
+                </div>
+              </form>
+            </details>
+          )}
           {filters && <div className="period-toolbar-filters">{filters}</div>}
         </div>
         {(caption || actions) && (

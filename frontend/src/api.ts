@@ -98,7 +98,18 @@ export const api = {
   createOrderRecord: (payload: Record<string, unknown>) => requestInner<{id:string;itemIds?:string[]}>("/api/order-records", {method:"POST",body:JSON.stringify(payload)}),
   correctOrderRecord: (id: string, payload: Record<string, unknown>) => requestInner<{id:string;itemIds?:string[]}>(`/api/order-records/${encodeURIComponent(id)}`, {method:"PATCH",body:JSON.stringify(payload)}),
   deleteOrderRecord: (id: string, reason: string) => requestInner<{ok:boolean;id:string}>(`/api/order-records/${encodeURIComponent(id)}`, {method:"DELETE",body:JSON.stringify({reason})}),
-  orderAction: (id: string, action: string, payload: Record<string, unknown>) => requestInner<{id:string}>(`/api/order-records/${encodeURIComponent(id)}/${action}`, {method:"POST",body:JSON.stringify(payload)}),
+  orderAction: (id: string, action: string, payload: Record<string, unknown>) => requestInner<{id:string;prepayCreditedCny?:string}>(`/api/order-records/${encodeURIComponent(id)}/${action}`, {method:"POST",body:JSON.stringify(payload)}),
+  mergeShipOrders: (payload: { orderIds: string[]; shipDate: string; freightAmount: string; proofs: { name: string; dataUrl: string }[]; requestKey: string }) =>
+    requestInner<{ batchId: string; primaryOrderId: string; primaryOrderRef: string; shipDate: string; freightAmount: string; orderCount: number }>("/api/orders/merge-ship", { method: "POST", body: JSON.stringify(payload) }),
+  unshipOrder: (orderId: string, payload: { reason?: string }) =>
+    requestInner<{ id: string; status: string; unshipped: boolean }>(`/api/orders/${encodeURIComponent(orderId)}/unship`, { method: "POST", body: JSON.stringify(payload) }),
+  giftInventory: () => requestInner<{ items: GiftInventoryItem[] }>("/api/order-records/gift-inventory"),
+  prepayDeduct: (orderId: string, payload: { paymentDate?: string; afterSaleChargeId?: string; requestKey: string }) =>
+    requestInner<{ id: string; deductCny: string; deductCredit: string }>(`/api/order-records/${encodeURIComponent(orderId)}/payments/prepay-deduct`, { method: "POST", body: JSON.stringify(payload) }),
+  addOrderGift: (orderId: string, payload: { giftId: string; qty: number; businessDate?: string }) =>
+    requestInner<{ id: string; expenseId: string; totalCost: string }>(`/api/order-records/${encodeURIComponent(orderId)}/gifts`, { method: "POST", body: JSON.stringify(payload) }),
+  voidOrderGift: (orderId: string, giftRecordId: string, payload: { reason: string }) =>
+    requestInner<{ id: string }>(`/api/order-records/${encodeURIComponent(orderId)}/gifts/${encodeURIComponent(giftRecordId)}/void`, { method: "POST", body: JSON.stringify(payload) }),
   uploadOrderPhoto: async (id: string, file: File, itemId = "", kind: "card" | "shipping_proof" | "payment_proof" = "card") => {
     const mime = await resolveImageMime(file);
     if (!mime) throw new Error("请上传 JPEG、PNG 或 WebP 原图");
@@ -320,6 +331,37 @@ export type EditorReport = {
 export type CsBinding = {id:string; accountId:string; employeeName:string; label:string; state:"pending"|"approved"|"active"};
 export type SupervisorFollowup = {orderId:string;note:string;nextContactOn:string;version:number;updatedBy:string;updatedAt:string};
 
+export type ShipmentBatchSummary = {
+  id: string;
+  shipDate: string;
+  primaryOrderId: string;
+  primaryOrderRef: string;
+  freightAmount: string;
+  orderCount: number;
+  isPrimary: boolean;
+  orderRefs?: string[];
+};
+export type GiftInventoryItem = {
+  id: string;
+  name: string;
+  unitCost: string;
+  stockQty: number;
+  updatedAt: string;
+};
+export type OrderGiftRecord = {
+  id: string;
+  orderId: string;
+  giftId: string;
+  giftName: string;
+  qty: number;
+  unitCost: string;
+  totalCost: string;
+  expenseId: string | null;
+  createdAt: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+};
+
 export type Order = {
   cancelled?:boolean;
   bookingAmount?:string;
@@ -327,6 +369,8 @@ export type Order = {
   workflowEnabled?: boolean;
   hasOpenBalance?: boolean;
   customerLeadId?: string | null;
+  shipmentBatchId?: string | null;
+  shipmentBatch?: ShipmentBatchSummary | null;
   customerBalance?: string;
   customerCurrency?: Currency;
   dealChannel?:"live"|"private";projectLine?:string;personaCode?:string;personaName?:string;liveRoomCode?:string;hostName?:string;customerCode?:string;operatorName?:string;
@@ -377,9 +421,9 @@ export type LiveBusinessRoomSummary={validOrderCount:number;avgOrderCny:string;t
 export type LiveBusinessEvent={id:string;order_id:string;kind:'sale'|'charge'|'expense'|'receipt'|'company'|'supplier';date:string;amount:string;currency:Currency;category:string;label:string;order:LiveBusinessOrder};
 export type LiveBusinessData={operations?:LiveRoomOperations;period:{from:string;to:string};selected:LiveBusinessFilters;totals:LiveBusinessTotals;paidPerformance:{amountCny:string|null;recordCount:number;scope:'room_host';records:{id:string;date:string;live_room_code:string;host_name:string;amount_cny:string;note:string}[]};afterSales:{receipts:Record<Currency,string>;recordCount:number;unclassifiedReceiptCount:number;records:{id:string;date:string;amount:string;currency:Currency;order_id:string;order_ref:string;customer_label:string;live_room_code:string;host_name:string;operator_name:string;charge_id:string;label:string;quoted_cny:string;cost_cny:string;costs_completed_at:string|null;margin_cny:string|null;charge_voided_at:string|null}[]};rooms:{key:string;roomCode:string;hosts:string[];personas:string[];totals:LiveBusinessTotals;profit?:LiveRoomProfit;trend7d?:{date:string;amount:string|null}[]}[];orderStatusList?:LiveBusinessOrderStatusItem[];roomSummary?:LiveBusinessRoomSummary;events:LiveBusinessEvent[];options:{room:string;host:string;persona:string;persona_name:string;operator:string}[];legacyCost:{count:number;amountCny:string};ads:{scope:'company';spendUsd:string;records:{id:string;date:string;persona:string;account:string;amount:string}[];unknownCount:number};profitMethod?:string};
 export type PaidPerformanceRecord={id:string;business_date:string;live_room_code:string;host_name:string;amount_cny:string;note:string;created_by_name:string;voided_at:string|null;void_reason:string|null};
-export type PaymentRecord = { after_sale_charge_id?:string|null;id:string; payment_date:string; amount:string; currency:Currency; credit_amount:string; received_cny?:string|null; purpose:string; channel:string; third_party:boolean; reference:string; note?:string; voided_at:string|null; void_reason?:string; settled_amount:string; verify_status?:"pending"|"confirmed"|"rejected"|null; verify_reason?:string|null; verified_cny?:string|null; fee_cny?:string|null; verified_on?:string|null; proof_id?:string|null };
+export type PaymentRecord = { after_sale_charge_id?:string|null;id:string; payment_date:string; amount:string; currency:Currency; credit_amount:string; received_cny?:string|null; purpose:string; channel:string; third_party:boolean; reference:string; note?:string; voided_at:string|null; void_reason?:string; settled_amount:string; verify_status?:"pending"|"confirmed"|"rejected"|null; verify_reason?:string|null; verified_cny?:string|null; fee_cny?:string|null; verified_on?:string|null; proof_id?:string|null; is_prepay_deduction?:boolean; prepay_overpay_cny?:string };
 export type ExpenseRecord = {lock_reason?:string|null;after_sale_charge_id?:string|null;id:string;business_date:string;category:string;label:string;amount_cny:string;counterparty?:string;item_id?:string;note?:string;voided_at:string|null;void_reason?:string};
-export type ChargeRecord = {cost_cny?:string;costs_completed_at?:string|null;margin_cny?:string|null;id:string;business_date:string;label:string;amount_cny:string;customer_amount:string;note:string;voided_at:string|null;void_reason?:string};
+export type ChargeRecord = {cost_cny?:string;costs_completed_at?:string|null;margin_cny?:string|null;item_id?:string|null;item_label?:string;item_material_ref?:string;id:string;business_date:string;label:string;amount_cny:string;customer_amount:string;note:string;voided_at:string|null;void_reason?:string};
 export type CompanyExpense = ExpenseRecord & {order_id:string;order_ref:string;customer_label:string;persona_name:string;persona_code:string;live_room_code:string;host_name:string;customer_code:string;operator_name:string;wechat_id:string;material_ref:string;item_label:string;item_sourcing_no_settle?:boolean;paid_cny:string;pending_cny:string|null;paymentState:string};
 export type SupplierPayment = {id:string;expense_id:string;paid_on:string;payee:string;account:string;reference:string;amount_cny:string;note:string;voided_at:string|null;void_reason?:string};
 export type PayablesData = {expenses:CompanyExpense[];payments:SupplierPayment[];summary:{costCny:string;paidCny:string;pendingCny:string;unknownCount:number}};
@@ -394,6 +438,7 @@ export type OrderRecord = {
   items?:{id:string;label:string;material_ref:string;kind:string;price_cny:string;buying_fee_cny:string;sourcing_no_settle?:boolean}[];
   payments?:PaymentRecord[]; expenses?:ExpenseRecord[]; charges?:ChargeRecord[];
   attachments?:{id:string;item_id:string|null;filename:string;mime_type:string;kind?:"card"|"shipping_proof"|"payment_proof"|string;url?:string}[];
+  gifts?:OrderGiftRecord[]; giftTotal?:string; shipmentBatch?:ShipmentBatchSummary|null; customerPrepayBalance?:string;
   paid?:string;balance?:string;expenseTotal?:string;
 };
 export type FinancePayment=PaymentRecord & {order_id:string;order_ref:string;customer_label:string;persona_name:string;persona_code?:string;live_room_code?:string;host_name?:string;customer_code?:string;operator_name?:string;wechat_id:string|null;customer_currency:Currency;pendingAmount:string};

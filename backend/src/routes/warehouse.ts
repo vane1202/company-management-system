@@ -74,7 +74,7 @@ async function validateLink(client: PoolClient, bill: Pick<Bill, "id" | "order_i
 
 async function syncCosts(client: PoolClient, orderId: string) {
   await client.query(`UPDATE orders SET
-    custom_product_cost=(SELECT COALESCE(sum(amount_cny),0) FROM order_expenses WHERE order_id=$1 AND voided_at IS NULL AND category IN ('goods','sourcing','accessory','certificate','box','other')),
+    custom_product_cost=(SELECT COALESCE(sum(amount_cny),0) FROM order_expenses WHERE order_id=$1 AND voided_at IS NULL AND category IN ('goods','sourcing','accessory','certificate','box','other','gift')),
     labor_cost=(SELECT COALESCE(sum(amount_cny),0) FROM order_expenses WHERE order_id=$1 AND voided_at IS NULL AND category IN ('labor','design')),
     shipping_cost=(SELECT COALESCE(sum(amount_cny),0) FROM order_expenses WHERE order_id=$1 AND voided_at IS NULL AND category='shipping') WHERE id=$1`, [orderId]);
   await client.query("UPDATE order_details SET version=version+1 WHERE order_id=$1", [orderId]);

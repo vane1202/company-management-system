@@ -43,6 +43,8 @@ type Card = {
   receivedCny?: string | null;
   reason?: string | null;
   charge?: boolean;
+  isPrepayDeduction?: boolean;
+  prepayOverpayCny?: string;
 };
 
 const DEMO_PROOF_CNY = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="420" viewBox="0 0 320 420"><rect width="320" height="420" rx="18" fill="#f3f8f6"/><rect x="20" y="24" width="280" height="72" rx="12" fill="#0e2c27"/><text x="40" y="56" fill="#fff" font-size="16" font-family="sans-serif">客户付款凭证（演练样例）</text><text x="40" y="80" fill="#b7d8ce" font-size="12" font-family="sans-serif">人民币直收 · 微信转账</text><text x="160" y="168" text-anchor="middle" fill="#0e2c27" font-size="34" font-weight="bold" font-family="monospace">¥1,980.00</text><rect x="28" y="210" width="264" height="1" fill="#d7e3df"/><text x="32" y="248" fill="#5d6b66" font-size="14" font-family="sans-serif">付款人：演练客户·已成交</text><text x="32" y="280" fill="#5d6b66" font-size="14" font-family="sans-serif">收款账户：公司微信收款01</text><text x="32" y="312" fill="#5d6b66" font-size="14" font-family="sans-serif">状态：对方已付款，待财务核流水</text></svg>');
@@ -99,7 +101,9 @@ export function PaymentReview({ today, payments, error, onChanged }: {
       verifiedOn: row.verified_on,
       receivedCny: row.received_cny,
       reason: row.verify_reason,
-      charge: !!row.after_sale_charge_id
+      charge: !!row.after_sale_charge_id,
+      isPrepayDeduction: Boolean(row.is_prepay_deduction),
+      prepayOverpayCny: Number(row.prepay_overpay_cny ?? 0) > 0 ? row.prepay_overpay_cny : ""
     }));
     if (!demo) return apiCards;
     const demoCards: Card[] = crm.state.orders.flatMap(order => (order.receipts ?? []).filter(receipt => !receipt.voidedAt).map(receipt => {
@@ -126,7 +130,9 @@ export function PaymentReview({ today, payments, error, onChanged }: {
         verifiedOn: receipt.verifiedOn,
         receivedCny: (order.customerCurrency ?? "CNY") === "CNY" ? centsToYuan(receipt.amountMinor) : null,
         reason: receipt.verifyReason,
-        charge: false
+        charge: Boolean(receipt.afterSaleChargeId),
+        isPrepayDeduction: Boolean(receipt.isPrepayDeduction),
+        prepayOverpayCny: (receipt.prepayOverpayMinor ?? 0) > 0 ? centsToYuan(receipt.prepayOverpayMinor!) : ""
       };
     }));
     return [...demoCards, ...sampleCards, ...apiCards];
@@ -136,9 +142,9 @@ export function PaymentReview({ today, payments, error, onChanged }: {
     if (tab !== "pending" || channel === "all") return true;
     return channel === "cny" ? card.currency === "CNY" && !card.thirdParty : card.currency !== "CNY" || card.thirdParty;
   });
-  const pendingCount = cards.filter(card => card.status === "pending").length;
+  const pendingCount = cards.filter(card => card.status === "pending" && !card.isPrepayDeduction).length;
   const rejectedCount = cards.filter(card => card.status === "rejected").length;
-  const confirmedCny = cards.filter(card => card.status === "confirmed").reduce((sum, card) => sum + (Number(card.verifiedCny || (card.currency === "CNY" && !card.thirdParty ? card.amount : "0")) || 0), 0);
+  const confirmedCny = cards.filter(card => card.status === "confirmed" && !card.isPrepayDeduction).reduce((sum, card) => sum + (Number(card.verifiedCny || (card.currency === "CNY" && !card.thirdParty ? card.amount : "0")) || 0), 0);
   const feeTotal = cards.filter(card => card.status === "confirmed").reduce((sum, card) => sum + (Number(card.feeCny || 0) || 0), 0);
 
   function start(card: Card, next: "confirm" | "reject") {
@@ -208,15 +214,26 @@ export function PaymentReview({ today, payments, error, onChanged }: {
         <div className="pay-review-main">
           <strong className="pay-num">{card.amount} {card.currency}</strong>
           <div className="pay-review-pills">
-            <span>{card.currency === "CNY" && !card.thirdParty ? "\u4eba\u6c11\u5e01\u76f4\u6536" : "\u5916\u5e01\u4e0e\u7b2c\u4e09\u65b9"}</span>
+            {card.isPrepayDeduction ? (
+              <span className="cs-pill-prepay">预存内部抵扣 · 免二次核流水</span>
+            ) : (
+              <span>{card.currency === "CNY" && !card.thirdParty ? "\u4eba\u6c11\u5e01\u76f4\u6536" : "\u5916\u5e01\u4e0e\u7b2c\u4e09\u65b9"}</span>
+            )}
             <span>{card.charge ? "\u552e\u540e\u6b3e" : (purposeText[card.purpose] || "\u6536\u6b3e")}</span>
+            {card.prepayOverpayCny && <span className="cs-pill-overpay pay-num">含多付转预存 ¥{card.prepayOverpayCny}</span>}
           </div>
           <small>{card.date} · {card.channel || "\u8d26\u6237\u5f85\u8865"} · {card.orderRef}</small>
           <small>{card.customer} · {card.operator || "\u5ba2\u670d\u5f85\u8865"}</small>
-          {card.status === "confirmed" && <small className="pay-num">{"\u5b9e\u5230 "}{yuan(card.verifiedCny || card.amount)}{" · \u6263\u70b9 "}{yuan(card.feeCny || "0")}{card.verifiedOn ? " · " + card.verifiedOn : ""}</small>}
+          {card.status === "confirmed" && (
+            card.isPrepayDeduction ? (
+              <small className="pay-num">内部抵扣 {yuan(card.amount)} · 不重复计入新增实收流水</small>
+            ) : (
+              <small className="pay-num">{"\u5b9e\u5230 "}{yuan(card.verifiedCny || card.amount)}{" · \u6263\u70b9 "}{yuan(card.feeCny || "0")}{card.verifiedOn ? " · " + card.verifiedOn : ""}</small>
+            )
+          )}
           {card.status === "rejected" && <small className="pay-reject">{"\u6838\u8d26\u9000\u56de"}{card.reason ? "\uff1a" + card.reason : ""}</small>}
         </div>
-        {card.status === "pending" && <div className="pay-review-actions">
+        {card.status === "pending" && !card.isPrepayDeduction && <div className="pay-review-actions">
           <button type="button" disabled={busy} onClick={() => start(card, "confirm")}>{"\u786e\u8ba4\u5230\u8d26"}</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => start(card, "reject")}>{"\u672a\u5230\u8d26 / \u9000\u56de"}</button>
         </div>}

@@ -303,6 +303,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
              FROM reimbursement_claims
             WHERE status = 'approved'
               AND posted_expense_id IS NULL
+              AND claim_type <> 'gift_purchase'
               AND expense_date BETWEEN $1 AND $2`,
           [trendFrom, period.to]
         )

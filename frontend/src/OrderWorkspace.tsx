@@ -2,7 +2,11 @@ import { AttachmentThumbnail } from "./AttachmentThumbnail";
 import { yuan } from "./dashboardDisplay";
 import { isServiceAccount } from './serviceAccounts';
 import { OrderAfterSales } from "./OrderAfterSales";
+import { DEFAULT_PAYMENT_CHANNEL, PaymentChannelField } from "./PaymentChannelField";
 import { PaymentProofField } from "./PaymentProofField";
+import { ProofLightbox } from "./ProofLightbox";
+import { OrderStatusTags } from "./OrderStatusTagView";
+import { orderRecordFacts } from "./orderStatusTags";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, type Order, type OrderRecord, type User, type CsAccount, type Currency, type Team } from "./api";
 import { toErrorMessage } from "./errors";
@@ -10,7 +14,7 @@ import { resolveImageMime } from "./imageMime";
 import { createRequestGate } from "./requestGate";
 import { toast } from "./Toast";
 import { labelOrderStatus } from "./labels";
-import { currencies, itemKindLabels, purposeLabels, itemPreview, money, cents, submissionKey, defaultBuyingFee, buyingFeeAfterPriceChange, buyingFeeRestored } from "./commerceUi";
+import { currencies, itemKindLabels, purposeLabels, itemPreview, money, cents, submissionKey, newRequestKey, defaultBuyingFee, buyingFeeAfterPriceChange, buyingFeeRestored } from "./commerceUi";
 
 export function Field({label,children}:{label:string;children:ReactNode}){return <label className="row">{label}{children}</label>;}
 function groupedAmount(value: string | number | null | undefined, currency = "CNY") {
@@ -57,7 +61,7 @@ export function OrderWorkspace({today,user,selectedId,onSelectOrder,createOnMoun
 
 }
 
-export type OrderPracticeDraft = {channel:"live"|"private";businessDate:string;performanceTeamId?:string;performanceTeamName?:string;materialCny:string;feeCny:string;customerCurrency:Currency;customerDue:string;materialRef:string;items:{kind:string;materialRef:string;priceCny:string;buyingFeeCny:string}[]};
+export type OrderPracticeDraft = {channel:"live"|"private";businessDate:string;performanceTeamId?:string;performanceTeamName?:string;materialCny:string;feeCny:string;customerCurrency:Currency;customerDue:string;materialRef:string;materialCostCny?:string;cardPhoto?:string;items:{kind:string;materialRef:string;priceCny:string;buyingFeeCny:string}[]};
 export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,registeredRoom,channel,onPractice,customerName,customerPersonaName,customerPersonaCode,practiceTeams,practiceLabel="记入本次演练业绩",customerLeadId,customerLayout=false}:{today:string;operator:string;onSaved:(id:string)=>void;initial?:OrderRecord;previewOnly?:boolean;registeredRoom?:{name:string;host:string};channel?:"live"|"private";onPractice?:(draft:OrderPracticeDraft)=>void;practiceLabel?:string;customerName?:string;customerPersonaName?:string;customerPersonaCode?:string;practiceTeams?:readonly Team[];customerLeadId?:string;customerLayout?:boolean}) {
   const [dealChannel,setDealChannel]=useState<"live"|"private">(initial?.details?.dealChannel??channel??"live");
   const activeChannel=channel??dealChannel;
@@ -99,8 +103,10 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
     ? "请选择开单日期，或等待读取小组"
     : "开单日没有可用的所属小组，请联系管理员分配");
   const [reason,setReason]=useState(""); const [items,setItems]=useState(initial?.items?.map((i,index)=>{const ch=initial?.details?.dealChannel??activeChannel;const auto=defaultBuyingFee(i.price_cny,i.kind,ch);return {kind:i.kind,label:i.label,materialRef:i.material_ref||(index===0?(initial.order.material_lot_no??""):""),priceCny:i.price_cny,buyingFeeCny:i.buying_fee_cny,feeManual:!!auto&&i.buying_fee_cny!==auto,sourcingNoSettle:Boolean(i.sourcing_no_settle),materialCostCny:index===0?(initial.order.material_cost_cny??""):""};})??[freshItem()]),[busy,setBusy]=useState(false),[error,setError]=useState("");const key=useRef(submissionKey());
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [error]);
   const privateDeal=activeChannel==="private";const previews=items.map(i=>itemPreview(i.priceCny,i.kind,privateDeal?"0.00":i.feeManual?i.buyingFeeCny:undefined,activeChannel)),total=previews.every(p=>p!==null)?money(previews.reduce((n,p)=>n+(p?.total??0n),0n)):"—";
-  function practiceDraft(){if(chooseTeam&&!performanceTeamId)return null;let material=0n,fee=0n;if(!items.length)return null;for(const item of items){const price=cents(item.priceCny);const preview=itemPreview(item.priceCny,item.kind,privateDeal?"0.00":item.feeManual?item.buyingFeeCny:undefined,activeChannel);const feeCents=preview?cents(preview.fee):null;if(price===null||feeCents===null)return null;material+=price;fee+=feeCents;}return {channel:activeChannel,businessDate:form.businessDate,performanceTeamId,performanceTeamName:availableTeams.find(team=>team.id===performanceTeamId)?.name,materialCny:money(material),feeCny:money(fee),customerCurrency:form.customerCurrency,customerDue:form.customerDue,materialRef:(items[0]?.materialRef??"").trim().slice(0,64),items:items.map(i=>({kind:i.kind,materialRef:i.materialRef,priceCny:i.priceCny,buyingFeeCny:privateDeal?'0.00':itemPreview(i.priceCny,i.kind,i.feeManual?i.buyingFeeCny:undefined,activeChannel)?.fee??'0.00'}))};}
+  function practiceDraft(){if(chooseTeam&&!performanceTeamId)return null;let material=0n,fee=0n;if(!items.length)return null;for(const item of items){const price=cents(item.priceCny);const preview=itemPreview(item.priceCny,item.kind,privateDeal?"0.00":item.feeManual?item.buyingFeeCny:undefined,activeChannel);const feeCents=preview?cents(preview.fee):null;if(price===null||feeCents===null)return null;material+=price;fee+=feeCents;}return {channel:activeChannel,businessDate:form.businessDate,performanceTeamId,performanceTeamName:availableTeams.find(team=>team.id===performanceTeamId)?.name,materialCny:money(material),feeCny:money(fee),customerCurrency:form.customerCurrency,customerDue:form.customerDue,materialRef:(items[0]?.materialRef??"").trim().slice(0,64),materialCostCny:(items[0]?.materialCostCny??"").trim()||undefined,cardPhoto:photos[0]?.preview||undefined,items:items.map(i=>({kind:i.kind,materialRef:i.materialRef,priceCny:i.priceCny,buyingFeeCny:privateDeal?'0.00':itemPreview(i.priceCny,i.kind,i.feeManual?i.buyingFeeCny:undefined,activeChannel)?.fee??'0.00'}))};}
   const [photos, setPhotos] = useState<({ file: File; preview: string } | null)[]>([]);
   const photoChecks = useRef<symbol[]>([]);
   useEffect(() => () => { photoChecks.current = []; }, []);
@@ -168,7 +174,9 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
       <button type="button" disabled={busy} aria-pressed={activeChannel==="live"} onClick={()=>{if(activeChannel!=="live")switchChannel("live");}}>直播间开单</button>
       <button type="button" disabled={busy} aria-pressed={activeChannel==="private"} onClick={()=>{if(activeChannel!=="private")switchChannel("private");}}>私推成交</button>
     </div>}
-    {DemoOrderBasicFields?<Suspense fallback={<p role="status">正在打开开单信息…</p>}><DemoOrderBasicFields lockedCustomer={customerName} hidePersona={customerLayout&&!initial} channel={activeChannel} fields={form} registeredRoom={activeChannel==="live"?registeredRoom:undefined} personaOptions={personaOptions} personaLoading={personaLoading} today={today} editing={!!initial} onChange={patch=>setForm(current=>({...current,...patch}))}/></Suspense>:<div className="grid two">
+    <div className={customerLayout ? "cs-form-section" : undefined}>
+      {customerLayout && <h3 className="cs-form-section-title">开单信息</h3>}
+      {DemoOrderBasicFields?<Suspense fallback={<p role="status">正在打开开单信息…</p>}><DemoOrderBasicFields lockedCustomer={customerName} hidePersona={customerLayout&&!initial} channel={activeChannel} fields={form} registeredRoom={activeChannel==="live"?registeredRoom:undefined} personaOptions={personaOptions} personaLoading={personaLoading} today={today} editing={!!initial} onChange={patch=>setForm(current=>({...current,...patch}))}/></Suspense>:<div className="grid two">
     {initial&&<Field label="销售方式"><select value={dealChannel} onChange={e=>switchChannel(e.target.value as "live"|"private")}><option value="live">直播间开单（原石默认 10% 代购费）</option><option value="private">客服私推（默认不收代购费）</option></select></Field>}
     {([["businessDate","开单卡日期","date"],["orderRef","订单编号","text"],["personaName","人设 / 主页","select"],["liveRoomCode","直播间编号","select"],["operatorName","经办客服姓名","text"],["customerLabel","客户称呼","text"]] as const).map(([k,label,type])=>{if((k==="orderRef"&&!initial)||((k==="customerLabel"||k==="personaName")&&customerLayout&&!initial))return null;const optional=k==="orderRef"||(activeChannel==="private"&&k==="liveRoomCode");if(k==="personaName"){const current=form.personaName.trim();const names=personaOptions.filter(name=>name!=="无");const hasLegacy=Boolean(current&&current!=="无"&&!names.includes(current));return <Field key={k} label={label}><select aria-label="人设 / 主页" required={activeChannel!=="private"} value={activeChannel==="private"&&current==="无"?"":form.personaName} onChange={e=>setForm({...form,personaName:e.target.value,personaCode:""})}><option value="">{activeChannel==="private"?"无":personaLoading?"正在加载拍剪人设…":personaOptions.length?"请选择人设 / 主页":"暂无拍剪人设记录"}</option>{activeChannel==="live"&&<option value="无">无</option>}{names.map(p=><option key={p} value={p}>{p}</option>)}{hasLegacy&&<option value={current}>{current}（历史记录）</option>}</select></Field>;}if(k==="liveRoomCode"){const current=form.liveRoomCode.trim();const hasLegacy=Boolean(current&&!STANDARD_LIVE_ROOMS.some(r=>r.value===current));return <Field key={k} label={label}><select required={!optional} value={form.liveRoomCode} onChange={e=>{const nextRoom=e.target.value;const matched=STANDARD_LIVE_ROOMS.find(r=>r.value===nextRoom);const nextHost=matched?matched.host:nextRoom?(initial?.details?.hostName??form.hostName):"";setForm({...form,liveRoomCode:nextRoom,hostName:nextHost});}}><option value="">{activeChannel==="private"?"不选（私推可选）":"请选择直播间"}</option>{STANDARD_LIVE_ROOMS.map(r=><option key={r.value} value={r.value}>{r.label}</option>)}{hasLegacy&&<option value={current}>{current}{form.hostName?`（${form.hostName} · 历史记录）`:"（历史记录）"}</option>}</select></Field>;}if(k==="operatorName"){const locked=!initial&&Boolean(operator);return <Field key={k} label={label}><input required maxLength={128} disabled={locked} className={locked?"lead-locked-input":undefined} value={locked?operator:form.operatorName} onChange={e=>{if(!locked)setForm({...form,operatorName:e.target.value});}}/></Field>;}return <Field key={k} label={label}><input required={!optional} maxLength={k==="orderRef"||k==="customerLabel"?64:128} type={type} max={type==="date"?today:undefined} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})}/></Field>;})}
     {chooseTeam&&<Field label="业绩归属小组">
@@ -186,8 +194,9 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
     </select>
     {!availableTeams.length&&<small>{teamNotice}</small>}
   </Field></div>}
+    </div>
 
-        <h3>{customerLayout?"2. 填写商品与金额":"商品明细"}</h3>
+        {!customerLayout&&<h3>商品明细</h3>}
         {items.map((i,index)=>{
           const category = <Field label="商品类别"><select aria-label={`第 ${index+1} 件商品类别`} value={i.kind} onChange={e=>patchItem(index,{kind:e.target.value})}><option value="material">原石</option><option value="finished">成品</option>{i.kind==="service"&&<option value="service">工费 / 镶嵌 / 服务</option>}</select></Field>;
           const materialRef = <Field label="料子编号（可选）"><input aria-label={`第 ${index+1} 件料子编号`} maxLength={128} value={i.materialRef} onChange={e=>setItems(items.map((x,n)=>n===index?{...x,materialRef:e.target.value}:x))}/></Field>;
@@ -195,7 +204,7 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
           const fee = activeChannel!=="private"&&i.kind==="material"?<Field label="代购费（¥）"><input className="num-input" inputMode="decimal" aria-label={`第 ${index+1} 件代购费`} value={i.buyingFeeCny} onChange={e=>{setItems(items.map((x,n)=>n===index?{...x,buyingFeeCny:e.target.value,feeManual:true}:x));}}/>{i.feeManual&&previews[index]?.autoFee!=null&&<button type="button" className="text-action" onClick={()=>setItems(items.map((x,n)=>n===index?{...x,buyingFeeCny:buyingFeeRestored(x.priceCny,x.kind,activeChannel).feeCny,feeManual:false}:x))}>恢复按 10% 计算（{previews[index]?.autoFee}）</button>}</Field>:<Field label="代购费（¥）"><input className="num-input" readOnly tabIndex={-1} aria-label={`第 ${index+1} 件代购费`} value={previews[index]?.fee??""}/></Field>;
           const materialCost = <Field label="本价 / 白条价 (¥)"><input className="num-input" inputMode="decimal" aria-label={`第 ${index+1} 件本价`} value={i.materialCostCny} onChange={e=>setItems(items.map((x,n)=>n===index?{...x,materialCostCny:e.target.value}:x))}/></Field>;
           const screenshot = <Field label={initial?"开单卡截图（补传可选）":"开单卡截图（必填）"}><span className="item-photo"><input aria-label={`第 ${index+1} 件开单卡截图`} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0]??null;e.currentTarget.value="";setItemPhoto(index,file);}}/>{photos[index]&&<><AttachmentThumbnail src={photos[index].preview} alt={`第 ${index+1} 件开单卡截图`}/><button type="button" className="text-action" onClick={()=>setItemPhoto(index,null)}>移除截图</button></>}</span></Field>;
-          return <fieldset className="commerce-item" key={index}><legend>第 {index+1} 件</legend>
+          return <fieldset className="commerce-item" key={index}><legend>{customerLayout?`商品与金额 · 第 ${index+1} 件`:`第 ${index+1} 件`}</legend>
             {initial&&i.kind==="service"&&<Field label="服务 / 加工项目名"><input required maxLength={128} value={i.label} onChange={e=>setItems(items.map((x,n)=>n===index?{...x,label:e.target.value}:x))}/></Field>}
             {customerLayout ? <>
               {index===0 ? <div className="item-pair">{category}<Field label="成交渠道"><select value={activeChannel} disabled={busy} onChange={event=>switchChannel(event.target.value as "live"|"private")}><option value="live">直播间开单</option><option value="private">私推成交</option></select></Field></div> : category}
@@ -210,14 +219,16 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
             {items.length>1&&<div className="commerce-line"><button type="button" className="secondary" onClick={()=>removeItem(index)}>移除此件</button></div>}
           </fieldset>;
         })}
-        <button type="button" className="secondary" disabled={items.length>=50} onClick={()=>setItems([...items,freshItem()])}>＋ 再加一件</button>
-        <div className="grid two">{!customerLayout&&<Field label="与客户约定的付款币种"><CurrencySelect value={form.customerCurrency} onChange={v=>setForm({...form,customerCurrency:v})}/></Field>}{form.customerCurrency!=="CNY"&&<Field label={`约定总应收 · ${currencies[form.customerCurrency]}`}><input required className="num-input" inputMode="decimal" value={form.customerDue} onChange={e=>setForm({...form,customerDue:e.target.value})}/></Field>}</div>
-        {form.customerCurrency!=="CNY"&&<p className="notice order-fx-note">按约定外币计应收，不受结汇汇率影响</p>}
-        <Field label="备注"><textarea maxLength={500} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></Field>
-        {initial&&<><p className="notice">修改明细后，已有照片保留在整笔订单中。</p><Field label="修改原因"><input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></Field></>}
-        {previewOnly&&<p role="status" className="notice">试填预览 · 不写入正式后台</p>}
+        <div className="cs-deal-add-wrap"><button type="button" className="secondary cs-deal-add-btn" disabled={items.length>=50} onClick={()=>setItems([...items,freshItem()])}>＋ 再加一件</button></div>
+        <div className="cs-deal-extra-wrap">
+          <div className="grid two">{!customerLayout&&<Field label="与客户约定的付款币种"><CurrencySelect value={form.customerCurrency} onChange={v=>setForm({...form,customerCurrency:v})}/></Field>}{form.customerCurrency!=="CNY"&&<Field label={`约定总应收 · ${currencies[form.customerCurrency]}`}><input required className="num-input" inputMode="decimal" value={form.customerDue} onChange={e=>setForm({...form,customerDue:e.target.value})}/></Field>}</div>
+          {form.customerCurrency!=="CNY"&&<p className="notice order-fx-note">按约定外币计应收，不受结汇汇率影响</p>}
+          <Field label="备注"><textarea maxLength={500} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></Field>
+          {initial&&<><p className="notice">修改明细后，已有照片保留在整笔订单中。</p><Field label="修改原因"><input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></Field></>}
+          {previewOnly&&<p role="status" className="notice">试填预览 · 不写入正式后台</p>}
+        </div>
       <div className="order-submit-bar">
-        {error&&<p role="alert" className="error">{error}</p>}
+        {error&&<p ref={errorRef} role="alert" className="error">{error}</p>}
         <div className="order-submit-row"><div className="order-submit-total"><span>成交总额</span><strong>{total==="—"?"—":yuan(total)}</strong></div>
         {previewOnly?onPractice&&<button type="button" disabled={chooseTeam&&!performanceTeamId} onClick={event=>{if(customerLayout&&!event.currentTarget.form?.reportValidity())return;const materialSummary=summarizeMaterial(items);if("error" in materialSummary){setError(materialSummary.error);return;}const draft=practiceDraft();if(!draft){setError("请先填写每件商品的开单价");return;}const missingIdx=items.findIndex((_,idx)=>!photos[idx]);if(missingIdx!==-1){setError(`第 ${missingIdx+1} 件商品请先上传开单卡截图（含金额信息与翡翠料子照片）`);return;}try{onPractice(draft);setError("");}catch(cause){setError(toErrorMessage(cause));}}}>确认登记成交</button>:<button disabled={busy||(chooseTeam&&!performanceTeamId)}>{busy?"保存中…":initial?"保存成交更正":"确认登记成交"}</button>}
         </div>
@@ -225,15 +236,16 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
   </form>;
 }
 
-export function OrderDetail({id,today,canFill,canCancel,canDelete,canCorrectRoom,onBack,onDeleted,onRoomCorrected,initialPayment,initialAfterSales=false,backLabel="返回订单列表"}:{initialPayment:boolean;initialAfterSales?:boolean;backLabel?:string;onBack:()=>void;onDeleted:()=>void;onRoomCorrected?:()=>void;id:string;today:string;canFill:boolean;canCancel:boolean;canDelete:boolean;canCorrectRoom:boolean}) {
+export function OrderDetail({id,today,canFill,canCancel,canDelete,canCorrectRoom,onBack,onDeleted,onRoomCorrected,initialPayment,initialAfterSales=false,backLabel="返回订单列表",perfMode=false,customerLeadId,onOpenCustomer,onChanged}:{initialPayment:boolean;initialAfterSales?:boolean;backLabel?:string;onBack:()=>void;onDeleted:()=>void;onRoomCorrected?:()=>void;id:string;today:string;canFill:boolean;canCancel:boolean;canDelete:boolean;canCorrectRoom:boolean;perfMode?:boolean;customerLeadId?:string|null;onOpenCustomer?:(leadId:string)=>void;onChanged?:()=>void}) {
   const [data,setData]=useState<OrderRecord|null>(null),[error,setError]=useState("");
   const [busy,setBusy]=useState(false); const [editing,setEditing]=useState(false);
-  const [payment,setPayment]=useState({paymentDate:today,amount:"",currency:"CNY" as Currency,creditAmount:"",receivedCny:"",allowOverpay:false,purpose:"deposit",channel:"",thirdParty:false,reference:"",note:"",afterSaleChargeId:""});
+  const [payment,setPayment]=useState({paymentDate:today,amount:"",currency:"CNY" as Currency,creditAmount:"",receivedCny:"",allowOverpay:false,purpose:"deposit",channel:DEFAULT_PAYMENT_CHANNEL,thirdParty:false,reference:"",note:"",afterSaleChargeId:""});
   const [payProof,setPayProof]=useState<File|null>(null);
   const [resubmitId,setResubmitId]=useState("");
   const [resubmitForm,setResubmitForm]=useState({amount:"",channel:"",paymentDate:today,reference:""});
   const [resubmitProof,setResubmitProof]=useState<File|null>(null);
   const [payZoom,setPayZoom]=useState("");
+  const [cardZoom,setCardZoom]=useState(-1);
   const [itemId,setItemId]=useState("");
   const [correction,setCorrection]=useState<{path:string;label:string}|null>(null),[reason,setReason]=useState("");
   const [cancellationAction,setCancellationAction]=useState<{path:string;label:string}|null>(null),[cancellationReason,setCancellationReason]=useState('');
@@ -245,6 +257,7 @@ export function OrderDetail({id,today,canFill,canCancel,canDelete,canCorrectRoom
   async function action(fn:()=>Promise<unknown>,success:string){if(busy)return;setBusy(true);setError("");const who=data?`${data.order.order_ref}${data.order.customer_label?`（${data.order.customer_label}）`:""}`:"订单";
     try{await fn();}catch(e){const text=toErrorMessage(e,"保存失败");setError(text);toast.error(`${who}：${text}`);setBusy(false);return;}
     toast.success(`${who}：${success}`);
+    onChanged?.();
     // 保存已成功；刷新失败单独说明，不误报为保存失败。
     try{await load();}catch{setError(REFRESH_AFTER_SAVE_FAILED);toast.error(REFRESH_AFTER_SAVE_FAILED);}finally{setBusy(false);}}
   async function reload(){if(busy)return;setBusy(true);setError("");try{await load();}catch(e){setError(toErrorMessage(e));}finally{setBusy(false);}}
@@ -257,6 +270,7 @@ export function OrderDetail({id,today,canFill,canCancel,canDelete,canCorrectRoom
     try {
       await api.deleteOrderRecord(id, deleteReason);
       toast.success(`${who}：订单已永久删除`);
+      onChanged?.();
       onDeleted();
     } catch (err) {
       const text = toErrorMessage(err, "删除失败");
@@ -266,11 +280,182 @@ export function OrderDetail({id,today,canFill,canCancel,canDelete,canCorrectRoom
     }
   }
   const [tab,setTab]=useState<"items"|"payment"|"cost">(initialAfterSales?"cost":initialPayment?"payment":"items");
+  useEffect(() => {
+    if (!perfMode || !cancellationAction) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || busy) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setCancellationAction(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [perfMode, cancellationAction, busy]);
   if(!data)return error?<section className="card overview-error" role="alert"><p>{error}</p><button type="button" className="secondary" disabled={busy} onClick={()=>void reload()}>{busy?"读取中…":"重新读取"}</button></section>:<section className="card"><p role="status">正在读取订单档案…</p></section>;
 
   const d=data.details,o=data.order;
   const hasPay=!!data.payments?.some(p=>!p.voided_at),hasCharge=!!data.charges?.some(c=>!c.voided_at),canMarkCancel=!!d&&canCancel&&o.historical_team_access!==false&&!o.cancelled&&!['shipped','refunded'].includes(o.status)&&!hasPay&&!hasCharge,canDeleteOrder=canDelete&&o.historical_team_access!==false&&!['shipped','refunded'].includes(o.status)&&!d?.shippedOn&&!(data.payments?.length)&&!(data.expenses?.length)&&!(data.charges?.length),hasCancelExtra=Boolean((d&&(o.cancelled||data.cancellations?.length||cancellationAction))||deleteConfirm),statusHint=d&&!canMarkCancel&&!o.cancelled?(hasCharge?"已有售后追加，不可直接登记跑单":['shipped','refunded'].includes(o.status)?"已发货或退款，不可直接登记跑单":""):"";
   const canChangeRoom=Boolean(canCorrectRoom&&d&&d.dealChannel!=="private"&&o.historical_team_access!==false&&!o.cancelled&&!d.shippedOn&&!["shipped","refunded"].includes(o.status)&&!data.payments?.length&&!data.expenses?.length&&!data.charges?.length);
+  const itemsBlock = <div hidden={tab!=="items"} className="fill-order-panel">
+    <section className="card"><div className="commerce-line"><h2>{perfMode ? "开单卡明细与原图" : "开单卡明细与原图"}</h2>{canFill&&!o.cancelled&&!data.charges?.length&&!data.payments?.some(p=>!p.voided_at)&&!["shipped","refunded"].includes(o.status)&&<button className="secondary" disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"收起修改":"更正成交"}</button>}</div>{editing&&<CreateOrder key={d?.version ?? 0} today={today} operator={d?.operatorName ?? ""} initial={data} onSaved={()=>{setEditing(false);void action(async()=>{try{const fresh=await load();setPayment(p=>({...p,currency:fresh.details!.customerCurrency,thirdParty:fresh.details!.customerCurrency!=="CNY"}));}catch{/* 更正已保存；刷新失败由 action 随后的刷新单独提示 */}},"成交已更正，已保留修改记录");}}/>}<div className="commerce-list order-items-list">{data.items?.map(i=><article key={i.id} className="commerce-record order-item-card"><div className="order-item-line"><strong>{i.label}{i.sourcing_no_settle&&<span className="order-ph-pill">接待 (PH)</span>}</strong><b>{i.kind==="service"?"服务费":isDemo?"开单价":"料价"} {groupedAmount(i.price_cny)}</b></div><div className="order-item-line order-item-sub"><small>{i.material_ref||"未填料号"} · {itemKindLabels[i.kind]??i.kind} · {isDemo?"代购费":"服务费"} {groupedAmount(i.buying_fee_cny)}</small>{canFill&&!o.cancelled&&i.kind!=="service"&&<button type="button" className="text-action" disabled={busy} onClick={()=>void action(()=>api.orderAction(id,`items/${i.id}/sourcing-status`,{sourcingNoSettle:!i.sourcing_no_settle}),i.sourcing_no_settle?`已取消「${i.label}」接待（PH）标记`:`已将「${i.label}」标为接待（PH）`)}>{i.sourcing_no_settle?"取消接待 (PH)":"标为接待 (PH)"}</button>}</div></article>)}</div>
+    <div className="order-cost-bar" aria-label="料子本钱"><span>本价（白条价）{o.material_lot_no&&<small>料号 {o.material_lot_no}</small>}{o.cancelled&&<small>已跑单，不计入本价成本</small>}</span><b>{o.material_cost_cny!=null?groupedAmount(o.material_cost_cny):"未登记"}</b></div>
+    <div className="order-photo-divider" />
+    <div className="order-photo-grid">{(()=>{const cardShots=(data.attachments ?? []).filter(a => (a.kind ?? "card") === "card");return cardShots.map((a, idx) => <button key={a.id} type="button" className="cs-card-photo-btn" onClick={() => setCardZoom(idx)} title={a.filename} aria-label={`查看开单卡原图：${a.filename}`}><AttachmentThumbnail src={`/api/order-records/${id}/attachments/${a.id}`} alt={`订单留底：${a.filename}`}/></button>);})()}{canFill&&<label className="order-photo-add">＋ 上传原图<input disabled={busy} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;if(file.size>8*1024*1024){setError("每张照片最多8MB");toast.error(`${o.order_ref}：照片未上传，每张照片最多8MB`);return;}void action(()=>api.uploadOrderPhoto(id,file,itemId),"照片已留存");}}/></label>}</div>
+    <ProofLightbox open={cardZoom>=0} title="开单卡原图" subtitle={`${o.order_ref} · ${o.customer_label||"客户"}`} shots={(data.attachments ?? []).filter(a => (a.kind ?? "card") === "card").map(a => ({ src: `/api/order-records/${id}/attachments/${a.id}`, name: a.filename, href: `/api/order-records/${id}/attachments/${a.id}` }))} index={cardZoom} onIndex={setCardZoom} onClose={() => setCardZoom(-1)} />
+    {canFill&&<Field label="关联商品"><select className="order-charge-select" value={itemId} onChange={e=>setItemId(e.target.value)}><option value="">整笔订单</option>{data.items?.map(i=><option value={i.id} key={i.id}>{i.label} {i.material_ref}</option>)}</select></Field>}
+    </section>
+    {perfMode && customerLeadId && onOpenCustomer && (
+      <button type="button" className="secondary cs-od-customer-btn" onClick={() => onOpenCustomer(customerLeadId)}>查看客户档案</button>
+    )}
+  </div>;
+  const remainingDueStr = (() => {
+    if (!d) return "0.00";
+    if (payment.afterSaleChargeId) {
+      const ch = data.charges?.find(c => c.id === payment.afterSaleChargeId);
+      if (ch) {
+        const linkedPaid = (data.payments ?? [])
+          .filter(p => !p.voided_at && p.verify_status !== "rejected" && p.after_sale_charge_id === ch.id)
+          .reduce((sum, p) => sum + (cents(p.credit_amount) ?? 0n), 0n);
+        const rem = (cents(ch.customer_amount) ?? 0n) - linkedPaid;
+        return money(rem > 0n ? rem : 0n);
+      }
+    }
+    return data.balance ?? "0.00";
+  })();
+  const remainingCents = cents(remainingDueStr) ?? 0n;
+  const enteredCreditCents = cents((payment.currency === d?.customerCurrency ? payment.amount : payment.creditAmount).trim()) ?? 0n;
+  const overpayCents = remainingCents >= 0n && enteredCreditCents > remainingCents ? enteredCreditCents - remainingCents : 0n;
+  const prepayBalanceText = data.customerPrepayBalance ?? "0.00";
+  const prepayAvailCents = cents(prepayBalanceText) ?? 0n;
+  const orderBalanceCents = cents(data.balance ?? "0.00") ?? 0n;
+  const canUsePrepay = Boolean(canFill && d && !o.cancelled && o.status !== "refunded" && prepayAvailCents > 0n && orderBalanceCents > 0n);
+
+  const paymentBlock = <div hidden={tab!=="payment"} className="fill-order-panel">
+    <section className="card"><h2>客户付款记录</h2>{!data.payments?.length&&<p className="notice">尚未登记收款。</p>}{data.payments?.map(p=>{const charge=p.after_sale_charge_id?(data.charges?.find(c=>c.id===p.after_sale_charge_id)?.label??"历史售后"):"";const hideConvert=p.currency==="CNY"&&d?.customerCurrency==="CNY"&&Number(p.credit_amount)===Number(p.amount)&&(p.received_cny==null||Number(p.received_cny)===Number(p.amount));const proofSrc=p.proof_id?`/api/order-records/${id}/attachments/${p.proof_id}`:"";return <article key={p.id} className={`commerce-record order-pay-card ${p.voided_at?"commerce-void":""}`}><div className="order-pay-top"><div className="order-pay-main"><strong className="pay-num">{groupedAmount(p.amount, p.currency)}</strong><span className="order-pill">{purposeLabels[p.purpose]||p.purpose}</span><span className="order-pill is-muted">{charge?`售后：${charge}`:"原开单款"}</span>{p.is_prepay_deduction?<span className="order-pill cs-pill-prepay">预存内部抵扣 · 免二次核流水</span>:<> {!p.voided_at&&p.verify_status==="pending"&&<span className="order-pill is-muted">待财务核账</span>}{!p.voided_at&&(p.verify_status==="confirmed"||!p.verify_status)&&<span className="order-pill">已到账</span>}{!p.voided_at&&p.verify_status==="rejected"&&<span className="order-pill pay-pill-reject">核账退回</span>}</>}{Number(p.prepay_overpay_cny??0)>0&&<span className="order-pill cs-pill-overpay pay-num">含转预存 ¥{p.prepay_overpay_cny}</span>}</div>{canFill&&!p.voided_at&&<button className="secondary order-pay-fix" disabled={busy} onClick={()=>{setCorrection({path:`payments/${p.id}/void`,label:"作废收款"});setReason("");}}>{p.verify_status==="rejected"?"作废":"纠错"}</button>}</div><small className="order-pay-meta pay-num">{p.payment_date} · {p.channel} · {p.is_prepay_deduction?"客户预存余额抵扣":p.third_party?"第三方代收":"直接到账"}</small>{!hideConvert&&d&&<small className="order-pay-meta pay-num">抵扣 {groupedAmount(p.credit_amount, d.customerCurrency)}{p.received_cny!=null?` · 折合 ${groupedAmount(p.received_cny)}`:""}</small>}{p.third_party&&<small className="order-pay-meta pay-num">已结算原币 {p.settled_amount} {p.currency}</small>}{p.reference&&<small className="order-pay-meta">流水：{p.reference}</small>}{proofSrc&&<div className="pay-proof-row"><button type="button" className="ship-proof-mini" onClick={()=>setPayZoom(proofSrc)} aria-label="查看付款凭证"><AttachmentThumbnail src={proofSrc} alt=""/></button><button type="button" className="text-action" onClick={()=>setPayZoom(proofSrc)}>查看付款凭证</button></div>}{p.verify_status==="rejected"&&!p.voided_at&&<div className="pay-reject-box"><small className="pay-reject">退回原因：{p.verify_reason || "请核对付款金额与凭证"}</small>{canFill&&<button type="button" className="text-action cs-resubmit-btn" onClick={()=>{setResubmitId(p.id);setResubmitForm({amount:p.amount,channel:p.channel,paymentDate:p.payment_date,reference:p.reference||""});setResubmitProof(null);}}>修改并重提</button>}</div>}{p.voided_at&&<small className="order-pay-meta">已作废：{p.void_reason}</small>}</article>;})}{resubmitId&&<form className="card pay-resubmit-form" onSubmit={e=>{e.preventDefault();const target=data.payments?.find(x=>x.id===resubmitId);void action(async()=>{const trimmedChannel=resubmitForm.channel.trim();if(!trimmedChannel)throw new Error("请选择或填写付款方式 / 账户");let proofAttachmentId="";if(resubmitProof){const uploaded=await api.uploadOrderPhoto(id,resubmitProof,"","payment_proof");proofAttachmentId=uploaded.id;}else if(!target?.proof_id){throw new Error("请先上传客户付款凭证截图");}await api.orderAction(id,`payments/${resubmitId}/resubmit`,{...resubmitForm,channel:trimmedChannel,...(proofAttachmentId?{proofAttachmentId}:{})});setResubmitId("");setResubmitProof(null);},"已重新提交，等待财务核账");}}><h3>修改并重新提交核账</h3><div className="grid two"><Field label="付款日期"><input required className="pay-num" type="date" min={o.business_date} max={today} value={resubmitForm.paymentDate} onChange={e=>setResubmitForm({...resubmitForm,paymentDate:e.target.value})}/></Field><Field label="收款金额"><input required className="pay-num" inputMode="decimal" value={resubmitForm.amount} onChange={e=>setResubmitForm({...resubmitForm,amount:e.target.value})}/></Field><PaymentChannelField label="付款方式 / 账户" value={resubmitForm.channel} disabled={busy} onChange={channel=>setResubmitForm({...resubmitForm,channel})}/><Field label="收款流水号（可选）"><input maxLength={128} value={resubmitForm.reference} onChange={e=>setResubmitForm({...resubmitForm,reference:e.target.value})}/></Field></div><PaymentProofField file={resubmitProof} remoteUrl={data.payments?.find(x=>x.id===resubmitId)?.proof_id?`/api/order-records/${id}/attachments/${data.payments?.find(x=>x.id===resubmitId)?.proof_id}`:""} disabled={busy} onChange={setResubmitProof}/><div className="actions"><button disabled={busy}>{busy?"提交中…":"重新提交核账"}</button><button type="button" className="secondary" onClick={()=>{setResubmitId("");setResubmitProof(null);}}>取消</button></div></form>}{canFill&&!o.cancelled&&d&&<details className="order-pay-entry" open={initialPayment||perfMode||undefined}><summary>＋ 更新客户付款进度</summary><div className="cs-pay-balance-bar"><span>剩余尾款 <strong className="pay-num">{groupedAmount(data.balance, d.customerCurrency)}</strong></span>{canUsePrepay&&<button type="button" className="secondary cs-prepay-deduct-btn pay-num" disabled={busy} onClick={()=>void action(async()=>{await api.prepayDeduct(id,{paymentDate:today,afterSaleChargeId:payment.afterSaleChargeId||undefined,requestKey:newRequestKey()});},`已用客户预存余额抵扣本单尾款（可用 ¥${prepayBalanceText}）`)}>使用客户预存余额抵扣（可用 ¥{prepayBalanceText}）</button>}</div><form onSubmit={e=>{e.preventDefault();const trimmedChannel=payment.channel.trim();if(!trimmedChannel){setError("请选择或填写付款方式 / 账户");toast.error("请选择或填写付款方式 / 账户");return;}if(!payProof){setError("请先上传客户付款凭证截图");toast.error("请先上传客户付款凭证截图");return;}const overpayToPrepay=overpayCents>0n;const body={...payment,channel:trimmedChannel,thirdParty:payment.currency!=="CNY"||payment.thirdParty,allowOverpay:payment.allowOverpay||overpayToPrepay,overpayToPrepay};void action(async()=>{const uploaded=await api.uploadOrderPhoto(id,payProof,"","payment_proof");const saved=await api.orderAction(id,"payments",{...body,proofAttachmentId:uploaded.id,requestKey:paymentKey.current(body)});paymentKey.current=submissionKey();setPayProof(null);setPayment(p=>({...p,amount:"",creditAmount:"",receivedCny:"",channel:DEFAULT_PAYMENT_CHANNEL,allowOverpay:false,reference:"",note:""}));return saved;},overpayToPrepay?`客户收款 ${body.amount} ${body.currency} 已登记，多付部分已立即转入客户预存余额`:`客户收款 ${body.amount} ${body.currency} 已登记，待财务核账`);}}><div className="grid two"><Field label="本笔收款归属"><select className="order-charge-select" value={payment.afterSaleChargeId} onChange={e=>setPayment({...payment,afterSaleChargeId:e.target.value})}><option value="">原开单款／历史未分类</option>{data.charges?.filter(c=>!c.voided_at).map(c=><option key={c.id} value={c.id}>{d.customerCurrency==="CNY"?`售后：${c.label}（¥${Number(c.customer_amount).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})}）`:`售后：${c.label}（${c.customer_amount} ${d.customerCurrency}）`}</option>)}</select></Field><Field label="实际付款日期"><input required className="pay-num" type="date" min={o.business_date} max={today} value={payment.paymentDate} onChange={e=>setPayment({...payment,paymentDate:e.target.value})}/></Field><Field label="付款性质"><select value={payment.purpose} onChange={e=>setPayment({...payment,purpose:e.target.value})}>{Object.entries(purposeLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field><Field label="付款币种"><CurrencySelect value={payment.currency} onChange={v=>setPayment({...payment,currency:v,thirdParty:v!=="CNY"})}/></Field><Field label={`本次收到 · ${currencies[payment.currency]}`}><input required className="pay-num" inputMode="decimal" value={payment.amount} onChange={e=>setPayment({...payment,amount:e.target.value})}/></Field>{payment.currency!==d.customerCurrency&&<Field label={`双方认可抵扣应收 · ${currencies[d.customerCurrency]}`}><input required className="pay-num" inputMode="decimal" value={payment.creditAmount} onChange={e=>setPayment({...payment,creditAmount:e.target.value})}/></Field>}<Field label="折合实收人民币（¥，可选）"><input className="pay-num" inputMode="decimal" placeholder="外币收款可填实际折合人民币" value={payment.receivedCny} onChange={e=>setPayment({...payment,receivedCny:e.target.value})}/></Field><PaymentChannelField label="付款方式 / 账户" value={payment.channel} disabled={busy} onChange={channel=>setPayment({...payment,channel})}/><Field label="收款流水号（建议填写，防重复）"><input maxLength={128} value={payment.reference} onChange={e=>setPayment({...payment,reference:e.target.value})}/></Field>{payment.currency==="CNY"&&<Field label="资金去向"><select value={payment.thirdParty?"third":"direct"} onChange={e=>setPayment({...payment,thirdParty:e.target.value==="third"})}><option value="direct">直接到账公司人民币账户</option><option value="third">由第三方代收，尚待结算</option></select></Field>}<Field label="备注"><input maxLength={500} value={payment.note} onChange={e=>setPayment({...payment,note:e.target.value})}/></Field></div>{overpayCents>0n&&<div className="cs-overpay-banner" role="status">检测到多付 <strong className="pay-num">{groupedAmount(money(overpayCents), d.customerCurrency)}</strong>：提交后将结清本单尾款并立即转入客户预存余额（完整实收金额与凭证照常提交财务核流水）。</div>}<PaymentProofField file={payProof} disabled={busy} onChange={setPayProof}/><label className="commerce-check"><input type="checkbox" checked={payment.allowOverpay||overpayCents>0n} disabled={overpayCents>0n} onChange={e=>setPayment({...payment,allowOverpay:e.target.checked})}/> 允许超额收款（多付自动转客户预存余额）</label><button disabled={busy}>{busy?"保存中…":overpayCents>0n?"提交并将多付转入预存":"保存付款进度"}</button></form></details>}<ProofLightbox open={Boolean(payZoom)} title="客户付款凭证" subtitle={`${o.order_ref} · ${o.customer_label||"客户"}`} shots={payZoom ? [{ src: payZoom, name: "客户付款凭证", href: payZoom }] : []} index={0} onClose={() => setPayZoom("")} /></section>
+  </div>;
+
+  if (perfMode) {
+    const balanceNum = Number(data.balance ?? 0);
+    return (
+      <div className="commerce-workspace fill-order-detail cs-perf-order-detail">
+        <header className="cs-od-topbar">
+          <button type="button" className="secondary cs-od-back" onClick={onBack}>
+            <span aria-hidden="true">‹</span>
+            <span>{backLabel.replace(/^←\s*/, "")}</span>
+          </button>
+          <h2 className="cs-od-pc-title">{data.legacy || !d ? "历史订单" : "订单详情"}</h2>
+          <div className="cs-od-topbar-actions">
+            <button type="button" className="secondary cs-od-refresh" disabled={busy} onClick={() => void reload()}>↻ 刷新</button>
+            <button type="button" className="secondary cs-od-close-pc" onClick={onBack}>返回个人业绩</button>
+          </div>
+        </header>
+        <div className="cs-od-heading">
+          <h2>{data.legacy || !d ? "历史订单" : "订单详情"}</h2>
+          <p className="cs-od-sub">{o.customer_label || "历史订单"} · {o.order_ref}</p>
+        </div>
+        {error && <p role="alert" className="error">{error}</p>}
+        {data.legacy || !d ? (
+          <div className="cs-od-legacy-wrap">
+            <section className="card cs-od-legacy-card">
+              <div className="cs-od-legacy-top">
+                <span className="cs-od-readonly-pill">只读</span>
+                {o.cancelled && <span className="order-tag tone-void">已跑单</span>}
+              </div>
+              <div className="cs-od-legacy-amount">
+                <small>订单合计</small>
+                <strong>{yuan(o.amount)}</strong>
+              </div>
+              <p className="cs-od-legacy-meta">{o.business_date} · {o.wechat_id || o.display_name}</p>
+              <p className="cs-od-legacy-note">历史单仅保留订单摘要。</p>
+              <p className="hint">商品成本 ¥{o.custom_product_cost} · 工费 ¥{o.labor_cost} · 运费 ¥{o.shipping_cost}</p>
+            </section>
+            {customerLeadId && onOpenCustomer && (
+              <button type="button" className="secondary cs-od-customer-btn" onClick={() => onOpenCustomer(customerLeadId)}>查看客户档案</button>
+            )}
+            <button type="button" className="secondary cs-od-back-full" onClick={onBack}>返回个人业绩</button>
+          </div>
+        ) : (
+          <>
+            <section className="card cs-od-summary-card">
+              <div className="cs-od-summary-top">
+                <OrderStatusTags facts={orderRecordFacts(data)} />
+                <div className="cs-od-summary-actions">
+                  {canChangeRoom && (
+                    <button type="button" className="secondary cs-od-action-sm" disabled={busy} onClick={() => { setDeleteConfirm(false); setCancellationAction(null); setRoomCorrection({ room: "", reason: "", version: d.version }); }}>更正直播间</button>
+                  )}
+                  {canMarkCancel && (
+                    <button type="button" className="secondary cs-od-action-danger" disabled={busy} onClick={() => { setRoomCorrection(null); setDeleteConfirm(false); setCancellationReason(""); setCancellationAction({ path: "cancellations", label: "登记跑单" }); }}>登记跑单</button>
+                  )}
+                </div>
+              </div>
+              <div className="cs-od-funds">
+                <div>
+                  <small>订单合计</small>
+                  <strong>{groupedAmount(d.customerDue, d.customerCurrency)}</strong>
+                </div>
+                <div>
+                  <small>客户已付</small>
+                  <strong>{groupedAmount(data.paid, d.customerCurrency)}</strong>
+                </div>
+                <div className={balanceNum > 0 && !o.cancelled ? "is-amber" : undefined}>
+                  <small>{Number(data.paid ?? 0) > 0 ? "待补尾款" : "待付款"}</small>
+                  <strong>{groupedAmount(o.cancelled ? "0.00" : data.balance, d.customerCurrency)}</strong>
+                </div>
+              </div>
+              {statusHint && <small className="order-status-hint">{statusHint}</small>}
+              {o.cancelled && <p className="notice">此单已从 {o.business_date} 的营业额中冲抵，不再按未付尾款催收。</p>}
+              {data.cancellations?.map(c => (
+                <article key={c.id} className="commerce-record cs-od-cancel-log">
+                  <span>
+                    <strong>{c.voided_at ? "跑单已撤销" : "跑单冲抵"} · ¥ {c.base_amount_cny}</strong>
+                    <small>原因：{c.reason}</small>
+                  </span>
+                  {canCancel && o.historical_team_access !== false && !c.voided_at && (
+                    <button type="button" className="secondary" disabled={busy} onClick={() => { setRoomCorrection(null); setCancellationReason(""); setCancellationAction({ path: `cancellations/${c.id}/void`, label: "撤销跑单" }); }}>撤销跑单</button>
+                  )}
+                </article>
+              ))}
+              {roomCorrection && canChangeRoom && (
+                <form className="order-hero-cancel-area" onSubmit={e => { e.preventDefault(); void action(async () => { await api.orderAction(id, "live-room", { liveRoomCode: roomCorrection.room, reason: roomCorrection.reason, version: roomCorrection.version }); setRoomCorrection(null); onRoomCorrected?.(); }, "直播间已更正"); }}>
+                  <h3>更正直播间</h3>
+                  <div className="grid two">
+                    <Field label="更正为"><select required value={roomCorrection.room} onChange={e => setRoomCorrection({ ...roomCorrection, room: e.target.value })}><option value="">请选择直播间</option>{STANDARD_LIVE_ROOMS.filter(r => r.value !== d.liveRoomCode || r.host !== d.hostName).map(r => <option key={r.value} value={r.value}>{r.label}</option>)}</select></Field>
+                    <Field label="更正原因"><input required maxLength={500} value={roomCorrection.reason} onChange={e => setRoomCorrection({ ...roomCorrection, reason: e.target.value })} /></Field>
+                  </div>
+                  <div className="actions"><button disabled={busy || !roomCorrection.reason.trim() || !roomCorrection.room}>保存更正</button><button type="button" className="secondary" disabled={busy} onClick={() => setRoomCorrection(null)}>取消</button></div>
+                </form>
+              )}
+            </section>
+            <nav className="order-detail-tabs cs-od-tabs" aria-label="订单详情页签">
+              {([["items", "明细与原图"], ["payment", "收款与尾款"], ["cost", "售后与费用"]] as const).map(([key, label]) => (
+                <button type="button" className="secondary" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>
+              ))}
+            </nav>
+            {itemsBlock}
+            {paymentBlock}
+            <div hidden={tab !== "cost"} className="fill-order-panel">
+              <OrderAfterSales data={data} today={today} canFill={canFill && !o.cancelled} busy={busy} action={action} />
+            </div>
+            {correction && <section className="card commerce-correction"><h2>{correction.label}</h2><p>用于纠正登记错误，会保留原记录与原因。</p><form onSubmit={e => { e.preventDefault(); void action(async () => { await api.orderAction(id, correction.path, { reason }); setCorrection(null); }, `${correction.label}已保存，原记录保留`); }}><Field label="纠错原因"><input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></Field><div className="commerce-line"><button disabled={busy}>{busy ? "保存中…" : "确认作废"}</button><button type="button" className="secondary" onClick={() => setCorrection(null)}>取消</button></div></form></section>}
+            {cancellationAction && (
+              <div className="cs-cancel-sheet-backdrop" role="dialog" aria-modal="true" aria-label={cancellationAction.label} onClick={e => { if (e.target === e.currentTarget && !busy) setCancellationAction(null); }}>
+                <form className="cs-cancel-sheet cs-cancel-order-form" onSubmit={e => { e.preventDefault(); void action(async () => { await api.orderAction(id, cancellationAction.path, { version: d.version, reason: cancellationReason }); setCancellationAction(null); }, `${cancellationAction.label}已保存，原开单日营业额已重新计算`); }}>
+                  <span className="cs-date-sheet-handle" aria-hidden="true" />
+                  <h3>确认{cancellationAction.label}？</h3>
+                  <p className="cs-cancel-sub">{o.customer_label || "客户"} · {o.order_ref}</p>
+                  <Field label="登记原因"><input required maxLength={500} placeholder="请输入跑单原因" value={cancellationReason} onChange={e => setCancellationReason(e.target.value)} /></Field>
+                  <div className="cs-cancel-actions">
+                    <button type="button" className="secondary" disabled={busy} onClick={() => setCancellationAction(null)}>取消</button>
+                    <button type="submit" className="cs-cancel-confirm-btn" disabled={busy || !cancellationReason.trim()}>{busy ? "提交中…" : `确认${cancellationAction.label}`}</button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
   return <div className="commerce-workspace fill-order-detail"><div className="commerce-line order-detail-topbar"><button type="button" className="secondary" onClick={onBack}>← {backLabel}</button><p className="fill-status">{o.cancelled?"已跑单":labelOrderStatus(o.status)}{d?.dealChannel==="private"?" · 客服私推":""}{d?.projectLine?` · ${d.projectLine}`:""}{o.performance_team_name?` · 业绩归属 ${o.performance_team_name}`:""}</p><button type="button" className="secondary" disabled={busy} onClick={()=>void reload()}>刷新</button></div><header className="card order-hero-card"><div className="order-hero-top"><p className="order-hero-ref">{o.order_ref} · {o.business_date}</p>{d&&<span className={`order-hero-status ${o.cancelled?"is-cancelled":""}`}><span className={`order-status-dot ${o.cancelled?"is-cancelled":""}`} aria-hidden="true"/>开单状态 · {o.cancelled?"已跑单":"正常"}</span>}</div><div className="order-hero-split"><div className="order-hero-main"><h1>{o.customer_label||"历史订单"}</h1><strong className="order-hero-amount">{yuan(o.amount)}<small>订单合计（含追加）</small></strong></div><div className="order-hero-tags">{d?<><span className="order-meta-chip">人设：{d.personaName||"待补"}</span><span className="order-meta-chip">{d.dealChannel==="private"?"客服私推":`${d.liveRoomCode||"直播间待补"}${d.hostName?`（${d.hostName}）`:""}`}</span><span className="order-meta-chip">客服：{d.operatorName||"待补"}</span></>:<span className="order-meta-chip">经办：{o.wechat_id||o.display_name}</span>}</div></div><div className="order-hero-actions">{canChangeRoom&&d&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setDeleteConfirm(false);setCancellationAction(null);setRoomCorrection({room:"",reason:"",version:d.version});}}>更正直播间</button>}{canMarkCancel?<button type="button" className="secondary order-hero-cancel-btn" disabled={busy} onClick={()=>{setRoomCorrection(null);setDeleteConfirm(false);setCancellationReason('');setCancellationAction({path:'cancellations',label:'登记跑单'});}}>登记跑单</button>:statusHint?<small className="order-status-hint">{statusHint}</small>:null}{canDeleteOrder&&<button type="button" className="secondary order-hero-cancel-btn order-hero-delete-btn" disabled={busy} onClick={()=>{setRoomCorrection(null);setCancellationAction(null);setDeleteReason('');setDeleteConfirm(true);}}>删除订单</button>}</div>{roomCorrection&&canChangeRoom&&d&&<form className="order-hero-cancel-area" onSubmit={e=>{
       e.preventDefault();
       void action(async()=>{
@@ -301,13 +486,12 @@ export function OrderDetail({id,today,canFill,canCancel,canDelete,canCorrectRoom
     <section className="card"><div className="commerce-line"><h2>开单卡明细与原图</h2>{canFill&&!o.cancelled&&!data.charges?.length&&!data.payments?.some(p=>!p.voided_at)&&!["shipped","refunded"].includes(o.status)&&<button className="secondary" disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"收起修改":"更正成交"}</button>}</div>{editing&&<CreateOrder key={d.version} today={today} operator={d.operatorName} initial={data} onSaved={()=>{setEditing(false);void action(async()=>{try{const fresh=await load();setPayment(p=>({...p,currency:fresh.details!.customerCurrency,thirdParty:fresh.details!.customerCurrency!=="CNY"}));}catch{/* 更正已保存；刷新失败由 action 随后的刷新单独提示 */}},"成交已更正，已保留修改记录");}}/>}<div className="commerce-list order-items-list">{data.items?.map(i=><article key={i.id} className="commerce-record order-item-card"><div className="order-item-line"><strong>{i.label}{i.sourcing_no_settle&&<span className="order-ph-pill">接待 (PH)</span>}</strong><b>{i.kind==="service"?"服务费":isDemo?"开单价":"料价"} {groupedAmount(i.price_cny)}</b></div><div className="order-item-line order-item-sub"><small>{i.material_ref||"未填料号"} · {itemKindLabels[i.kind]??i.kind} · {isDemo?"代购费":"服务费"} {groupedAmount(i.buying_fee_cny)}</small>{canFill&&!o.cancelled&&i.kind!=="service"&&<button type="button" className="text-action" disabled={busy} onClick={()=>void action(()=>api.orderAction(id,`items/${i.id}/sourcing-status`,{sourcingNoSettle:!i.sourcing_no_settle}),i.sourcing_no_settle?`已取消「${i.label}」接待（PH）标记`:`已将「${i.label}」标为接待（PH）`)}>{i.sourcing_no_settle?"取消接待 (PH)":"标为接待 (PH)"}</button>}</div></article>)}</div>
     <div className="order-cost-bar" aria-label="料子本钱"><span>本价（白条价）{o.material_lot_no&&<small>料号 {o.material_lot_no}</small>}{o.cancelled&&<small>已跑单，不计入本价成本</small>}</span><b>{o.material_cost_cny!=null?groupedAmount(o.material_cost_cny):"未登记"}</b></div>
     <div className="order-photo-divider" />
-    <div className="order-photo-grid">{(data.attachments ?? []).filter(a => (a.kind ?? "card") === "card").map(a => <a key={a.id} href={`/api/order-records/${id}/attachments/${a.id}`} target="_blank" rel="noreferrer" title={a.filename}><AttachmentThumbnail src={`/api/order-records/${id}/attachments/${a.id}`} alt={`订单留底：${a.filename}`}/></a>)}{canFill&&<label className="order-photo-add">＋ 上传原图<input disabled={busy} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;if(file.size>8*1024*1024){setError("每张照片最多8MB");toast.error(`${o.order_ref}：照片未上传，每张照片最多8MB`);return;}void action(()=>api.uploadOrderPhoto(id,file,itemId),"照片已留存");}}/></label>}</div>
+    <div className="order-photo-grid">{(()=>{const cardShots=(data.attachments ?? []).filter(a => (a.kind ?? "card") === "card");return cardShots.map((a, idx) => <button key={a.id} type="button" className="cs-card-photo-btn" onClick={() => setCardZoom(idx)} title={a.filename} aria-label={`查看开单卡原图：${a.filename}`}><AttachmentThumbnail src={`/api/order-records/${id}/attachments/${a.id}`} alt={`订单留底：${a.filename}`}/></button>);})()}{canFill&&<label className="order-photo-add">＋ 上传原图<input disabled={busy} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;if(file.size>8*1024*1024){setError("每张照片最多8MB");toast.error(`${o.order_ref}：照片未上传，每张照片最多8MB`);return;}void action(()=>api.uploadOrderPhoto(id,file,itemId),"照片已留存");}}/></label>}</div>
+    <ProofLightbox open={cardZoom>=0} title="开单卡原图" subtitle={`${o.order_ref} · ${o.customer_label||"客户"}`} shots={(data.attachments ?? []).filter(a => (a.kind ?? "card") === "card").map(a => ({ src: `/api/order-records/${id}/attachments/${a.id}`, name: a.filename, href: `/api/order-records/${id}/attachments/${a.id}` }))} index={cardZoom} onIndex={setCardZoom} onClose={() => setCardZoom(-1)} />
     {canFill&&<Field label="关联商品"><select className="order-charge-select" value={itemId} onChange={e=>setItemId(e.target.value)}><option value="">整笔订单</option>{data.items?.map(i=><option value={i.id} key={i.id}>{i.label} {i.material_ref}</option>)}</select></Field>}
     </section>
     </div>
-    <div hidden={tab!=="payment"} className="fill-order-panel">
-    <section className="card"><h2>客户付款</h2>{!data.payments?.length&&<p className="notice">尚未登记收款。</p>}{data.payments?.map(p=>{const charge=p.after_sale_charge_id?(data.charges?.find(c=>c.id===p.after_sale_charge_id)?.label??"历史售后"):"";const hideConvert=p.currency==="CNY"&&d.customerCurrency==="CNY"&&Number(p.credit_amount)===Number(p.amount)&&(p.received_cny==null||Number(p.received_cny)===Number(p.amount));const proofSrc=p.proof_id?`/api/order-records/${id}/attachments/${p.proof_id}`:"";return <article key={p.id} className={`commerce-record order-pay-card ${p.voided_at?"commerce-void":""}`}><div className="order-pay-top"><div className="order-pay-main"><strong className="pay-num">{groupedAmount(p.amount, p.currency)}</strong><span className="order-pill">{purposeLabels[p.purpose]||p.purpose}</span><span className="order-pill is-muted">{charge?`售后：${charge}`:"原开单款"}</span>{!p.voided_at&&p.verify_status==="pending"&&<span className="order-pill is-muted">待财务核账</span>}{!p.voided_at&&(p.verify_status==="confirmed"||!p.verify_status)&&<span className="order-pill">已到账</span>}{!p.voided_at&&p.verify_status==="rejected"&&<span className="order-pill pay-pill-reject">核账退回</span>}</div>{canFill&&!p.voided_at&&<button className="secondary order-pay-fix" disabled={busy} onClick={()=>{setCorrection({path:`payments/${p.id}/void`,label:"作废收款"});setReason("");}}>{p.verify_status==="rejected"?"作废":"纠错"}</button>}</div><small className="order-pay-meta pay-num">{p.payment_date} · {p.channel} · {p.third_party?"第三方代收":"直接到账"}</small>{!hideConvert&&<small className="order-pay-meta pay-num">抵扣 {groupedAmount(p.credit_amount, d.customerCurrency)}{p.received_cny!=null?` · 折合 ${groupedAmount(p.received_cny)}`:""}</small>}{p.third_party&&<small className="order-pay-meta pay-num">已结算原币 {p.settled_amount} {p.currency}</small>}{p.reference&&<small className="order-pay-meta">流水：{p.reference}</small>}{proofSrc&&<div className="pay-proof-row"><button type="button" className="ship-proof-mini" onClick={()=>setPayZoom(proofSrc)} aria-label="查看付款凭证"><AttachmentThumbnail src={proofSrc} alt=""/></button><button type="button" className="text-action" onClick={()=>setPayZoom(proofSrc)}>查看付款凭证</button></div>}{p.verify_status==="rejected"&&!p.voided_at&&<div className="pay-reject-box"><small className="pay-reject">核账退回{p.verify_reason?`：${p.verify_reason}`:""}</small>{canFill&&<button type="button" className="text-action" onClick={()=>{setResubmitId(p.id);setResubmitForm({amount:p.amount,channel:p.channel,paymentDate:p.payment_date,reference:p.reference||""});setResubmitProof(null);}}>修改凭证/金额后重新提交</button>}</div>}{p.voided_at&&<small className="order-pay-meta">已作废：{p.void_reason}</small>}</article>;})}{resubmitId&&<form className="card pay-resubmit-form" onSubmit={e=>{e.preventDefault();const target=data.payments?.find(x=>x.id===resubmitId);void action(async()=>{let proofAttachmentId="";if(resubmitProof){const uploaded=await api.uploadOrderPhoto(id,resubmitProof,"","payment_proof");proofAttachmentId=uploaded.id;}else if(!target?.proof_id){throw new Error("请先上传客户付款凭证截图");}await api.orderAction(id,`payments/${resubmitId}/resubmit`,{...resubmitForm,...(proofAttachmentId?{proofAttachmentId}:{})});setResubmitId("");setResubmitProof(null);},"已重新提交，等待财务核账");}}><h3>修改并重新提交核账</h3><div className="grid two"><Field label="付款日期"><input required className="pay-num" type="date" min={o.business_date} max={today} value={resubmitForm.paymentDate} onChange={e=>setResubmitForm({...resubmitForm,paymentDate:e.target.value})}/></Field><Field label="收款金额"><input required className="pay-num" inputMode="decimal" value={resubmitForm.amount} onChange={e=>setResubmitForm({...resubmitForm,amount:e.target.value})}/></Field><Field label="收款账户 / 第三方名称"><input required maxLength={128} value={resubmitForm.channel} onChange={e=>setResubmitForm({...resubmitForm,channel:e.target.value})}/></Field><Field label="收款流水号（可选）"><input maxLength={128} value={resubmitForm.reference} onChange={e=>setResubmitForm({...resubmitForm,reference:e.target.value})}/></Field></div><PaymentProofField file={resubmitProof} remoteUrl={data.payments?.find(x=>x.id===resubmitId)?.proof_id?`/api/order-records/${id}/attachments/${data.payments?.find(x=>x.id===resubmitId)?.proof_id}`:""} disabled={busy} onChange={setResubmitProof}/><div className="actions"><button disabled={busy}>{busy?"提交中…":"重新提交核账"}</button><button type="button" className="secondary" onClick={()=>{setResubmitId("");setResubmitProof(null);}}>取消</button></div></form>}{canFill&&!o.cancelled&&<details className="order-pay-entry" open={initialPayment||undefined}><summary>＋ 登记定金 / 尾款</summary><form onSubmit={e=>{e.preventDefault();if(!payProof){setError("请先上传客户付款凭证截图");toast.error("请先上传客户付款凭证截图");return;}const body={...payment,thirdParty:payment.currency!=="CNY"||payment.thirdParty};void action(async()=>{const uploaded=await api.uploadOrderPhoto(id,payProof,"","payment_proof");await api.orderAction(id,"payments",{...body,proofAttachmentId:uploaded.id,requestKey:paymentKey.current(body)});paymentKey.current=submissionKey();setPayProof(null);setPayment(p=>({...p,amount:"",creditAmount:"",receivedCny:"",allowOverpay:false,reference:"",note:""}));},`客户收款 ${body.amount} ${body.currency} 已登记，待财务核账`);}}><div className="grid two"><Field label="本笔收款归属"><select className="order-charge-select" value={payment.afterSaleChargeId} onChange={e=>setPayment({...payment,afterSaleChargeId:e.target.value})}><option value="">原开单款／历史未分类</option>{data.charges?.filter(c=>!c.voided_at).map(c=><option key={c.id} value={c.id}>{d.customerCurrency==="CNY"?`售后：${c.label}（¥${Number(c.customer_amount).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})}）`:`售后：${c.label}（${c.customer_amount} ${d.customerCurrency}）`}</option>)}</select></Field><Field label="实际付款日期"><input required className="pay-num" type="date" min={o.business_date} max={today} value={payment.paymentDate} onChange={e=>setPayment({...payment,paymentDate:e.target.value})}/></Field><Field label="付款性质"><select value={payment.purpose} onChange={e=>setPayment({...payment,purpose:e.target.value})}>{Object.entries(purposeLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field><Field label="付款币种"><CurrencySelect value={payment.currency} onChange={v=>setPayment({...payment,currency:v,thirdParty:v!=="CNY"})}/></Field><Field label={`本次收到 · ${currencies[payment.currency]}`}><input required className="pay-num" inputMode="decimal" value={payment.amount} onChange={e=>setPayment({...payment,amount:e.target.value})}/></Field>{payment.currency!==d.customerCurrency&&<Field label={`双方认可抵扣应收 · ${currencies[d.customerCurrency]}`}><input required className="pay-num" inputMode="decimal" value={payment.creditAmount} onChange={e=>setPayment({...payment,creditAmount:e.target.value})}/></Field>}<Field label="折合实收人民币（¥，可选）"><input className="pay-num" inputMode="decimal" placeholder="外币收款可填实际折合人民币" value={payment.receivedCny} onChange={e=>setPayment({...payment,receivedCny:e.target.value})}/></Field><Field label="收款账户 / 第三方名称"><input required maxLength={128} value={payment.channel} onChange={e=>setPayment({...payment,channel:e.target.value})}/></Field><Field label="收款流水号（建议填写，防重复）"><input maxLength={128} value={payment.reference} onChange={e=>setPayment({...payment,reference:e.target.value})}/></Field>{payment.currency==="CNY"&&<Field label="资金去向"><select value={payment.thirdParty?"third":"direct"} onChange={e=>setPayment({...payment,thirdParty:e.target.value==="third"})}><option value="direct">直接到账公司人民币账户</option><option value="third">由第三方代收，尚待结算</option></select></Field>}<Field label="备注"><input maxLength={500} value={payment.note} onChange={e=>setPayment({...payment,note:e.target.value})}/></Field></div><PaymentProofField file={payProof} disabled={busy} onChange={setPayProof}/><label className="commerce-check"><input type="checkbox" checked={payment.allowOverpay} onChange={e=>setPayment({...payment,allowOverpay:e.target.checked})}/> 允许超额收款（如汇差、多付或小费）</label><button disabled={busy}>{busy?"保存中…":"保存本次收款"}</button></form></details>}{payZoom&&<div className="ship-proof-viewer" role="dialog" onClick={()=>setPayZoom("")}><img src={payZoom} alt=""/></div>}</section>
-    </div>
+    {paymentBlock}
     <div hidden={tab!=="cost"} className="fill-order-panel">
     <OrderAfterSales data={data} today={today} canFill={canFill&&!o.cancelled} busy={busy} action={action} />
     </div>
