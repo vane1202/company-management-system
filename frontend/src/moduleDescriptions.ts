@@ -3,6 +3,7 @@ export const MODULE_DESCRIPTIONS: Record<string, string> = {
   ops: "运营每日广告消耗、咨询量、点击率与账户余额快照填报。",
   editor: "拍剪师每日拍摄、剪辑、交付运营与成片库存快照填报。",
   orders: "直播间与私推开单登记、客户收款、发货及售后费用归集。",
+  csDailyExport: "在客户档案与个人业绩展示「生成日报」并一键复制发微信群，过渡期后可随时停用。",
 };
 
 export function moduleDescription(key: string): string {

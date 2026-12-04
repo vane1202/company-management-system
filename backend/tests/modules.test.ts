@@ -62,4 +62,11 @@ describe("module administration", () => {
   it("fails closed for corrupt persisted configuration", () => {
     expect(() => parseModuleConfig('{"version":1,"modules":{"ops":"false"}}')).toThrow();
   });
+  it("defaults the daily export on for older configs and saves it independently", async () => {
+    expect(parseModuleConfig('{"version":2,"modules":{"fans":false,"ops":true,"editor":true,"orders":true}}').modules).toMatchObject({ fans: false, csDailyExport: true });
+    const { app } = fixture();
+    await request(app).put("/modules").send({ version: 0, modules: { csDailyExport: false } }).expect(200);
+    const current = await request(app).get("/modules").expect(200);
+    expect(current.body.modules).toMatchObject({ fans: true, orders: true, csDailyExport: false });
+  });
 });

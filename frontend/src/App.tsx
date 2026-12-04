@@ -124,8 +124,33 @@ export function App() {
   }
 
   useEffect(() => {
-    if (user) api.modules().then((data) => setModules(data.modules)).catch((err) => setError(toErrorMessage(err, "加载模块配置失败")));
-  }, [user?.id]);
+    if (!user) return;
+    let active = true;
+    let pending = false;
+    function refreshModules() {
+      if (pending) return;
+      pending = true;
+      api.modules().then((data) => {
+        if (active) setModules(data.modules);
+      }).catch((err) => {
+        if (active && user?.role !== "cs") setError(toErrorMessage(err, "加载模块配置失败"));
+      }).finally(() => { pending = false; });
+    }
+    function refreshVisible() {
+      if (document.visibilityState === "visible") refreshModules();
+    }
+    refreshModules();
+    if (user.role !== "cs") return () => { active = false; };
+    const timer = window.setInterval(refreshVisible, 5000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    window.addEventListener("focus", refreshVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      window.removeEventListener("focus", refreshVisible);
+    };
+  }, [user?.id, user?.role]);
 
   useEffect(() => {
     if (user?.role !== "ops") {
@@ -186,12 +211,14 @@ export function App() {
     return <ChangePassword user={user} onDone={() => setUser({ ...user, mustChangePassword: false })} />;
   }
 
-  if (DemoCustomerFill && user.role === "cs") return <Suspense fallback={<p role="status">正在打开客服填报…</p>}><DemoCustomerFill today={today} /></Suspense>;
+  const dailyReportEnabled = modules !== null && modules.csDailyExport !== false;
+  if (DemoCustomerFill && user.role === "cs") return <Suspense fallback={<p role="status">正在打开客服填报…</p>}><DemoCustomerFill today={today} dailyReportEnabled={dailyReportEnabled} /></Suspense>;
   if (user.role === "cs") {
     return (
       <CsWorkbench
         today={today}
         user={user}
+        dailyReportEnabled={dailyReportEnabled}
         onLogout={logout}
         onDeviceActivated={hydrateUser}
       />

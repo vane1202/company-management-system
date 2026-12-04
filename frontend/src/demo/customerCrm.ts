@@ -74,6 +74,8 @@ export type CrmOrder = {
   performanceTeamId?: string;
   performanceTeamName?: string;
   channel: "live" | "private";
+  personaName?: string;
+  note?: string;
   materialCents: number;
   feeCents: number;
   cancelled: boolean;
@@ -123,6 +125,8 @@ export type CrmReceipt = {
 };
 
 export type CrmOrderDraft = {
+  personaName?: string;
+  note?: string;
   businessDate: string;
   performanceTeamId?: string;
   performanceTeamName?: string;
@@ -612,7 +616,7 @@ function addOrder(state: CrmState, action: Extract<CrmAction, { type: "addOrder"
     label: item.label || (item.kind === "finished" ? "翡翠成品" : item.kind === "service" ? "工费 / 服务" : "翡翠原石")
   }));
   const order: CrmOrder = { id: orderId, customerId: customer.id, employeeId: customer.employeeId, employeeName: customer.employeeName, businessDate: action.businessDate, performanceTeamId: action.performanceTeamId, performanceTeamName: action.performanceTeamName, channel: action.channel, materialCents: material, feeCents: action.channel === "private" ? 0 : fee, cancelled: false, customerCurrency: currency, customerDueMinor: due, materialRef: action.materialRef?.trim().slice(0, 128), materialCostCny: action.materialCostCny?.trim() || undefined, cardPhotos: action.cardPhoto ? [action.cardPhoto] : [], items, receipts: [] };
-  return { ...state, orders: [...state.orders, order] };
+  return { ...state, orders: [...state.orders, { ...order, personaName: action.personaName, note: action.note }] };
 }
 
 function pickPrimaryMergeOrder(orders: CrmOrder[]): CrmOrder {

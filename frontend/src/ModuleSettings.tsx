@@ -8,10 +8,10 @@ export function ModuleSettings({ onError, onChange }: { onError: (value: string)
   const [pending, setPending] = useState(false);
   async function load() { const next = await api.modules(); setConfig(next); onChange(next.modules); }
   useEffect(() => { load().catch((err) => onError(toErrorMessage(err))); }, []);
-  return <section className="card"><div className="commerce-line"><h2>模块管理</h2><button type="button" disabled={pending} className="secondary" onClick={() => load().catch((err) => onError(toErrorMessage(err)))}>刷新</button></div><p className="notice">停用后隐藏填报入口并禁止业务写入，历史数据和审核记录保留。人员、权限和本配置入口保持可用。</p>
-    {config && <form onSubmit={async (event) => {
+  return <section className="card"><div className="commerce-line"><h2>模块管理</h2><button type="button" disabled={pending} className="secondary" onClick={() => load().catch((err) => onError(toErrorMessage(err)))}>刷新</button></div><p className="notice">停用填报模块会隐藏相应入口并禁止写入。客服日报导出开关只控制生成与复制日报。</p>
+    {config && <form className="module-settings-form" onSubmit={async (event) => {
       event.preventDefault(); if (pending) return; setPending(true);
-      try { const next = await api.saveModules(config.version, config.modules); setConfig(next); onChange(next.modules); onError(""); const off = Object.entries(next.modules).filter(([, on]) => !on).map(([key]) => next.labels[key] ?? key); toast.success(`模块配置已保存（${off.length ? `停用：${off.join("、")}` : "全部启用"}），历史记录未删除。`); }
+      try { const next = await api.saveModules(config.version, config.modules); setConfig(next); onChange(next.modules); window.dispatchEvent(new CustomEvent("cms:modules-saved", { detail: next })); onError(""); const off = Object.entries(next.modules).filter(([, on]) => !on).map(([key]) => next.labels[key] ?? key); toast.success(`模块配置已保存（${off.length ? `停用：${off.join("、")}` : "全部启用"}），历史记录未删除。`); }
       catch (err) { const text = toErrorMessage(err, "保存失败"); onError(text); toast.error(`模块配置未保存：${text}`); }
       finally { setPending(false); }
     }}>

@@ -1,5 +1,6 @@
 import { isServiceAccount } from './serviceAccounts';
 import { useEffect, useState, type ReactNode } from "react";
+import type { api } from "./api";
 import type { Page } from "./access";
 import { DashboardIcon } from "./DashboardIcon";
 import { reportingOverview } from "./dashboardOverview";
@@ -43,6 +44,14 @@ export function AdminHome({ onNavigate }: { onNavigate: Navigate }) {
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
   const refresh = () => setTick(value => value + 1);
+  useEffect(() => {
+    function updateModules(event: Event) {
+      const value = (event as CustomEvent<Awaited<ReturnType<typeof api.modules>>>).detail;
+      setData(current => current ? { ...current, modules: { status: "fulfilled", value } } : current);
+    }
+    window.addEventListener("cms:modules-saved", updateModules);
+    return () => window.removeEventListener("cms:modules-saved", updateModules);
+  }, []);
   useEffect(() => {
     let active = true; setLoading(true);
     loadAdminHome().then(result => { if (active) setData(result); }).finally(() => { if (active) setLoading(false); });

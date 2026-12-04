@@ -25,6 +25,8 @@ import DemoLeadForm from "./DemoLeadForm";
 import { FollowupQuickPills, LeadAutoDatesBar } from "../LeadFollowupFields";
 import { applyNeedSummaryChange, applyStageChange, deriveInitialStage, finalizeFollowupDates, FOLLOWUP_STAGE_OPTIONS, type FollowupStage } from "../leadFollowupModel";
 import { loadServiceDirectory, type FillAccount } from "./serviceDirectory";
+import { CsDailyReportButton } from "../CsDailyReportDialog";
+import { demoFanDailyReport, demoOrderDailyReport } from "./csDailyReportDemo";
 import { effectiveOrderCents, type CrmOrder, centsToYuan, customerPrepayBalanceMinor, customerStatus, customerTags, invalidReasons, latestCustomerReview, resolveOrderShippedOn, validOrderCount, useCustomerCrm, type CrmActor, type CrmCustomer, type SpendTier } from "./customerCrm";
 import CrmOrderHistory from "./CrmOrderHistory";
 import { MergeShipDrawer } from "../MergeShipDrawer";
@@ -69,7 +71,7 @@ function demoCommissionEstimate(orders: CrmOrder[], month: string, employeeName:
   return { amount: estimate.cents === null ? null : (estimate.cents/100).toFixed(2), pendingCount: estimate.pendingCount, welfareCents: estimate.welfareCents };
 }
 
-export default function CustomerFillWorkspace({ today }: { today: string }) {
+export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { today: string; dailyReportEnabled: boolean }) {
   const crm = useCustomerCrm(today);
   const [page, setPage] = useState<CsFillPage>(() => csFillPageFromPath(window.location.pathname));
   const [accounts, setAccounts] = useState<FillAccount[]>([]);
@@ -81,7 +83,15 @@ export default function CustomerFillWorkspace({ today }: { today: string }) {
   const [customerId, setCustomerId] = useState("");
   const [perfOrderId, setPerfOrderId] = useState("");
   const [shippingTick, setShippingTick] = useState(0);
-  const [checkins, setCheckins] = useState<string[]>([]);
+  const [checkins, setCheckins] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("cms-demo-zero-checkins") ?? "[]");
+      return Array.isArray(saved) ? saved.filter((key): key is string => typeof key === "string") : [];
+    } catch { return []; }
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem("cms-demo-zero-checkins", JSON.stringify(checkins)); } catch { /* keep the current demo state */ }
+  }, [checkins]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
@@ -452,7 +462,11 @@ export default function CustomerFillWorkspace({ today }: { today: string }) {
             <button type="button" className="secondary cs-archive-refresh-desktop" onClick={refreshArchive}>
               <span aria-hidden="true">↻</span> 刷新
             </button>
-            <button type="button" className="cs-archive-primary-btn" disabled={!selected} onClick={openLeadSheet}>＋ 登记新客资</button>
+            <div className="cs-archive-action-pair">
+              {dailyReportEnabled && <CsDailyReportButton kind="fans" today={today} generate={date =>
+                demoFanDailyReport(date, actor, crm.state, selected, checkins.includes(date + ":" + actor.employeeId))} />}
+              <button type="button" className="cs-archive-primary-btn" disabled={!selected} onClick={openLeadSheet}>＋ 登记新客资</button>
+            </div>
           </ZeroFanCheckin>
         </div>
       </div>
@@ -465,7 +479,7 @@ export default function CustomerFillWorkspace({ today }: { today: string }) {
     {actor && page === "leads" && customer && <CustomerDetail key={customer.id} today={today} customer={customer} actor={actor} crm={crm} account={selected} backLabel={detailReturnRef.current?.page === "home" ? "首页" : detailReturnRef.current?.page === "performance" ? "个人业绩" : "客户档案"} onBack={closeDemoCustomerDetail} onMessage={setNotice} />}
     {actor && page === "invalid" && <DemoCustomerRows people={mine.filter(row => confirmed.has(row.id))} state={crm.state} today={today} onRefresh={refreshInvalid} invalid />}
     {page === "reimbursements" && <ReimbursementWorkspace today={today} mode="staff" />}
-    {actor && page === "performance" && <Performance today={today} actor={actor} crm={crm} account={selected} customers={mine} shippingTick={shippingTick} onCustomerBook={() => navigate("leads")} onOpenOrder={openPerfOrder} onRefresh={refreshPerformance} />}
+    {actor && page === "performance" && <Performance today={today} actor={actor} crm={crm} account={selected} customers={mine} dailyReportEnabled={dailyReportEnabled} shippingTick={shippingTick} onCustomerBook={() => navigate("leads")} onOpenOrder={openPerfOrder} onRefresh={refreshPerformance} />}
     {actor && page === "performance" && perfOrder && (
       <div className="cs-perf-detail-layer">
         <div className="cs-perf-detail-backdrop" aria-hidden="true" onClick={closePerfOrder} />
@@ -1049,7 +1063,7 @@ function InvalidRequest({ hasDeal, onSubmit }: { hasDeal: boolean; onSubmit: (re
   </>;
 }
 
-function Performance({ today, actor, crm, account, customers, shippingTick = 0, onCustomerBook, onOpenOrder, onRefresh }: { today: string; actor: CrmActor; crm: ReturnType<typeof useCustomerCrm>; account?: FillAccount; customers: CrmCustomer[]; shippingTick?: number; onCustomerBook: () => void; onOpenOrder: (orderId: string) => void; onRefresh?: () => Promise<void> }) {
+function Performance({ today, actor, crm, account, customers, dailyReportEnabled, shippingTick = 0, onCustomerBook, onOpenOrder, onRefresh }: { today: string; actor: CrmActor; crm: ReturnType<typeof useCustomerCrm>; account?: FillAccount; customers: CrmCustomer[]; dailyReportEnabled: boolean; shippingTick?: number; onCustomerBook: () => void; onOpenOrder: (orderId: string) => void; onRefresh?: () => Promise<void> }) {
   const { state } = crm;
   const employeeId = actor.employeeId;
   const selectable = customers
@@ -1102,6 +1116,8 @@ function Performance({ today, actor, crm, account, customers, shippingTick = 0, 
           <button type="button" className="secondary cs-perf-refresh-desktop" disabled={refreshing} onClick={() => void handleRefresh()}>
             <span aria-hidden="true">↻</span> 刷新
           </button>
+          {dailyReportEnabled && <CsDailyReportButton kind="orders" today={today} generate={(date, includeCosts) =>
+            demoOrderDailyReport(date, includeCosts, actor, crm.state)} />}
           <div className="cs-perf-create">
             <CustomerOrderDrawer
               triggerRef={createBtnRef}

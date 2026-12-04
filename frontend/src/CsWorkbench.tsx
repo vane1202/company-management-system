@@ -13,6 +13,8 @@ import { apiOrderFacts, classifyOrderStatus, matchesStatusFilter, type StatusFil
 import { LeadWorkspace } from "./LeadWorkspace";
 import { Field, OrderDetail } from "./OrderWorkspace";
 import { CsCustomerBook } from "./CsCustomerBook";
+import { CsDailyReportButton } from "./CsDailyReportDialog";
+import { loadFanDailyReport, loadOrderDailyReport } from "./csDailyReportLive";
 import { CsFillOverview } from "./CsFillOverview";
 import { leadApi, type PersonalFillOverview, type PersonalFanPreset, type PersonalFans } from "./leadApi";
 import { PeriodToolbar, type StandardPreset } from "./PeriodToolbar";
@@ -25,11 +27,13 @@ import "./demo/role-workbenches.css";
 export function CsWorkbench({
   today,
   user,
+  dailyReportEnabled,
   onLogout,
   onDeviceActivated
 }: {
   today: string;
   user: User;
+  dailyReportEnabled: boolean;
   onLogout: () => void;
   onDeviceActivated: (user: User) => void | Promise<void>;
 }) {
@@ -254,12 +258,14 @@ export function CsWorkbench({
         {page==="home"&&<PersonalHome today={today} revision={orderRevision + homeRevision} onQuickLead={openQuickLeadFromHome} onQuickDeal={() => homeDealBtnRef.current?.click()}/>}
         {page==="leads"&&<LeadWorkspace today={today} editable hideHeader={archiveDetailOpen} autoOpenCreate={leadCreateTick} onFormClosed={handleLeadFormClosed}
           platform={selectedAccount?.platform ?? user.servicePlatform} defaultOperatorName={user.displayName}
+          dailyReportAction={dailyReportEnabled && <CsDailyReportButton kind="fans" today={today} generate={date =>
+            loadFanDailyReport(date, user.displayName, selectedAccount?.platform ?? user.servicePlatform, selectedAccount?.wechatId ?? user.serviceAccountLabel ?? user.wechatId)} />}
           directory={(onEdit,revision,onRefresh)=><CsCustomerBook today={today} user={user} revision={revision}
             orderRevision={orderRevision} initialCustomerId={pendingLeadId} onInitialCustomerHandled={() => setPendingLeadId("")}
             onEdit={onEdit} onRefresh={onRefresh} onDetailChange={setArchiveDetailOpen} onOrder={(id,tab)=>openOrderDetail(id,tab,"leads")}/>}/>}
         {page==="invalid"&&<CsCustomerBook invalid today={today} user={user}/>}
         {isEmployeeAccount&&page==="reimbursements"&&<ReimbursementWorkspace today={today} mode="staff"/>}
-        {page==="performance"&&<CsPersonalPerformance today={today} operator={user.displayName} orderRevision={orderRevision} onCustomerBook={()=>navigate("leads")} onOpenOrder={order=>openOrderDetail(order.id,undefined,"performance",order.customerLeadId)}/>}
+        {page==="performance"&&<CsPersonalPerformance today={today} operator={user.displayName} dailyReportEnabled={dailyReportEnabled} orderRevision={orderRevision} onCustomerBook={()=>navigate("leads")} onOpenOrder={order=>openOrderDetail(order.id,undefined,"performance",order.customerLeadId)}/>}
       </div>
       <CustomerOrderDrawer hideTrigger triggerRef={homeDealBtnRef} today={today} operator={user.displayName} onCustomerBook={() => navigate("leads")} onSaved={() => { setOrderRevision(value => value + 1); setHomeRevision(value => value + 1); }} />
       {detail&&detail.from==="performance"&&(
@@ -321,12 +327,14 @@ function PersonalHome({today, revision, onQuickLead, onQuickDeal}:{today:string;
 function CsPersonalPerformance({
   today,
   operator,
+  dailyReportEnabled,
   orderRevision,
   onCustomerBook,
   onOpenOrder
 }: {
   today: string;
   operator: string;
+  dailyReportEnabled: boolean;
   orderRevision: number;
   onCustomerBook: () => void;
   onOpenOrder: (order: Order) => void;
@@ -373,6 +381,8 @@ function CsPersonalPerformance({
           <button type="button" className="secondary cs-perf-refresh-desktop" disabled={loading} onClick={() => void load()}>
             <span aria-hidden="true">↻</span> 刷新
           </button>
+          {dailyReportEnabled && <CsDailyReportButton kind="orders" today={today} generate={(date, includeCosts) =>
+            loadOrderDailyReport(date, includeCosts, operator)} />}
           <div className="cs-perf-create">
             <CustomerOrderDrawer
               triggerRef={createBtnRef}

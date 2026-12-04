@@ -1186,11 +1186,31 @@
         return json({id:order.id});
       }catch{return json({error:"演示更正无法保存"},400);}
     }
-    if(!["GET","HEAD"].includes(method))return json({error:"这是公开只读演示，不保存任何修改。请在正式后台操作。"},403);
+    if(!["GET","HEAD"].includes(method)&&!(path==="/api/modules"&&method==="PUT"))return json({error:"这是公开只读演示，不保存任何修改。请在正式后台操作。"},403);
     if(path==='/api/demo/service-directory')return ['cs','cs_supervisor'].includes(role)?json(currentDirectory()||{enabled:false}):json({error:'当前身份不能查看接待账号名册'},403);
     if(path==='/api/demo/report-history')return reportHistory(q);
     if(path==="/api/assessment/foundation"){if(!window.CmsAssessmentFoundation)return json({error:"考核数据基础未加载"},503);const view=window.CmsAssessmentFoundation.present({role,today,accounts:visibleAccounts().map((a)=>({id:a.id,holderName:a.holderName,teamId:a.teamId,teamName:a.teamName})),orders:orders.filter((o)=>o.dealChannel!=='private').map((o)=>({id:o.id,accountId:o.userId,businessDate:o.businessDate,customerLabel:o.customerLabel,cancelled:!!o.cancelled,status:o.status}))});if(view&&role==='ops'){view.invalid=[];view.sourceAds=[];view.note="广告户与客资来源的负责关系待补，暂不计算个人范围的无效粉汇总。";}if(view)view.privateSales=orders.filter((o)=>o.dealChannel==='private').map((o)=>({id:o.id,businessDate:o.businessDate,operatorName:o.operatorName||'',customerLabel:o.customerLabel,amount:bookingAmount(o),cancelled:!!o.cancelled}));return view?json(view):json({error:"当前身份不能查看考核数据基础"},403);}
-    if(path==="/api/modules")return json({version:1,modules:{fans:true,ops:true,editor:true,orders:true},labels:{fans:"客服加粉",ops:"运营投放",editor:"拍剪",orders:"订单"}});
+    if(path==="/api/modules"){
+      const labels={fans:"客服加粉",ops:"运营投放",editor:"拍剪日报",orders:"订单",csDailyExport:"客服日报导出"};
+      const key="cms-demo-business-modules-v1";
+      let saved;
+      try{saved=JSON.parse(window.sessionStorage.getItem(key)||"null");}catch{}
+      const modules=Object.fromEntries(Object.keys(labels).map(name=>[name,saved?.modules?.[name]!==false]));
+      const version=saved?.version??1;
+      if(method==="GET"||method==="HEAD")return json({version,modules,labels});
+      if(method==="PUT"){
+        if(role!=="admin")return json({error:"仅后台管理员可配置模块"},403);
+        try{
+          const input=JSON.parse(options.body||"{}");
+          if(input.version!==version)return json({error:"配置已更新，请刷新后重试"},409);
+          const changes=Object.entries(input.modules??{});
+          if(!changes.length||changes.some(([name,value])=>!Object.hasOwn(labels,name)||typeof value!=="boolean"))return json({error:"模块配置无效"},400);
+          const next={version:version+1,modules:{...modules,...input.modules}};
+          window.sessionStorage.setItem(key,JSON.stringify(next));
+          return json({...next,labels});
+        }catch{return json({error:"模块配置保存失败"},400);}
+      }
+    }
     if(role==='warehouse')return json({error:'Warehouse access is limited to settlement bills'},403);
     if(role==='cs'&&!["/api/cs-accounts","/api/order-records/persona-options"].includes(path))return json({error:"客服填报演示仅提供虚构账号选择与本页试填，不开放管理数据"},403);
     if(role==='editor')return json({error:"拍剪填报演示仅提供预置姓名选择与本页试填，不开放管理数据"},403);
@@ -1306,7 +1326,7 @@
     const disableWrites=()=>{
       // This form records fictional leads in the current browser session only.
       const localLeadForm = ".cs-lead-create-drawer .cs-demo-lead-form";
-      document.querySelectorAll("form").forEach((form)=>{if(form.matches(localLeadForm)||form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.as-cost-form,.admin-team-form,.admin-team-edit,.cs-login-form,.cs-followup-drawer form,.cs-invalid-sheet form,.cs-date-sheet-form,.cs-demo-pay-form,.pay-resubmit-form,.cs-cancel-order-form,.cs-reim-filter-form,.cs-reim-team-form,.cs-reim-rebind-form,.pay-review-form,.cs-merge-ship-form,.cs-unship-form,.cs-gift-form,.cs-gift-void-form,.cs-aftersales-charge-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
+      document.querySelectorAll("form").forEach((form)=>{if(form.matches(localLeadForm)||form.matches(".module-settings-form")||form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.as-cost-form,.admin-team-form,.admin-team-edit,.cs-login-form,.cs-followup-drawer form,.cs-invalid-sheet form,.cs-date-sheet-form,.cs-demo-pay-form,.pay-resubmit-form,.cs-cancel-order-form,.cs-reim-filter-form,.cs-reim-team-form,.cs-reim-rebind-form,.pay-review-form,.cs-merge-ship-form,.cs-unship-form,.cs-gift-form,.cs-gift-void-form,.cs-aftersales-charge-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
       document.querySelectorAll("button").forEach((button)=>{if(/^(确认重新发码|停用|启用|停用账号|启用账号)$/.test(button.textContent.trim())){button.disabled=true;button.title="公开只读演示，不保存修改";}});
     };
     new MutationObserver(disableWrites).observe(document.getElementById("root"),{childList:true,subtree:true});

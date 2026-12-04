@@ -9,7 +9,7 @@ import { isBossOrAdmin } from "../users.js";
 export function createModulesRouter(db: Pool): Router {
   const router = Router();
   router.get("/", async (_req, res, next) => {
-    try { res.json({ ...await loadModuleConfig(db), labels: MODULES }); }
+    try { res.set("Cache-Control", "private, no-store").json({ ...await loadModuleConfig(db), labels: MODULES }); }
     catch (error) { next(error); }
   });
   router.put("/", async (req, res, next) => {

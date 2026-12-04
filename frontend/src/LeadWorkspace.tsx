@@ -15,7 +15,7 @@ const DemoLeadAnalysis=import.meta.env.MODE==='demo'?lazy(()=>import('./demo/Lea
 const contactLabels={unread:'未回复',read_no_reply:'已读不回',replied:'已回复'};
 type Draft=ReturnType<typeof blank>;
 function blank(today:string){return {receivedOn:today,pageName:'',personaCode:'',operatorName:'',channel:'ms',customerLabel:'',customerRef:'',contactStatus:'unread',repliedOn:'',qualifiedOn:'',needSummary:'',invalidReasonCode:'' as InvalidReasonCode,invalidReason:'',lossReason:'',nextFollowup:'',note:'',reason:''};}
-export function LeadWorkspace({today,editable=false,platform,layered=false,supervisor=false,hideHeader=false,autoOpenCreate=0,onFormClosed,onOpenOrder,defaultOperatorName,directory}:{today:string;editable?:boolean;platform?:string|null;layered?:boolean;supervisor?:boolean;hideHeader?:boolean;autoOpenCreate?:number;onFormClosed?:()=>void;onOpenOrder?:(leadId:string,customerName:string)=>void;defaultOperatorName?:string;directory?:(onEdit:(lead:Lead,options?:{focusInvalid?:boolean})=>void,revision:number,onRefresh:()=>void)=>ReactNode}){
+export function LeadWorkspace({today,editable=false,platform,layered=false,supervisor=false,hideHeader=false,autoOpenCreate=0,onFormClosed,onOpenOrder,defaultOperatorName,dailyReportAction,directory}:{today:string;editable?:boolean;platform?:string|null;layered?:boolean;supervisor?:boolean;hideHeader?:boolean;autoOpenCreate?:number;onFormClosed?:()=>void;onOpenOrder?:(leadId:string,customerName:string)=>void;defaultOperatorName?:string;dailyReportAction?:ReactNode;directory?:(onEdit:(lead:Lead,options?:{focusInvalid?:boolean})=>void,revision:number,onRefresh:()=>void)=>ReactNode}){
   const [preset,setPreset]=useState<StandardPreset>('day'),[customRange,setCustomRange]=useState<{from:string;to:string}|null>(null);
   const range=customRange??dashboardPresetRange(today,preset);
   const [leads,setLeads]=useState<Lead[]>([]),[reports,setReports]=useState<LeadReport[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[tick,setTick]=useState(0);
@@ -73,7 +73,10 @@ export function LeadWorkspace({today,editable=false,platform,layered=false,super
           <button type="button" className="secondary cs-archive-refresh-desktop" onClick={() => setTick(n => n + 1)}>
             <span aria-hidden="true">↻</span> 刷新
           </button>
-          <button type="button" className="cs-archive-primary-btn" onClick={() => start()}>＋ 登记新客资</button>
+          <div className="cs-archive-action-pair">
+            {dailyReportAction}
+            <button type="button" className="cs-archive-primary-btn" onClick={() => start()}>＋ 登记新客资</button>
+          </div>
         </ZeroFanCheckin>
       </div>
     </div>) : <>

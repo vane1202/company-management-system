@@ -3,16 +3,17 @@ import type { Pool } from "pg";
 import { queryOne } from "../db.js";
 import { HttpError } from "../types.js";
 
-export const MODULES = { fans: "客服加粉", ops: "运营投放", editor: "拍剪日报", orders: "订单" } as const;
+export const MODULES = { fans: "客服加粉", ops: "运营投放", editor: "拍剪日报", orders: "订单", csDailyExport: "客服日报导出" } as const;
 export type ModuleKey = keyof typeof MODULES;
 export const MODULE_SETTING = "business_modules";
 export type ModuleConfig = { version: number; modules: Record<ModuleKey, boolean> };
 export function parseModuleConfig(value?: string): ModuleConfig {
-  const defaults: ModuleConfig = { version: 0, modules: { fans: true, ops: true, editor: true, orders: true } };
+  const defaults: ModuleConfig = { version: 0, modules: { fans: true, ops: true, editor: true, orders: true, csDailyExport: true } };
   if (!value) return defaults;
   const saved = JSON.parse(value) as ModuleConfig;
   if (!Number.isInteger(saved.version) || saved.version < 0) throw new Error("Invalid module configuration");
   for (const key of Object.keys(MODULES) as ModuleKey[]) {
+    if (key === "csDailyExport" && saved.modules && !Object.hasOwn(saved.modules, key)) continue;
     if (typeof saved.modules?.[key] !== "boolean") throw new Error("Invalid module configuration");
     defaults.modules[key] = saved.modules[key];
   }
