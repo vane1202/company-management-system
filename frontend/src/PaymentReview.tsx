@@ -1,8 +1,9 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AttachmentThumbnail } from "./AttachmentThumbnail";
-﻿import { useMemo, useState } from "react";
 import { api, type FinancePayment } from "./api";
 import { centsToYuan, useCustomerCrm } from "./demo/customerCrm";
 import { toErrorMessage } from "./errors";
+import "./payment-proof-preview.css";
 
 type Tab = "pending" | "confirmed" | "rejected";
 type Channel = "all" | "cny" | "fx";
@@ -55,6 +56,85 @@ function statusOf(payment: FinancePayment): Card["status"] {
   return "confirmed";
 }
 
+function PaymentProofPreview({ card, src, onClose }: {
+  card: Card;
+  src: string;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const titleId = useId();
+  const detailsId = useId();
+  const [attempt, setAttempt] = useState(0);
+  const [imageState, setImageState] = useState<"loading" | "ready" | "error">("loading");
+  const [enlarged, setEnlarged] = useState(false);
+  const imageUrl = attempt && src.startsWith("/api/")
+    ? src + (src.includes("?") ? "&" : "?") + "retry=" + attempt
+    : src;
+
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (node && !node.open) {
+      node.showModal();
+      closeButton.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    const img = imageRef.current;
+    if (img && img.complete && img.naturalWidth > 0) setImageState("ready");
+  }, [imageUrl, attempt]);
+
+  return <dialog
+    ref={dialog}
+    className="pay-proof-dialog"
+    aria-labelledby={titleId}
+    aria-describedby={detailsId}
+    onClose={onClose}
+    onClick={event => {
+      if (event.target === event.currentTarget) dialog.current?.close();
+    }}
+  >
+    <section className="pay-proof-panel">
+      <header className="pay-proof-heading">
+        <div>
+          <h2 id={titleId}>客户付款凭证</h2>
+          <p id={detailsId} className="pay-num">
+            {card.customer} · {card.orderRef} · 登记金额 {card.amount} {card.currency}
+          </p>
+        </div>
+        <button ref={closeButton} type="button" className="secondary" onClick={() => dialog.current?.close()}>关闭</button>
+      </header>
+      <div className={`pay-proof-image-area${enlarged ? " is-enlarged" : ""}`}>
+        {imageState === "loading" && <p className="pay-proof-message" role="status">正在加载付款凭证…</p>}
+        {imageState === "error" && <div className="pay-proof-message">
+          <p role="alert">付款凭证加载失败，请重新加载。</p>
+          <button type="button" className="secondary" onClick={() => {
+            setImageState("loading");
+            setAttempt(value => value + 1);
+          }}>重新加载</button>
+        </div>}
+        {imageState !== "error" && <img
+          key={attempt}
+          ref={imageRef}
+          className={imageState === "loading" ? "is-loading" : undefined}
+          src={imageUrl}
+          decoding="async"
+          alt="客户付款凭证原图"
+          onLoad={() => setImageState("ready")}
+          onError={() => setImageState("error")}
+        />}
+      </div>
+      <footer className="pay-proof-toolbar">
+        <button type="button" className="secondary" disabled={imageState !== "ready"} onClick={() => setEnlarged(value => !value)}>
+          {enlarged ? "适合窗口" : "放大查看"}
+        </button>
+      </footer>
+    </section>
+  </dialog>;
+}
+
 export function PaymentReview({ today, payments, error, onChanged }: {
   today: string;
   payments: FinancePayment[] | null;
@@ -73,7 +153,8 @@ export function PaymentReview({ today, payments, error, onChanged }: {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
-  const [zoom, setZoom] = useState("");
+  const [preview, setPreview] = useState<{ card: Card; src: string } | null>(null);
+  const previewOpener = useRef<HTMLButtonElement | null>(null);
   const [sampleCards, setSampleCards] = useState<Card[]>(() => demo ? [
     { key: "sample:cny-1", source: "demo", status: "pending", amount: "1980.00", currency: "CNY", thirdParty: false, purpose: "deposit", channel: "公司微信收款01", date: today, orderRef: "DEMO-PAY-01", customer: "演练客户·已成交", operator: "演示客服甲", proof: DEMO_PROOF_CNY, historic: false, receivedCny: "1980.00" },
     { key: "sample:fx-1", source: "demo", status: "pending", amount: "6800.00", currency: "TWD", thirdParty: true, purpose: "balance", channel: "台湾第三方通道A", date: today, orderRef: "DEMO-PAY-02", customer: "演练客户·复购", operator: "演示客服甲", proof: DEMO_PROOF_FX, historic: false, receivedCny: "1520.00" }
@@ -210,7 +291,20 @@ export function PaymentReview({ today, payments, error, onChanged }: {
     {payments && !visible.length && <p className="notice">{"\u8fd9\u4e00\u7c7b\u6682\u65f6\u6ca1\u6709\u6536\u6b3e\u3002"}</p>}
     <div className="pay-review-list">
       {visible.map(card => <article className="pay-review-card" key={card.key}>
-        <button type="button" className="pay-proof-shot" disabled={!card.proof} onClick={() => card.proof && setZoom(card.proof)}>{card.proof ? <AttachmentThumbnail src={card.proof} alt="" /> : <span>{"\u5386\u53f2\u65e0\u56fe"}</span>}</button>
+        <button
+          type="button"
+          className="pay-proof-shot"
+          disabled={!card.proof}
+          aria-label={card.proof ? `查看付款凭证 · ${card.customer} · ${card.orderRef}` : undefined}
+          aria-haspopup={card.proof ? "dialog" : undefined}
+          onClick={event => {
+            if (!card.proof) return;
+            previewOpener.current = event.currentTarget;
+            setPreview({ card, src: card.proof });
+          }}
+        >
+          {card.proof ? <AttachmentThumbnail src={card.proof} alt="" /> : <span>历史无图</span>}
+        </button>
         <div className="pay-review-main">
           <strong className="pay-num">{card.amount} {card.currency}</strong>
           <div className="pay-review-pills">
@@ -250,6 +344,9 @@ export function PaymentReview({ today, payments, error, onChanged }: {
         </form>}
       </article>)}
     </div>
-    {zoom && <div className="ship-proof-viewer" role="dialog" onClick={() => setZoom("")}><img src={zoom} alt="" /></div>}
+    {preview && <PaymentProofPreview {...preview} onClose={() => {
+      setPreview(null);
+      previewOpener.current?.focus({ preventScroll: true });
+    }} />}
   </div>;
 }
