@@ -1197,9 +1197,9 @@ export function normalizeAdAccountId(value: string): string {
   return id;
 }
 
-function emptyProductionState(): CrmState {
-  return { customers: [], orders: [], reviews: [], shipmentBatches: [], prepayLedger: [], orderCharges: [], orderGifts: [] };
-}
+const emptyProductionState: CrmState = {
+  customers: [], orders: [], reviews: [], shipmentBatches: [], prepayLedger: [], orderCharges: [], orderGifts: []
+};
 
 const crmListeners = new Set<() => void>();
 let cachedRawCrm: string | null | undefined;
@@ -1207,7 +1207,7 @@ let cachedCrmState: CrmState | null = null;
 
 function readCrmSnapshot(today: string): CrmState {
   if (import.meta.env.MODE === "production" || typeof window === "undefined") {
-    return emptyProductionState();
+    return emptyProductionState;
   }
   try {
     const raw = window.sessionStorage.getItem(storageKey);
