@@ -1,5 +1,5 @@
 import { displayExpenseName } from "./commerceUi";
-import {lazy,Suspense,useEffect,useState} from 'react';
+import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {api,type LiveBusinessFilters,type LiveBusinessEvent} from './api';
 import {InfoTip} from './InfoTip';
 import {DashboardIcon} from './DashboardIcon';
@@ -30,11 +30,31 @@ export function LiveBusinessOverview({preset='day',range,tick=0,today='',context
  const filters=current.filters,period=current.range,periodPreset=current.preset;
  const [data,setData]=useState<Awaited<ReturnType<typeof api.liveBusiness>>|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
  const [statusFilter,setStatusFilter]=useState<StatusFilter>('all');
+ const [moreOpen,setMoreOpen]=useState(false);
+ const moreTriggerRef=useRef<HTMLButtonElement>(null);
+ const morePanelRef=useRef<HTMLDivElement>(null);
+ const moreKeys=['host','persona','operator'] as const;
+ const moreFilterCount=moreKeys.filter(key=>Boolean(filters[key])).length;
+ const closeMore=()=>{setMoreOpen(false);requestAnimationFrame(()=>moreTriggerRef.current?.focus());};
+ useEffect(()=>{
+  if(!moreOpen||!workspace)return;
+  const close=()=>{setMoreOpen(false);requestAnimationFrame(()=>moreTriggerRef.current?.focus());};
+  const onPointer=(event:PointerEvent)=>{
+   if(!window.matchMedia('(min-width: 800px)').matches)return;
+   const target=event.target as Node;
+   if(!morePanelRef.current?.contains(target)&&!moreTriggerRef.current?.contains(target))close();
+  };
+  const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();close();}};
+  document.addEventListener('pointerdown',onPointer);
+  document.addEventListener('keydown',onKey);
+  return()=>{document.removeEventListener('pointerdown',onPointer);document.removeEventListener('keydown',onKey);};
+ },[moreOpen,workspace]);
  useEffect(()=>{let active=true;setLoading(true);setData(null);setError('');api.liveBusiness(periodPreset,period,filters).then(d=>{if(active)setData(d);}).catch(e=>{if(active)setError(toErrorMessage(e));}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[periodPreset,period?.from,period?.to,filters.room,filters.host,filters.persona,filters.operator,tick,retry]);
  const label=period?'区间':periodPreset==='week'?'本周':periodPreset==='month'?'本月':'当日';
  const activeFilters=Object.values(filters).some(Boolean),t=data?.totals;
  const options=(key:keyof LiveBusinessFilters)=>[...new Set(data?.options.map(o=>o[key]).filter(Boolean)??[])].sort((a,b)=>a.localeCompare(b,'zh-CN'));
  function changeFilters(next:LiveBusinessFilters){if(workspace)onOpenBusiness({...current,view:'rooms',roomKey:undefined,filters:next});else setHomeFilters(next);}
+ function resetMore(){changeFilters({...filters,host:'',persona:'',operator:''});}
  function open(view:LiveView['view'],roomKey?:string){onOpenBusiness({...current,view,roomKey});}
 
  const activeTab = current.view === 'expenses' ? 'expenses' : (current.view === 'income' || current.view === 'afterSales' || current.view === 'paid') ? 'income' : current.view === 'ads' ? 'ads' : 'rooms';
@@ -65,11 +85,16 @@ export function LiveBusinessOverview({preset='day',range,tick=0,today='',context
     onCustom={next=>onOpenBusiness({...current,range:next})}
     filters={<>
       {compactRoomFilter&&<select className="live-room-select" aria-label="选择直播间" value={filters.room} onChange={e=>changeFilters({...defaultLiveView().filters,room:e.target.value})}><option value="">全部直播间</option>{demoOrderRooms.map(room=><option key={room.code} value={room.code}>{cleanRoomName(room.name)}</option>)}</select>}
-      <details className={`pt-more-filters${activeFilters?' is-active':''}`}><summary>{compactRoomFilter?"更多筛选":"直播间筛选"}{activeFilters?' · 已选':''}</summary><div className="pt-more-filters-panel">{([['room','直播间'],['host','主播'],['persona','人设ID'],['operator','对接客服']] as const).filter(([key])=>!compactRoomFilter||key!=='room').map(([key,name])=><label key={key}>{name}<select aria-label={`经营总览${name}筛选`} value={filters[key]} disabled={loading} onChange={e=>changeFilters({...filters,[key]:e.target.value})}><option value="">全部</option>{key==='room'&&<option value="__unassigned__">未归属直播间</option>}{[...new Set([...options(key),...(filters[key]?[filters[key]]:[])])].map(value=><option key={value} value={value}>{key==='room'?cleanRoomName(data?.rooms.find(room=>room.key===value)?.roomCode||value):value}{key==='persona'?' · '+(data?.options.find(o=>o.persona===value)?.persona_name||''):''}</option>)}</select></label>)}{activeFilters&&<button type="button" className="secondary pt-filter-clear" onClick={()=>changeFilters(defaultLiveView().filters)}>清除筛选</button>}</div></details>
+      <button ref={moreTriggerRef} type="button" className={`secondary live-more-btn${moreFilterCount?' is-active':''}${moreOpen?' is-open':''}`} aria-expanded={moreOpen} aria-controls="live-more-filters-panel" onClick={()=>setMoreOpen(open=>!open)}>更多筛选{moreFilterCount>0&&<span className="live-more-count">{moreFilterCount}</span>}<span aria-hidden="true">{moreOpen?'▴':'▾'}</span></button>
     </>}
     actions={<button className="secondary" type="button" disabled={loading} onClick={()=>setRetry(v=>v+1)}>刷新</button>}
     ariaLabel="经营日期与筛选"
+    expandedPanel={moreOpen&&<div ref={morePanelRef} id="live-more-filters-panel" className="live-more-panel" role="region" aria-label="更多筛选条件">
+      <div className="live-more-grid">{([['host','主播'],['persona','人设ID'],['operator','对接客服']] as const).map(([key,name])=><label key={key} className={key==='persona'?'live-filter-persona':undefined}>{name}<select aria-label={`经营总览${name}筛选`} value={filters[key]} disabled={loading} onChange={e=>changeFilters({...filters,[key]:e.target.value})}><option value="">全部</option>{[...new Set([...options(key),...(filters[key]?[filters[key]]:[])])].map(value=><option key={value} value={value}>{value}{key==='persona'?' · '+(data?.options.find(o=>o.persona===value)?.persona_name||''):''}</option>)}</select></label>)}</div>
+      <div className="live-more-foot"><small>改选后实时刷新下方经营数据</small><div><button type="button" className="secondary" disabled={!moreFilterCount||loading} onClick={resetMore}>重置</button><button type="button" className="secondary" onClick={closeMore}>收起 <span aria-hidden="true">▴</span></button></div></div>
+    </div>}
   />}
+  {workspace&&!moreOpen&&moreFilterCount>0&&<div className="live-filter-chips" role="group" aria-label="已选高级筛选">{moreKeys.filter(key=>filters[key]).map(key=><button type="button" className="secondary" key={key} aria-label={`清除${{host:'主播',persona:'人设ID',operator:'对接客服'}[key]}：${filters[key]}`} onClick={()=>changeFilters({...filters,[key]:''})}><span>{{host:'主播',persona:'人设ID',operator:'对接客服'}[key]}：{filters[key]}</span><span aria-hidden="true">×</span></button>)}<button type="button" className="text-action" onClick={resetMore}>清除全部</button></div>}
   {workspace&&<nav className="live-business-tabs" aria-label="直播间经营分类">{([['rooms','经营概况'],['income','订单与收款明细'],['expenses','费用与成本明细']] as const).map(([view,name])=><button type="button" key={view} aria-pressed={activeTab===view} onClick={()=>onOpenBusiness({...current,view,roomKey:undefined,filters:current.roomKey?{...filters,room:current.roomKey}:filters})}>{name}</button>)}</nav>}
   {!workspace&&<details className="live-filter-panel"><summary>直播间筛选{activeFilters?' · 已设置':' · 全部'}</summary><div className="live-filter-grid">{([['room','直播间'],['host','主播'],['persona','人设ID'],['operator','对接客服']] as const).map(([key,name])=><label key={key}>{name}<select aria-label={`经营总览${name}筛选`} value={filters[key]} disabled={loading} onChange={e=>changeFilters({...filters,[key]:e.target.value})}><option value="">全部</option>{key==='room'&&<option value="__unassigned__">未归属直播间</option>}{[...new Set([...options(key),...(filters[key]?[filters[key]]:[])])].map(value=><option key={value} value={value}>{key==='room'?cleanRoomName(data?.rooms.find(room=>room.key===value)?.roomCode||value):value}{key==='persona'?' · '+(data?.options.find(o=>o.persona===value)?.persona_name||''):''}</option>)}</select></label>)}</div>{activeFilters&&<button type="button" className="secondary" onClick={()=>changeFilters(defaultLiveView().filters)}>清除直播间筛选</button>}</details>}
   {error&&<div className="overview-error" role="alert"><strong>直播间经营数据暂不可用</strong><p>{error}</p><button type="button" onClick={()=>setRetry(v=>v+1)}>重试经营数据</button></div>}

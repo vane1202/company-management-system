@@ -26,6 +26,7 @@ export function PeriodToolbar({
   filters,
   caption,
   actions,
+  expandedPanel,
   ariaLabel = "日期与筛选工具栏",
   customLabel = "自定义日期",
   sheetMode = false,
@@ -40,6 +41,7 @@ export function PeriodToolbar({
   filters?: ReactNode;
   caption?: ReactNode;
   actions?: ReactNode;
+  expandedPanel?: ReactNode;
   ariaLabel?: string;
   customLabel?: string;
   sheetMode?: boolean;
@@ -265,6 +267,7 @@ export function PeriodToolbar({
           </div>
         )}
       </div>
+      {expandedPanel}
       {dateError && (
         <p className="error period-toolbar-error" role="alert">
           {dateError}

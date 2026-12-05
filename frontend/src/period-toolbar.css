@@ -1,4 +1,6 @@
 .period-toolbar-wrap {
+  position: relative;
+  min-width: 0;
   margin: 0 0 14px;
 }
 
@@ -229,6 +231,13 @@
     box-shadow: none;
   }
   .pt-more-filters-panel {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+  .pt-custom-form,
+  .pt-more-filters-panel { box-sizing: border-box; max-width: calc(100vw - 32px); }
+  .pt-custom-form label,
+  .pt-more-filters-panel label { min-width: 0; }
+  .pt-custom-form input[type="date"],
+  :root .pt-more-filters-panel select { min-width: 0; max-width: 100%; font-size: 16px; }
+  .pt-custom-form input[type="date"] { width: 100%; box-sizing: border-box; }
 }
