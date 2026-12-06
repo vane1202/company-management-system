@@ -35,6 +35,17 @@ export type DeskPerson = {
   tiers: { A: number; B: number; C: number };
 };
 
+export type CustomerListStatus = "all" | "following" | "dealt" | "pending";
+
+/** Search narrows a period's visible list, never its KPI totals or ownership. */
+export function filterCustomerDetails(rows: readonly DeskCustomer[], search: string, status: CustomerListStatus): DeskCustomer[] {
+  const needle = search.trim().normalize("NFKC").toLocaleLowerCase();
+  return rows.filter((row) => row.status !== "invalid"
+    && (!needle || row.name.normalize("NFKC").toLocaleLowerCase().includes(needle))
+    && (status === "all" || (status === "following" && row.status === "valid")
+      || (status === "dealt" && row.status === "dealt") || (status === "pending" && row.pending)));
+}
+
 export function customerDesk(customers: DeskCustomer[], holders: { id: string; name: string }[]): { following: number; dealt: number; pending: number; tiers: DeskPerson["tiers"]; people: DeskPerson[] } {
   const names = new Map<string, string>();
   for (const holder of holders) names.set(holder.id, holder.name);

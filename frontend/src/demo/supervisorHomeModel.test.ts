@@ -5,6 +5,7 @@ import {
   buildCustomerMonthOptions,
   buildCustomerWeekOptions,
   customerDesk,
+  filterCustomerDetails,
   filterCustomersByPeriod,
   groupCustomerDetails,
   monthBounds,
@@ -24,6 +25,17 @@ const lead = (employeeId: string, contact: AssessmentLead["contact"], qualified 
 const customer = (id: string, employeeId: string, status: DeskCustomer["status"], tier: DeskCustomer["spendTier"] = "", pending = false): DeskCustomer => ({ id, name: id, employeeId, employeeName: employeeId, spendTier: tier, status, pending, sample: false, createdOn: "2026-11-15", need: "" });
 
 describe("supervisor home", () => {
+  it("combines a period scope, fuzzy customer search and status without changing KPI inputs", () => {
+    const rows = [customer("Alice", "a", "valid"), customer("ALICE-复购", "a", "dealt", "A", true), customer("无效Alice", "a", "invalid", "", true)];
+    expect(filterCustomerDetails(rows, " alice ", "all").map(r => r.id)).toEqual(["Alice", "ALICE-复购"]);
+    expect(filterCustomerDetails(rows, "ａｌｉｃｅ", "pending").map(r => r.id)).toEqual(["ALICE-复购"]);
+    expect(filterCustomerDetails(rows, "", "following").map(r => r.id)).toEqual(["Alice"]);
+    expect(filterCustomerDetails(rows, "Alice", "dealt").map(r => r.id)).toEqual(["ALICE-复购"]);
+    expect(filterCustomerDetails(rows, "不存在", "all")).toEqual([]);
+    expect(rows).toHaveLength(3);
+    const scoped = filterCustomersByPeriod(rows, { from: "2026-12-01", to: "2026-12-06" });
+    expect(filterCustomerDetails(scoped, "Alice", "all")).toEqual([]);
+  });
   it("counts only this team's replied leads from today", () => {
     const rows = openingSnapshot([
       lead("jia", "replied", true), lead("jia", "replied"), lead("jia", "invalid"), lead("yi", "replied", true), lead("old", "replied", true)

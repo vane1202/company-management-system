@@ -414,6 +414,31 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+/* Specific-CS detail: one time control, followed by independent list filters. */
+:root .supervisor-desk .supervisor-customer-toolbar.is-person { padding: 6px 8px; }
+.supervisor-desk .supervisor-customer-toolbar.is-person .supervisor-customer-toolbar-left { flex-wrap: nowrap; gap: 6px; }
+.supervisor-desk .supervisor-customer-toolbar.is-person .overview-segments { display: flex; width: auto; flex: 0 0 auto; }
+:root .supervisor-desk .supervisor-customer-toolbar.is-person .overview-segments button { min-height: 34px; padding: 4px 9px; white-space: nowrap; }
+.supervisor-desk .supervisor-customer-toolbar.is-person .supervisor-period-picker { width: auto; flex: 0 1 240px; gap: 3px; }
+:root .supervisor-desk .supervisor-customer-toolbar.is-person .supervisor-step-btn { width: 26px; min-width: 26px; height: 36px; min-height: 36px; padding: 0; }
+:root .supervisor-desk .supervisor-customer-toolbar.is-person .supervisor-period-select { min-width: 0; width: 100%; font-size: 16px; padding: 4px 24px 4px 5px; min-height: 36px; font-variant-numeric: tabular-nums; }
+.supervisor-desk .supervisor-customer-filters { display: flex; align-items: center; gap: 10px; margin-top: 12px; min-width: 0; }
+:root .supervisor-desk .supervisor-customer-filters input[type="search"] { flex: 1 1 220px; min-width: 0; width: 100%; font-size: 16px; box-sizing: border-box; min-height: 40px; }
+.supervisor-desk .supervisor-status-pills { display: flex; gap: 5px; flex-shrink: 0; }
+:root .supervisor-desk .supervisor-status-pills button { min-height: 36px; padding: 5px 12px; border-radius: 999px; white-space: nowrap; font-size: 13px; }
+:root .supervisor-desk .supervisor-status-pills button[aria-pressed="true"] { background: var(--jade-dark); color: #fff; border-color: var(--jade-dark); }
+.supervisor-desk .supervisor-filter-count { color: var(--muted); font-size: 12px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.supervisor-desk .supervisor-customer-list small { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 799px) {
+  .supervisor-desk .supervisor-customer-filters { flex-direction: column; align-items: stretch; gap: 8px; }
+  :root .supervisor-desk .supervisor-customer-filters input[type="search"] { flex: none; }
+  .supervisor-desk .supervisor-status-pills { justify-content: flex-end; }
+  .supervisor-desk .supervisor-customer-toolbar.is-person .supervisor-period-picker { flex: 1 1 0; width: 0; }
+  :root .supervisor-desk .supervisor-customer-toolbar.is-person .overview-segments button { padding: 4px 7px; font-size: 12px; }
+  :root .supervisor-desk .supervisor-customer-toolbar.is-person .supervisor-step-btn { width: 22px; min-width: 22px; }
+}
 .supervisor-desk .supervisor-people button.supervisor-person.is-zero {
   background: #fafcfb;
   border-color: #e8eeec;

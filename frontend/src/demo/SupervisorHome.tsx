@@ -15,15 +15,15 @@ import {
   buildCustomerMonthOptions,
   buildCustomerWeekOptions,
   customerDesk,
+  filterCustomerDetails,
   filterCustomersByPeriod,
-  groupCustomerDetails,
   openingSnapshot,
   periodDaySpan,
   resolveCustomerPeriodRange,
   stableCustomerRoster,
   supervisorTeamIds,
   weekStartMonday,
-  type CustomerDetailGroupBy,
+  type CustomerListStatus,
   type CustomerPeriodMode,
   type DeskCustomer
 } from "./supervisorHomeModel";
@@ -74,9 +74,8 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
   const [customerMode, setCustomerMode] = useState<CustomerPeriodMode>("all");
   const [customerWeekStart, setCustomerWeekStart] = useState(() => weekStartMonday(today));
   const [customerMonth, setCustomerMonth] = useState(() => today.slice(0, 7));
-  const [detailGroupBy, setDetailGroupBy] = useState<CustomerDetailGroupBy>("none");
-  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
-  const [expandedGroupLimits, setExpandedGroupLimits] = useState<string[]>([]);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [customerStatusFilter, setCustomerStatusFilter] = useState<CustomerListStatus>("all");
   const [showAllFlatDetail, setShowAllFlatDetail] = useState(false);
   const prevTodayRef = useRef(today);
   const [selectedTeam, setSelectedTeam] = useState("");
@@ -174,8 +173,7 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
   const personCustomers = scopedCustomers
     .filter((customer) => customer.employeeId === personId && customer.status !== "invalid")
     .sort((a, b) => b.createdOn.localeCompare(a.createdOn) || a.id.localeCompare(b.id));
-  const detailGroups = person && detailGroupBy !== "none" ? groupCustomerDetails(personCustomers, detailGroupBy, today) : [];
-  const newestDetailGroupKey = detailGroups[0]?.key ?? "";
+  const visibleCustomers = filterCustomerDetails(personCustomers, customerSearch, customerStatusFilter);
 
   useEffect(() => {
     if (prevTodayRef.current === today) return;
@@ -186,19 +184,20 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
 
   useEffect(() => {
     setShowAllFlatDetail(false);
-    setExpandedGroupLimits([]);
-    setExpandedGroups(newestDetailGroupKey ? [newestDetailGroupKey] : []);
-  }, [personId, customerMode, activeWeekStart, activeMonth, detailGroupBy, newestDetailGroupKey]);
+  }, [personId, customerMode, activeWeekStart, activeMonth, customerSearch, customerStatusFilter]);
 
   function openCustomers(id = "") {
     setPersonId(id);
     setCustomerMode("all");
-    setDetailGroupBy("none");
+    setCustomerSearch("");
+    setCustomerStatusFilter("all");
     setView("customers");
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   function selectCustomerPerson(id: string) {
     setPersonId(id);
+    setCustomerSearch("");
+    setCustomerStatusFilter("all");
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   const missingCount = missing ?? 0;
@@ -218,7 +217,6 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
       : customerMode === "month" && activeMonth
         ? `按客资承接日期统计 · ${activeMonth.slice(0, 4)}年${Number(activeMonth.slice(5, 7))}月${activeMonth === currentMonth ? "（本月）" : ""}`
         : "当前仍在客服名下的客户，不按今日清零";
-  const allDetailGroupsExpanded = detailGroups.length > 0 && detailGroups.every((group) => expandedGroups.includes(group.key));
 
   function stepCustomerPeriod(delta: -1 | 1) {
     // activePeriodOptions is sorted descending: +1 moves to older period, -1 moves to newer period
@@ -227,10 +225,6 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
     const nextValue = activePeriodOptions[targetIndex].value;
     if (customerMode === "week") setCustomerWeekStart(nextValue);
     else if (customerMode === "month") setCustomerMonth(nextValue);
-  }
-
-  function toggleDetailGroup(key: string) {
-    setExpandedGroups((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]));
   }
 
   function renderCustomerArticle(customer: DeskCustomer) {
@@ -290,7 +284,7 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
     </div>}
     {errors.map((error) => <p className="error" role="alert" key={error}>{error}</p>)}
     {noScope ? <section className="desk-panel"><h2>暂未分配管理小组</h2><p>请联系管理员设置负责的小组。</p></section> : view === "customers" ? <section className="supervisor-customer-view" aria-label={person ? "客服客资明细" : "本组客资"}>
-      <section className="supervisor-customer-toolbar" aria-label="客资时间范围筛选">
+      <section className={"supervisor-customer-toolbar" + (person ? " is-person" : "")} aria-label="客资时间范围筛选">
         <div className="supervisor-customer-toolbar-left">
           <div className="overview-segments" role="group" aria-label="客资统计维度">
             {([
@@ -330,7 +324,7 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
                 }}
               >
                 {activePeriodOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  <option key={opt.value} value={opt.value} title={opt.label}>{person ? (customerMode === "week" ? `${opt.from.slice(5).replace("-", "/")}–${opt.from.slice(0, 7) === opt.to.slice(0, 7) ? opt.to.slice(8) : opt.to.slice(5).replace("-", "/")}` : opt.value) : opt.label}</option>
                 ))}
               </select>
               <button
@@ -342,7 +336,7 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
               >
                 ›
               </button>
-              {activePeriodValue !== latestPeriodValue && (
+              {!person && activePeriodValue !== latestPeriodValue && (
                 <button
                   type="button"
                   className="secondary supervisor-period-reset"
@@ -357,9 +351,9 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
             </div>
           )}
         </div>
-        <span className="supervisor-period-meta">
+        {!person && <span className="supervisor-period-meta">
           {customerRange ? `${customerRange.from} 至 ${customerRange.to} · 共 ${periodDaySpan(customerRange.from, customerRange.to)} 天` : "统计范围：全部历史承接客资"}
-        </span>
+        </span>}
       </section>
       <section className="supervisor-receipts-card" aria-label={person ? "客服客资汇总" : "本组客资汇总"}>
         <div className="supervisor-figures">
@@ -373,118 +367,31 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
         <p className="supervisor-note">
           {customerMode === "all"
             ? "换人后，旧客资留在原客服名下。"
-            : "仅展示该客服在所选周期内承接登记的客户（换人后旧客资仍留在原客服名下）。"}
+            : "按承接日期统计，旧客资保留原归属。"}
         </p>
-        {personCustomers.length ? <>
-          <div className="supervisor-group-bar">
-            <div className="supervisor-group-bar-left">
-              <span className="supervisor-group-label">分类显示</span>
-              <div className="overview-segments" role="group" aria-label="个人客资分类方式">
-                {([
-                  ["none", "明细列表"],
-                  ["week", "按周分类"],
-                  ["month", "按月分类"]
-                ] as const).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={detailGroupBy === key ? "selected" : ""}
-                    aria-pressed={detailGroupBy === key}
-                    onClick={() => setDetailGroupBy(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {detailGroupBy !== "none" && detailGroups.length > 0 && (
-              <div className="supervisor-group-bar-right">
-                <span className="supervisor-group-count">
-                  {detailGroupBy === "week" ? `共 ${detailGroups.length} 周` : `共 ${detailGroups.length} 个月`}
-                </span>
-                <button
-                  type="button"
-                  className="secondary supervisor-group-toggle-all"
-                  onClick={() => setExpandedGroups(allDetailGroupsExpanded ? [] : detailGroups.map((group) => group.key))}
-                >
-                  {allDetailGroupsExpanded ? "全部收起" : "展开全部"}
-                </button>
-              </div>
-            )}
+        <section className="supervisor-customer-filters" aria-label="该客服客户筛选">
+          <input type="search" aria-label="搜索该客服名下客户称呼" placeholder="搜索该客服名下客户称呼…" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} />
+          <div className="supervisor-status-pills" role="group" aria-label="客户状态筛选">
+            {([["all", "全部"], ["following", "在跟"], ["dealt", "已成交"], ["pending", "待复核"]] as const).map(([key, label]) => (
+              <button key={key} type="button" className="secondary" aria-pressed={customerStatusFilter === key} onClick={() => setCustomerStatusFilter(key)}>{label}</button>
+            ))}
           </div>
-          {detailGroupBy === "none" ? (
-            <>
-              <div className="supervisor-customer-list">
-                {(showAllFlatDetail ? personCustomers : personCustomers.slice(0, 30)).map(renderCustomerArticle)}
-              </div>
-              {!showAllFlatDetail && personCustomers.length > 30 && (
-                <button type="button" className="secondary supervisor-group-more" onClick={() => setShowAllFlatDetail(true)}>
-                  展开其余 {personCustomers.length - 30} 位客户
-                </button>
-              )}
-            </>
-          ) : (
-            <div className="supervisor-group-list">
-              {detailGroups.map((group) => {
-                const isOpen = expandedGroups.includes(group.key);
-                const showAllGroup = expandedGroupLimits.includes(group.key);
-                const visibleItems = showAllGroup ? group.items : group.items.slice(0, 20);
-                const hiddenCount = group.items.length - visibleItems.length;
-                return (
-                  <section key={group.key} className="supervisor-group-card">
-                    <button
-                      type="button"
-                      className="supervisor-group-head"
-                      aria-expanded={isOpen}
-                      onClick={() => toggleDetailGroup(group.key)}
-                    >
-                      <span className="supervisor-group-title">
-                        <span>{group.title}</span>
-                        {group.tag && <span className={"supervisor-group-tag" + (group.isCurrent ? " is-current" : "")}>{group.tag}</span>}
-                      </span>
-                      <span className="supervisor-group-stats">
-                        <span>
-                          在跟 <b>{group.following}</b> · 已成交 <b className={group.dealt > 0 ? "is-jade" : undefined}>{group.dealt}</b>
-                          {group.pending > 0 && <> · 待复核 <b className="is-gold">{group.pending}</b></>}
-                        </span>
-                        <span className="supervisor-group-chevron">{isOpen ? "收起 ▴" : "展开 ▾"}</span>
-                      </span>
-                    </button>
-                    {isOpen && (
-                      <div className="supervisor-group-body">
-                        <div className="supervisor-customer-list">
-                          {visibleItems.map(renderCustomerArticle)}
-                        </div>
-                        {hiddenCount > 0 && (
-                          <button
-                            type="button"
-                            className="secondary supervisor-group-more"
-                            onClick={() => setExpandedGroupLimits((prev) => (prev.includes(group.key) ? prev : [...prev, group.key]))}
-                          >
-                            展开该组其余 {hiddenCount} 位客户
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
+        </section>
+        <p className="supervisor-filter-count" role="status">显示 {visibleCustomers.length} 位 · 当前周期共 {personCustomers.length} 位客户</p>
+        {visibleCustomers.length ? <>
+          <div className="supervisor-customer-list">
+            {(showAllFlatDetail ? visibleCustomers : visibleCustomers.slice(0, 30)).map(renderCustomerArticle)}
+          </div>
+          {!showAllFlatDetail && visibleCustomers.length > 30 && (
+            <button type="button" className="secondary supervisor-group-more" onClick={() => setShowAllFlatDetail(true)}>
+              展开其余 {visibleCustomers.length - 30} 位客户
+            </button>
           )}
-        </> : (
-          <div className="supervisor-empty-box">
-            <p className="empty-state">
-              {customerMode === "all"
-                ? "这位客服名下没有仍在跟进的客户。"
-                : `${person.name}在所选${customerMode === "week" ? "周" : "月"}暂无承接登记的在跟客户。`}
-            </p>
-            {customerMode !== "all" && (
-              <button type="button" className="secondary" onClick={() => setCustomerMode("all")}>
-                查看全部存量
-              </button>
-            )}
-          </div>
-        )}
+        </> : <div className="supervisor-empty-box">
+          <p className="empty-state">{customerSearch.trim() || customerStatusFilter !== "all" ? "当前周期没有符合搜索或状态条件的客户。" : "这位客服在当前周期暂无客户。"}</p>
+          {(customerSearch.trim() || customerStatusFilter !== "all") && <button type="button" className="secondary" onClick={() => { setCustomerSearch(""); setCustomerStatusFilter("all"); }}>清除搜索与状态筛选</button>}
+          {customerMode !== "all" && <button type="button" className="secondary" onClick={() => setCustomerMode("all")}>查看全部存量</button>}
+        </div>}
         {person.pending > 0 && <button type="button" className="secondary supervisor-attention" onClick={() => onNavigate("customerReview")}>去复核无效客资 →</button>}
       </> : <>
         <p className="supervisor-note">
