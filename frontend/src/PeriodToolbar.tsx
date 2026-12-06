@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { dashboardPresetRange } from "./dates";
+import { openNativeDatePicker } from "./datePicker";
 import "./period-toolbar.css";
 
 export type StandardPreset = "day" | "week" | "month";
@@ -53,12 +54,32 @@ export function PeriodToolbar({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ from?: string; to?: string }>({});
   const detailsRef = useRef<HTMLDetailsElement>(null);
+  const popoverRef = useRef<HTMLFormElement>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [popoverShift, setPopoverShift] = useState(0);
   const fallbackTriggerRef = useRef<HTMLButtonElement>(null);
   const triggerRef = customTriggerRef ?? fallbackTriggerRef;
 
   useEffect(() => {
     setDraft(custom ?? dashboardPresetRange(today, preset));
   }, [today, preset, custom?.from, custom?.to]);
+
+  // The trigger can be near either screen edge, including in nested toolbars.
+  // Correct the actual popover position without clipping the native date picker.
+  useLayoutEffect(() => {
+    if (!detailsOpen || sheetMode) return;
+    function fitPopover() {
+      const form = popoverRef.current;
+      if (!form) return;
+      const rect = form.getBoundingClientRect();
+      const left = rect.left - popoverShift;
+      const width = document.documentElement.clientWidth;
+      setPopoverShift(Math.min(Math.max(left, 16), Math.max(16, width - rect.width - 16)) - left);
+    }
+    fitPopover();
+    window.addEventListener("resize", fitPopover);
+    return () => window.removeEventListener("resize", fitPopover);
+  }, [detailsOpen, sheetMode, popoverShift]);
 
   useEffect(() => {
     if (!sheetMode || !sheetOpen) return;
@@ -185,12 +206,16 @@ export function PeriodToolbar({
                         <label className="cs-date-field">
                           <span>开始日期</span>
                           <input
+                            className="period-date-input"
                             type="date"
+                            max={today}
+                            onClick={(e) => openNativeDatePicker(e.currentTarget)}
                             aria-label="开始日期"
                             aria-invalid={fieldErrors.from ? "true" : undefined}
                             value={draft.from}
                             onChange={(e) => {
-                              setDraft({ ...draft, from: e.target.value });
+                              const from = e.target.value;
+                              setDraft((current) => ({ ...current, from, to: from > current.to ? from : current.to }));
                               if (fieldErrors.from || fieldErrors.to) setFieldErrors({});
                             }}
                           />
@@ -199,12 +224,16 @@ export function PeriodToolbar({
                         <label className="cs-date-field">
                           <span>结束日期</span>
                           <input
+                            className="period-date-input"
                             type="date"
+                            max={today}
+                            onClick={(e) => openNativeDatePicker(e.currentTarget)}
                             aria-label="结束日期"
                             aria-invalid={fieldErrors.to ? "true" : undefined}
                             value={draft.to}
                             onChange={(e) => {
-                              setDraft({ ...draft, to: e.target.value });
+                              const to = e.target.value;
+                              setDraft((current) => ({ ...current, to }));
                               if (fieldErrors.from || fieldErrors.to) setFieldErrors({});
                             }}
                           />
@@ -227,28 +256,45 @@ export function PeriodToolbar({
               )}
             </div>
           ) : (
-            <details ref={detailsRef} className={`pt-custom${custom ? " is-active" : ""}`}>
+            <details ref={detailsRef} className={`pt-custom${custom ? " is-active" : ""}`} onToggle={(e) => {
+              setDetailsOpen(e.currentTarget.open);
+              if (e.currentTarget.open) {
+                setDraft(custom ?? dashboardPresetRange(today, preset));
+                setDateError("");
+              }
+            }}>
               <summary>{custom ? `${custom.from.slice(5)} ~ ${custom.to.slice(5)}` : customLabel}</summary>
-              <form className="pt-custom-form" onSubmit={submitCustom}>
+              <form ref={popoverRef} className="pt-custom-form" style={{ transform: `translateX(${popoverShift}px)` }} onSubmit={submitCustom}>
                 <label>
                   开始日期
                   <input
                     required
+                    className="period-date-input"
                     type="date"
-                    max={draft.to || today}
+                    aria-label="开始日期"
+                    max={today}
                     value={draft.from}
-                    onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+                    onClick={(e) => openNativeDatePicker(e.currentTarget)}
+                    onChange={(e) => {
+                      const from = e.target.value;
+                      setDraft((current) => ({ ...current, from, to: from > current.to ? from : current.to }));
+                    }}
                   />
                 </label>
                 <label>
                   结束日期
                   <input
                     required
+                    className="period-date-input"
                     type="date"
-                    min={draft.from}
+                    aria-label="结束日期"
                     max={today}
                     value={draft.to}
-                    onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+                    onClick={(e) => openNativeDatePicker(e.currentTarget)}
+                    onChange={(e) => {
+                      const to = e.target.value;
+                      setDraft((current) => ({ ...current, to }));
+                    }}
                   />
                 </label>
                 <div className="pt-custom-actions">

@@ -1,4 +1,6 @@
 import SupervisorOrderFollowup from "./SupervisorOrderFollowup";
+import { openNativeDatePicker } from "../datePicker";
+import "../period-toolbar.css";
 import { useEffect, useMemo, useState } from "react";
 import { api, type CsAccount, type User } from "../api";
 import { OrderWorkspace, Field } from "../OrderWorkspace";
@@ -573,11 +575,11 @@ export default function SupervisorPerformance({
               <div className="sp-date-fields">
                 <label>
                   开始
-                  <input aria-label="业绩开始日期" type="date" max={f.to || today} value={f.from} onChange={(e) => change("from", e.target.value)} />
+                  <input className="period-date-input" aria-label="业绩开始日期" type="date" max={today} value={f.from} onClick={(e) => openNativeDatePicker(e.currentTarget)} onChange={(e) => { const from = e.target.value; setF((current) => ({ ...current, from, to: from > current.to ? from : current.to })); }} />
                 </label>
                 <label>
                   结束
-                  <input aria-label="业绩结束日期" type="date" min={f.from} max={today} value={f.to} onChange={(e) => change("to", e.target.value)} />
+                  <input className="period-date-input" aria-label="业绩结束日期" type="date" max={today} value={f.to} onClick={(e) => openNativeDatePicker(e.currentTarget)} onChange={(e) => change("to", e.target.value)} />
                 </label>
               </div>
             </details>
