@@ -330,3 +330,286 @@
   .supervisor-desk .supervisor-person > .supervisor-tier-pills { grid-column: 1; }
   .supervisor-desk .supervisor-person > .supervisor-badge { grid-column: 2; }
 }
+
+:root .supervisor-desk .supervisor-customer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.supervisor-desk .supervisor-customer-toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.supervisor-desk .supervisor-period-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+:root .supervisor-desk button.supervisor-step-btn {
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+:root .supervisor-desk button.supervisor-step-btn:hover:not(:disabled) {
+  background: var(--bg);
+}
+:root .supervisor-desk button.supervisor-step-btn:disabled {
+  opacity: 0.35;
+}
+:root .supervisor-desk select.supervisor-period-select {
+  width: auto;
+  min-width: 184px;
+  max-width: 100%;
+  min-height: 36px;
+  height: auto;
+  padding: 6px 28px 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background-color: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+:root .supervisor-desk button.supervisor-period-reset {
+  min-height: 34px;
+  padding: 4px 11px;
+  border: 1px solid #c6ded3;
+  border-radius: 999px;
+  background: #edf7f2;
+  color: var(--jade);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+.supervisor-desk .supervisor-period-meta {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.supervisor-desk .supervisor-people button.supervisor-person.is-zero {
+  background: #fafcfb;
+  border-color: #e8eeec;
+}
+.supervisor-desk .supervisor-people button.supervisor-person.is-zero > span:first-child,
+.supervisor-desk .supervisor-people button.supervisor-person.is-zero > .supervisor-tier-pills {
+  opacity: 0.62;
+}
+.supervisor-desk .supervisor-group-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.supervisor-desk .supervisor-group-bar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.supervisor-desk .supervisor-group-label {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.supervisor-desk .supervisor-group-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.supervisor-desk .supervisor-group-count {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+:root .supervisor-desk button.supervisor-group-toggle-all,
+:root .supervisor-desk button.supervisor-group-more {
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  box-shadow: none;
+}
+:root .supervisor-desk button.supervisor-group-more {
+  justify-self: center;
+  margin-top: 2px;
+}
+.supervisor-desk .supervisor-group-list {
+  display: grid;
+  gap: 10px;
+}
+.supervisor-desk .supervisor-group-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  overflow: hidden;
+}
+:root .supervisor-desk button.supervisor-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--card);
+  color: var(--ink);
+  text-align: left;
+  box-shadow: none;
+}
+:root .supervisor-desk button.supervisor-group-head:hover {
+  background: #f7faf8;
+}
+.supervisor-desk .supervisor-group-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 650;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.supervisor-desk .supervisor-group-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.supervisor-desk .supervisor-group-tag.is-current {
+  background: #e7f4ec;
+  color: var(--jade);
+}
+.supervisor-desk .supervisor-group-stats {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.supervisor-desk .supervisor-group-stats b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.supervisor-desk .supervisor-group-stats b.is-jade {
+  color: var(--jade);
+}
+.supervisor-desk .supervisor-group-stats b.is-gold {
+  color: var(--gold);
+}
+.supervisor-desk .supervisor-group-chevron {
+  color: var(--jade);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.supervisor-desk .supervisor-group-body {
+  border-top: 1px solid var(--line);
+  background: #fafcfb;
+  padding: 8px 10px;
+  display: grid;
+  gap: 8px;
+}
+.supervisor-desk .supervisor-group-body .supervisor-customer {
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.supervisor-desk .supervisor-empty-box {
+  padding: 22px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+  background: var(--card);
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+}
+.supervisor-desk .supervisor-empty-box .empty-state {
+  margin: 0;
+}
+.supervisor-desk .supervisor-empty-box > button {
+  min-height: 36px;
+}
+
+@media (width < 860px) {
+  :root .supervisor-desk .supervisor-customer-toolbar {
+    padding: 10px;
+    gap: 8px;
+  }
+  .supervisor-desk .supervisor-customer-toolbar-left,
+  .supervisor-desk .supervisor-group-bar-left {
+    width: 100%;
+  }
+  .supervisor-desk .supervisor-customer-toolbar .overview-segments,
+  .supervisor-desk .supervisor-group-bar .overview-segments {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .supervisor-desk .supervisor-period-picker {
+    width: 100%;
+  }
+  :root .supervisor-desk select.supervisor-period-select {
+    font-size: 16px;
+    min-height: 40px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .supervisor-desk .supervisor-group-label {
+    display: none;
+  }
+  .supervisor-desk .supervisor-group-bar-right {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+  :root .supervisor-desk button.supervisor-group-head {
+    padding: 10px 12px;
+  }
+  .supervisor-desk .supervisor-group-stats {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+}
