@@ -4,6 +4,8 @@ import { liveRoomSql } from "../lib/liveRoomIdentity.js";
 import type { Pool, PoolClient } from "pg";
 import { readableOrderTeamScope, textField, uuid, writeOrder } from "../lib/commerce.js";
 import { buildMergeFreightPlan, selectMergePrimaryOrder } from "../lib/businessClosures.js";
+import { depositCreditSql } from "../lib/orderLifecycle.js";
+import { bookingCancelledSql, depositPerformanceEventsSql } from "../lib/orderPerformance.js";
 import { writeAudit } from "../audit.js";
 import { query, queryOne, withTransaction } from "../db.js";
 import { businessToday, isIsoDate, toDateOnly } from "../lib/dates.js";
@@ -70,11 +72,35 @@ export function createOrderRouter(db: Pool, config: AppConfig): Router {
         d.customer_currency, (d.customer_due + COALESCE((SELECT sum(c.customer_amount) FROM order_charges c
           WHERE c.order_id=o.id AND c.voided_at IS NULL),0)
           - COALESCE((SELECT sum(p.credit_amount) FROM customer_payments p
-          WHERE p.order_id=o.id AND p.voided_at IS NULL AND p.verify_status <> 'rejected'),0))::text AS customer_balance` : "";
+          WHERE p.order_id=o.id AND p.voided_at IS NULL AND p.verify_status <> 'rejected'),0) - credit.amount)::text AS customer_balance` : "";
+      const { rows, adjustments } = await withTransaction(db, async client => {
       const rows = await query(
-        db,
-        `SELECT o.*${balanceColumn},EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled,EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.sourcing_no_settle) AS has_sourcing_no_settle,(CASE WHEN d.order_id IS NULL THEN o.amount ELSE COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny) FROM order_items i WHERE i.order_id=o.id),o.amount) END)::numeric(14,2)::text AS booking_amount,d.persona_code,d.persona_name,${liveRoomSql("d.live_room_code")} AS live_room_code,d.host_name,d.customer_code,d.operator_name,d.deal_channel,d.project_line,u.display_name,u.service_account_label AS wechat_id,u.account_kind,t.id::text AS team_id,t.name AS team_name,EXISTS(SELECT 1 FROM order_details d WHERE d.order_id=o.id) AS workflow_enabled,d.shipped_on,(CASE WHEN d.order_id IS NULL THEN NULL ELSE d.customer_due::text END) AS customer_due,d.customer_currency AS order_currency,pay.base_paid,pay.base_payment_count,pay.has_split_payment,pay.has_full_payment,pay.charge_paid,chg.charge_due,sb.ship_date AS batch_ship_date,sb.primary_order_id AS batch_primary_order_id,po.order_ref AS batch_primary_order_ref,sb.freight_amount::text AS batch_freight_amount,(CASE WHEN sb.id IS NULL THEN 0 ELSE (SELECT count(*)::int FROM orders so WHERE so.shipment_batch_id=sb.id) END) AS batch_order_count FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN order_details d ON d.order_id=o.id LEFT JOIN shipment_batches sb ON sb.id=o.shipment_batch_id LEFT JOIN orders po ON po.id=sb.primary_order_id LEFT JOIN LATERAL (SELECT m.team_id FROM team_memberships m WHERE m.user_id=o.user_id AND m.start_date<=o.business_date AND (m.end_date IS NULL OR m.end_date>=o.business_date) ORDER BY m.start_date DESC LIMIT 1) mem ON TRUE LEFT JOIN teams t ON t.id=COALESCE(o.performance_team_id,mem.team_id) LEFT JOIN LATERAL (
-            SELECT COALESCE(sum(p.credit_amount) FILTER (WHERE p.after_sale_charge_id IS NULL),0)::numeric(14,2)::text AS base_paid,
+        client,
+        `SELECT o.*${balanceColumn},
+            EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled,
+            ${bookingCancelledSql("o.id")} AS performance_cancelled,
+            EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.sourcing_no_settle) AS has_sourcing_no_settle,
+            (CASE WHEN d.order_id IS NULL THEN o.amount ELSE COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny)
+               FROM order_items i WHERE i.order_id=o.id),o.amount) END)::numeric(14,2)::text AS booking_amount,
+            d.persona_code,d.persona_name,${liveRoomSql("d.live_room_code")} AS live_room_code,
+            d.host_name,d.customer_code,d.operator_name,d.deal_channel,d.project_line,u.display_name,
+            u.service_account_label AS wechat_id,u.account_kind,t.id::text AS team_id,t.name AS team_name,
+            d.order_id IS NOT NULL AS workflow_enabled,d.shipped_on,d.customer_due::text AS customer_due,
+            d.customer_currency AS order_currency,(pay.base_paid+credit.amount)::text AS base_paid,
+            credit.amount::text AS deposit_credit,pay.base_payment_count,
+            (pay.has_split_payment OR credit.amount>0) AS has_split_payment,pay.has_full_payment,pay.charge_paid,chg.charge_due,
+            sb.ship_date AS batch_ship_date,sb.primary_order_id AS batch_primary_order_id,
+            po.order_ref AS batch_primary_order_ref,sb.freight_amount::text AS batch_freight_amount,
+            (CASE WHEN sb.id IS NULL THEN 0 ELSE (SELECT count(*)::int FROM orders so WHERE so.shipment_batch_id=sb.id) END) AS batch_order_count
+          FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN order_details d ON d.order_id=o.id
+          LEFT JOIN shipment_batches sb ON sb.id=o.shipment_batch_id LEFT JOIN orders po ON po.id=sb.primary_order_id
+          LEFT JOIN LATERAL (
+            SELECT m.team_id FROM team_memberships m WHERE m.user_id=o.user_id AND m.start_date<=o.business_date
+              AND (m.end_date IS NULL OR m.end_date>=o.business_date) ORDER BY m.start_date DESC LIMIT 1
+          ) mem ON TRUE LEFT JOIN teams t ON t.id=COALESCE(o.performance_team_id,mem.team_id)
+          CROSS JOIN LATERAL (SELECT ${depositCreditSql("o.id")} AS amount) credit
+          LEFT JOIN LATERAL (
+            SELECT COALESCE(sum(p.credit_amount) FILTER (WHERE p.after_sale_charge_id IS NULL),0) AS base_paid,
               count(*) FILTER (WHERE p.after_sale_charge_id IS NULL)::int AS base_payment_count,
               COALESCE(bool_or(p.after_sale_charge_id IS NULL AND p.purpose IN ('deposit','balance')),false) AS has_split_payment,
               COALESCE(bool_or(p.after_sale_charge_id IS NULL AND p.purpose='full'),false) AS has_full_payment,
@@ -92,9 +118,27 @@ export function createOrderRouter(db: Pool, config: AppConfig): Router {
           ORDER BY o.business_date DESC, o.created_at DESC`,
         [userFilter, filters.from, filters.to, scopes, filters.status]
       );
-      res.json({ orders: rows.map(serializeOrder), totals: { amount: addMoney(rows.map((row) => String(row.amount))), refunds: addMoney(rows.filter((row) => row.status === "refunded"&&!row.cancelled).map((row) => String(row.amount))),cancelled:addMoney(rows.filter(row=>row.cancelled).map(row=>String(row.amount))),
-        // 与 BOSS 直播间营业额同口径：开单卡料价＋代购费，不含追加收费，排除跑单与历史退款标记源单。
-        turnover:addMoney(rows.filter(row=>!row.cancelled&&row.status!=="refunded").map(row=>String(row.booking_amount))),turnoverCount:rows.filter(row=>!row.cancelled&&row.status!=="refunded").length } });
+      const adjustments = await query<{ id: string; date: string; kind: "transfer" | "revoke"; orderId: string; orderRef: string; dealChannel: string; amountCny: string; transferredAmount: string; currency: string }>(client,
+        `SELECT event.id, event.business_date::text AS date, event.kind, o.id AS "orderId", o.order_ref AS "orderRef",
+          COALESCE(d.deal_channel,'live') AS "dealChannel", event.amount_cny::text AS "amountCny",
+          event.transferred_amount::text AS "transferredAmount", event.currency
+         FROM (${depositPerformanceEventsSql}) event JOIN orders o ON o.id=event.source_order_id
+         LEFT JOIN order_details d ON d.order_id=o.id
+         WHERE ($1='' OR o.user_id::text=$1) AND ($2::date IS NULL OR event.business_date >= $2)
+           AND ($3::date IS NULL OR event.business_date <= $3)
+           AND ($4::uuid[] IS NULL OR ${readableOrderTeamScope(4)}) AND ($5='' OR o.status::text=$5)
+         ORDER BY event.business_date DESC, event.id, event.kind`,
+        [userFilter, filters.from, filters.to, scopes, filters.status]);
+      return { rows, adjustments };
+      }, true);
+      const effective = rows.filter(row => !row.performance_cancelled && row.status !== "refunded");
+      res.json({ orders: rows.map(serializeOrder), adjustments, totals: {
+        amount: addMoney(rows.map(row => String(row.amount))),
+        refunds: addMoney(rows.filter(row => row.status === "refunded" && !row.cancelled).map(row => String(row.amount))),
+        cancelled: addMoney(rows.filter(row => row.performance_cancelled).map(row => String(row.amount))),
+        turnover: addMoney([...effective.map(row => String(row.booking_amount)), ...adjustments.map(row => row.amountCny)]),
+        turnoverCount: effective.length
+      } });
     } catch (error) {
       next(error);
     }
@@ -684,6 +728,9 @@ function serializeOrder(row: Record<string, unknown> | undefined) {
     teamId: row.team_id ?? null,
     teamName: row.team_name ?? null,
     cancelled: Boolean(row.cancelled),
+    performanceCancelled: row.performance_cancelled == null ? undefined : Boolean(row.performance_cancelled),
+    depositTransferCancelled: row.performance_cancelled === false && Boolean(row.cancelled),
+    depositCredit: row.deposit_credit == null ? undefined : money(row.deposit_credit),
     bookingAmount: row.booking_amount == null ? undefined : String(row.booking_amount),
     ...(row.base_paid === undefined ? {} : {
       shippedOn: row.shipped_on == null ? null : toDateOnly(row.shipped_on),

@@ -10,6 +10,7 @@ import { HttpError } from "../types.js";
 import { writeAudit } from "../audit.js";
 import { amount, currency, dateField, hashPayload, replay, textField, uuid } from "../lib/commerce.js";
 import { addMoney, centsToMoney, moneyToCents } from "../lib/money.js";
+import { depositPerformanceEventsSql } from "../lib/orderPerformance.js";
 import {createPaidPerformanceRouter} from './paidPerformance.js';
 
 export function createFinanceRouter(db:Pool, config:AppConfig) {
@@ -41,7 +42,13 @@ export function createFinanceRouter(db:Pool, config:AppConfig) {
       const pending=Object.fromEntries(["CNY","TWD","USD","SGD","HKD"].map(cur=>[cur,addMoney(payments.filter(p=>p.currency===cur).map(p=>p.pendingAmount))]));
       const directCny=addMoney(payments.filter(p=>!p.voided_at&&!p.is_prepay_deduction&&p.verify_status==="confirmed"&&!p.third_party&&p.currency==="CNY").map(p=>p.verified_cny??p.amount));
       const settledCny=addMoney(settlements.filter(s=>!s.voided_at).map(s=>s.net_cny));
-      return {payments,settlements,summary:{pending,directCny,settledCny,totalCny:addMoney([directCny,settledCny])}};
+      const depositTransfers = (await c.query(`SELECT event.id,event.business_date::text AS date,event.kind,
+          source.order_ref AS "sourceOrderRef", target.order_ref AS "targetOrderRef",
+          event.transferred_amount::text AS amount,event.currency
+        FROM (${depositPerformanceEventsSql}) event JOIN orders source ON source.id=event.source_order_id
+          JOIN orders target ON target.id=event.target_order_id
+        ORDER BY event.business_date DESC,event.id,event.kind`)).rows;
+      return {payments,settlements,depositTransfers,summary:{pending,directCny,settledCny,totalCny:addMoney([directCny,settledCny])}};
     }, true).then((result) => res.set("Cache-Control", "private, no-store").json(result)).catch(next);
   });
   router.post("/settlements",mutate(async(c,req)=>{

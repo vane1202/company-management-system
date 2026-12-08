@@ -31,7 +31,7 @@ const yuan = (v: string) => `¥${Number(v).toLocaleString("zh-CN", { minimumFrac
 const fxValue = (v: CustomerPaymentFx | undefined, loading: boolean) =>
   loading ? "..." : !v || v.cny === null ? "待折算" : `${v.hasForeign ? "约 " : ""}${yuan(v.cny)}`;
 const short = (v: bigint) => yuan(money(v));
-const basis = "直播间开单按开单日统计料价+代购费，跑单回冲原日，追加收费另列。客服私推另列，只计料价，不收代购费，不计入直播间开单，也不进入主播提成；主管提成规则尚未启用。客户已付款按付款日统计，含旧单尾款，不代表公司到账。待收款覆盖截至结束日期的历史有效订单，按约定币种抵扣；未分配的收款先列入原开单款／历史未分类，需财务核对。个人贡献按记录中的经办客服姓名统计，不随当前账号持有人变化；同名人员需在真实资料中补充唯一标识。";
+const basis = "直播间开单按开单日统计料价+代购费，跑单回冲原日，定金转单及撤销按发生日调整，追加收费另列。客服私推另列，只计料价，不收代购费，不计入直播间开单，也不进入主播提成；主管提成规则尚未启用。客户已付款按付款日统计，含旧单尾款，不代表公司到账。待收款覆盖截至结束日期的历史有效订单，按约定币种抵扣；未分配的收款先列入原开单款／历史未分类，需财务核对。个人贡献按记录中的经办客服姓名统计，不随当前账号持有人变化；同名人员需在真实资料中补充唯一标识。";
 
 export default function SupervisorPerformance({
   today,
@@ -69,9 +69,10 @@ export default function SupervisorPerformance({
     setData(null);
     void Promise.all([api.orders(), api.csAccounts()])
       .then(async ([orders, accounts]) => {
-        const sources = await Promise.all(
-          orders.orders.map(async (identity) => ({ identity, record: await api.orderRecord(identity.id) }))
-        );
+        const sources = await Promise.all(orders.orders.map(async identity => ({
+          identity, record: await api.orderRecord(identity.id),
+          adjustments: orders.adjustments?.filter(entry => entry.orderId === identity.id)
+        })));
         if (active) setData({ sources, accounts: accounts.accounts });
       })
       .catch((e) => {
@@ -695,7 +696,7 @@ export default function SupervisorPerformance({
               </div>
 
               <p className="sp-private" aria-label="客服私推">
-                客服私推 <b>{stats.privateCount ? short(stats.privateTurnover) : "¥0.00"}</b> · <b>{stats.privateCount} 笔</b> · 只计料价，不计入直播间开单。主管提成尚未计算。
+                客服私推 <b>{short(stats.privateTurnover)}</b> · <b>{stats.privateCount} 笔</b> · 只计料价，不计入直播间开单。主管提成尚未计算。
               </p>
 
               <nav className="sp-tabs" aria-label="消费业绩视图">
@@ -719,6 +720,12 @@ export default function SupervisorPerformance({
                       跑单冲抵 <b>{short(stats.cancelled)}</b>
                     </span>
                   </div>
+                  {stats.adjustments.length > 0 && <section className="card" aria-label="定金转单业绩调整">
+                    <h2>定金转单业绩调整</h2>
+                    {stats.adjustments.map(entry => <p key={`${entry.id}:${entry.kind}`}>
+                      {entry.date} · {entry.orderRef} · {entry.kind === "transfer" ? "取消冲抵" : "撤销转单补回"} <b>{yuan(entry.amountCny)}</b>
+                    </p>)}
+                  </section>}
                   <SupervisorOrderFollowup
                     pending={stats.pending}
                     today={today}
@@ -777,7 +784,7 @@ export default function SupervisorPerformance({
                             const day = aggregate(stats.scoped, { ...f, from: date, to: date });
                             const items =
                               trendMetric === "turnover"
-                                ? day.bookings.filter((s) => channelOf(s) !== "private").length
+                                ? day.bookings.filter(s => channelOf(s) !== "private").length + day.adjustments.filter(entry => entry.dealChannel !== "private").length
                                 : paymentRows(stats.scoped, date, date).length;
                             return {
                               date,

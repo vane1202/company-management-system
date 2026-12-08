@@ -4,6 +4,8 @@ import type { Order, OrderRecord } from "./api";
 
 export type OrderStatusFacts = {
   cancelled?: boolean;
+  depositTransferred?: boolean;
+  depositCredit?: string | null;
   status?: string;
   customerDue?: string | null;
   basePaid?: string | null;
@@ -66,7 +68,7 @@ export function classifyOrderStatus(facts: OrderStatusFacts): OrderStatusView {
   else if (paid > 0n) payment = "balance";
 
   const tags: OrderTag[] = [];
-  if (voided) tags.push({ key: "void", label: ran ? "已跑单" : "已退款", tone: "void" });
+  if (voided) tags.push({ key: "void", label: facts.depositTransferred ? "已取消 · 定金转出" : ran ? "已跑单" : "已退款", tone: "void" });
   else {
     const payLabel = payment === "balance" ? "补尾款" : payment === "settled-split" ? "已补尾款" : payment === "settled-full" ? "已全款" : "待付款";
     const payTone: OrderTagTone = payment === "balance" ? "balance" : payment === "unpaid" ? "wait" : "settled";
@@ -79,7 +81,7 @@ export function classifyOrderStatus(facts: OrderStatusFacts): OrderStatusView {
   const balance = due > paid ? due - paid : 0n;
   const balanceText = payment === "balance" && dueKnown ? formatAmount(balance, facts.currency) : null;
   const followup = payment === "balance" && dueKnown
-    ? "已付定金 " + formatAmount(paid, facts.currency) + " · 待补尾款 " + formatAmount(balance, facts.currency)
+    ? (asCents(facts.depositCredit) > 0n ? "已付及抵扣 " : "已付定金 ") + formatAmount(paid, facts.currency) + " · 待补尾款 " + formatAmount(balance, facts.currency)
     : null;
   return { tags, voided, payment, unshipped: !voided && !facts.shippedOn, aftersalesDue: aftersalesDue && !voided, followup, balanceText };
 }
@@ -106,6 +108,8 @@ export function matchesStatusFilter(view: OrderStatusView, filter: StatusFilter)
 export function apiOrderFacts(order: Order): OrderStatusFacts {
   return {
     cancelled: order.cancelled,
+    depositTransferred: order.depositTransferCancelled,
+    depositCredit: order.depositCredit,
     status: order.status,
     customerDue: order.customerDue,
     basePaid: order.basePaid,
@@ -124,16 +128,19 @@ export function orderRecordFacts(record: OrderRecord): OrderStatusFacts {
   const d = record.details;
   const activePayments = (record.payments ?? []).filter(p => !p.voided_at && p.verify_status !== "rejected");
   const basePayments = activePayments.filter(p => !p.after_sale_charge_id);
-  const basePaidCents = basePayments.reduce((sum, p) => sum + asCents(p.credit_amount || p.amount), 0n);
-  const hasSplitPayment = basePayments.some(p => p.purpose === "deposit" || p.purpose === "balance") || basePayments.length > 1;
+  const credit = asCents(record.depositCredit);
+  const basePaidCents = basePayments.reduce((sum, p) => sum + asCents(p.credit_amount || p.amount), credit);
+  const hasSplitPayment = credit > 0n || basePayments.some(p => p.purpose === "deposit" || p.purpose === "balance") || basePayments.length > 1;
   const hasFullPayment = basePayments.length === 1 && basePayments[0]?.purpose === "full" && !hasSplitPayment;
   const chargeDueCents = (record.charges ?? []).filter(c => !c.voided_at).reduce((sum, c) => sum + asCents(c.customer_amount), 0n);
   const chargePaidCents = activePayments.filter(p => Boolean(p.after_sale_charge_id)).reduce((sum, p) => sum + asCents(p.credit_amount || p.amount), 0n);
   const hasSourcingNoSettle = Boolean(record.items?.some(i => i.sourcing_no_settle));
   return {
     cancelled: record.order.cancelled,
+    depositTransferred: record.depositTransfers?.some(transfer => transfer.sourceId === record.order.id && !transfer.revokedAt),
+    depositCredit: record.depositCredit,
     status: record.order.status,
-    customerDue: d?.customerDue ?? null,
+    customerDue: d?.baseCustomerDue ?? d?.customerDue ?? null,
     basePaid: money(basePaidCents),
     basePaymentCount: basePayments.length,
     hasSplitPayment,
@@ -148,6 +155,7 @@ export function orderRecordFacts(record: OrderRecord): OrderStatusFacts {
 
 export function factsFromCrm(order: {
   cancelled: boolean;
+  refunded?: boolean;
   sourcingNoSettle?: boolean;
   channel: "live" | "private";
   materialCents: number;
@@ -155,18 +163,24 @@ export function factsFromCrm(order: {
   customerCurrency?: string;
   customerDueMinor?: number;
   shippedOn?: string | null;
-  receipts?: { purpose: string; amountMinor: number; voidedAt?: string; verifyStatus?: string }[];
+  receipts?: { purpose: string; amountMinor: number; creditMinor?: number; voidedAt?: string; verifyStatus?: string; afterSaleChargeId?: string }[];
   replacesId?: string;
+  replacedById?: string;
   transferMinor?: number;
+  depositTransferInMinor?: number;
+  depositTransferOutId?: string;
 }): OrderStatusFacts {
   const due = order.customerDueMinor ?? order.materialCents + (order.channel === "private" ? 0 : order.feeCents);
-  const activeReceipts = (order.receipts ?? []).filter(row => !row.voidedAt && row.verifyStatus !== "rejected");
-  const received = activeReceipts.reduce((sum, row) => sum + row.amountMinor, 0);
-  const carried = order.replacesId ? order.transferMinor ?? 0 : 0;
+  const activeReceipts = (order.receipts ?? []).filter(row => !row.voidedAt && row.verifyStatus !== "rejected" && !row.afterSaleChargeId);
+  const received = activeReceipts.reduce((sum, row) => sum + (row.creditMinor ?? row.amountMinor), 0);
+  const carried = (order.replacesId ? order.transferMinor ?? 0 : 0) + (order.depositTransferInMinor ?? 0);
   const paid = order.cancelled ? 0 : received + carried;
   const split = activeReceipts.some(row => row.purpose === "deposit" || row.purpose === "balance") || carried > 0 || activeReceipts.length > 1;
   return {
     cancelled: order.cancelled,
+    status: order.refunded ? "refunded" : undefined,
+    depositTransferred: Boolean(order.depositTransferOutId || order.replacedById),
+    depositCredit: minorToYuan(carried),
     customerDue: minorToYuan(due),
     basePaid: minorToYuan(Math.max(0, paid)),
     basePaymentCount: activeReceipts.length,

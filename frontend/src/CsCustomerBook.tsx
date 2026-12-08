@@ -276,7 +276,7 @@ export function CsCustomerBook({invalid=false,today,user,revision=0,orderRevisio
                 {view.payment==='balance'&&<small className="compact-balance pay-num">待补 {row.customerCurrency==='CNY'?yuan(row.customerBalance??'0'):(row.customerBalance??'0')+' '+(row.customerCurrency||'CNY')}</small>}
               </span>
             </summary>
-            {expandedOrders.has(row.id)&&<OrderDetail id={row.id} today={today} canFill={true} canCancel={true} canDelete={false} canCorrectRoom={false} initialPayment={true} onBack={update} onDeleted={update}/>}
+            {expandedOrders.has(row.id)&&<OrderDetail id={row.id} today={today} canFill={true} canCancel={true} canDelete={false} canCorrectRoom={false} initialPayment={true} onBack={update} onDeleted={update} onChanged={update}/>}
           </details>;
         })}</div>
         <div className="customer-deal-entry"><CustomerOrderDrawer today={today} operator={user.displayName} customer={{id:customer.id,name:customer.customerLabel,date:customer.receivedOn,personaName:customer.pageName||"",personaCode:customer.personaCode||""}} onSaved={update}/></div>

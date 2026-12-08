@@ -1,7 +1,7 @@
 import { CustomerOrderDrawer } from "./CustomerOrderDrawer";
 import ReimbursementWorkspace from "./demo/ReimbursementWorkspace";
 import { useEffect, useRef, useState } from "react";
-import { api, type CsAccount, type Order, type User } from "./api";
+import { api, type CsAccount, type Order, type OrderPerformanceAdjustment, type User } from "./api";
 import { formatPerfDate, summarizeFormalOrders } from "./csPerformanceModel";
 import { yuan } from "./dashboardDisplay";
 import { csFillPageFromPath, csFillPageIds, csFillPages, type CsFillPage } from "./fillEntries";
@@ -296,6 +296,7 @@ export function CsWorkbench({
       {detail&&detail.from!=="performance"&&<OrderDetail key={detail.id} id={detail.id} today={today} canFill canCancel canDelete={false} canCorrectRoom={false}
         initialPayment={detail.tab==="payment"} initialAfterSales={detail.tab==="cost"}
         backLabel="返回客户档案"
+        onChanged={() => setOrderRevision(value => value + 1)}
         onBack={closeOrderDetail} onDeleted={()=>setDetail(null)}/>}
     </main>
   );
@@ -343,6 +344,7 @@ function CsPersonalPerformance({
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const range = customRange ?? dashboardPresetRange(today, preset);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [adjustments, setAdjustments] = useState<OrderPerformanceAdjustment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -357,7 +359,10 @@ function CsPersonalPerformance({
     setError("");
     try {
       const data = await api.orders("", { from: range.from, to: range.to });
-      if (seq === reqSeq.current) setOrders(data.orders);
+      if (seq === reqSeq.current) {
+        setOrders(data.orders);
+        setAdjustments(data.adjustments ?? []);
+      }
     } catch (cause) {
       if (seq === reqSeq.current) setError(toErrorMessage(cause));
     } finally {
@@ -369,7 +374,7 @@ function CsPersonalPerformance({
     void load();
   }, [range.from, range.to, orderRevision]);
 
-  const summary = summarizeFormalOrders(orders);
+  const summary = summarizeFormalOrders(orders, adjustments);
   const hideNumbers = loading || Boolean(error);
   const visibleOrders = orders.filter(order => matchesStatusFilter(classifyOrderStatus(apiOrderFacts(order)), statusFilter));
 
@@ -457,6 +462,19 @@ function CsPersonalPerformance({
             <strong className="cs-perf-metric-val">{hideNumbers ? "—" : yuan(summary.excludedAmount)}</strong>
           </div>
         </div>
+        {!hideNumbers && adjustments.length > 0 && (
+          <div className="cs-perf-breakdown" aria-label="定金转单业绩调整">
+            {adjustments.map(entry => (
+              <div className="cs-perf-metric is-offset" key={`${entry.id}:${entry.kind}`}>
+                <div className="cs-perf-metric-top">
+                  <span className="cs-perf-metric-label">{entry.kind === "transfer" ? "取消冲抵" : "撤销转单补回"} · {entry.orderRef}</span>
+                </div>
+                <span className="cs-perf-meta">{entry.date} · {entry.kind === "transfer" ? "转单" : "冲回抵扣"} {entry.currency === "CNY" ? yuan(entry.transferredAmount) : `${entry.transferredAmount} ${entry.currency}`}</span>
+                <strong className="cs-perf-metric-val">{yuan(entry.amountCny)}</strong>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="cs-perf-orders-card" aria-label="订单记录">

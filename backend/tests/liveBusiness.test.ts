@@ -21,3 +21,14 @@ it('跑单仅回冲原开单营业额，追加收费、费用和真实资金分�
  expect(r.totals).toMatchObject({grossSalesCny:'11000.00',performanceCny:'0.00',cancelledSalesCny:'11000.00',excludedSourceCny:'11000.00',cancelledOrderCount:1,newOrderCount:0,additionalCny:'200.00',expenseCny:'50.00',companyReceivedCny:'0.00'});
  expect(r.events).toHaveLength(3);expect(r.rooms.find(r=>r.key==='B')?.totals).toMatchObject({performanceCny:'0.00',additionalCny:'200.00'});
 });
+it('定金转单仅按转单和撤销日调整来源业绩，保留原始业绩和到账',()=>{
+ const original={...order('source','A'),cancelled:true,bookingCancelled:false};
+ const target=order('target','B');
+ const originalPeriod=summarizeLiveBusiness([original],[event('sale','source','sale','1800.00'),event('cash','source','company','1000.00')]);
+ expect(originalPeriod.totals).toMatchObject({performanceCny:'1800.00',companyReceivedCny:'1000.00',newOrderCount:1});
+ const transferPeriod=summarizeLiveBusiness([original,target],[event('transfer','source','deposit_transfer','-1800.00'),event('sale','target','sale','1500.00')]);
+ expect(transferPeriod.totals).toMatchObject({performanceCny:'-300.00',companyReceivedCny:'0.00',newOrderCount:1,newSalesCny:'1500.00'});
+ expect(transferPeriod.rooms.find(room=>room.key==='A')?.totals.performanceCny).toBe('-1800.00');
+ const revokePeriod=summarizeLiveBusiness([original],[event('transfer','source','deposit_revoke','1800.00')]);
+ expect(revokePeriod.totals).toMatchObject({performanceCny:'1800.00',companyReceivedCny:'0.00',newOrderCount:0});
+});

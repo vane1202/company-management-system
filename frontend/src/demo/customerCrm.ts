@@ -3,6 +3,7 @@ import { shiftDate, type InvalidReason } from "./assessmentFoundation";
 import { removeDemoBatchFreight, upsertDemoBatchFreight } from "../OrderCostForms";
 import { consumeDemoGift, restoreDemoGift } from "./giftInventoryStore";
 import { clearShippingProofs, readShippingEntry, rememberShippingProofs } from "./shippingProofStore";
+import type { OrderPerformanceAdjustment } from "../api";
 
 export const PREPAY_CONSUMED_BLOCK_MESSAGE = "该收款溢缴预存已被后续订单抵扣，请先处理抵扣单";
 
@@ -79,6 +80,7 @@ export type CrmOrder = {
   materialCents: number;
   feeCents: number;
   cancelled: boolean;
+  refunded?: boolean;
   cancelReason?: string;
   cancelledOn?: string;
   cancelledBy?: string;
@@ -100,6 +102,31 @@ export type CrmOrder = {
   transferReason?: string;
   transferredOn?: string;
   transferredBy?: string;
+  depositTransferInMinor?: number;
+  depositTransferOutId?: string;
+  addOnToOrderId?: string;
+};
+
+export type CrmDepositTransfer = {
+  id: string;
+  requestKey: string;
+  sourceId: string;
+  targetId: string;
+  receiptIds: string[];
+  targetReceiptSnapshot: string[];
+  amountMinor: number;
+  currency: NonNullable<CrmOrder["customerCurrency"]>;
+  sourceBookingMinor: number;
+  sourceEmployeeId: string;
+  sourceChannel: CrmOrder["channel"];
+  reason: string;
+  createdOn: string;
+  createdAt: string;
+  createdBy: string;
+  revokedOn?: string;
+  revokedAt?: string;
+  revokedBy?: string;
+  revokeReason?: string;
 };
 
 export type CrmReceipt = {
@@ -215,7 +242,7 @@ export function orderFunds(order: CrmOrder, charges?: CrmOrderCharge[]) {
     (sum, row) => sum + (row.voidedAt || row.verifyStatus === 'rejected' ? 0 : (row.creditMinor ?? row.amountMinor)),
     0
   );
-  const carried = order.replacesId ? order.transferMinor ?? 0 : 0;
+  const carried = (order.replacesId ? order.transferMinor ?? 0 : 0) + (order.depositTransferInMinor ?? 0);
   const allocated = order.cancelled ? 0 : received + carried;
   return {
     currency: order.customerCurrency ?? 'CNY',
@@ -270,6 +297,7 @@ export type CrmState = {
   prepayLedger?: CrmPrepayEntry[];
   orderCharges?: CrmOrderCharge[];
   orderGifts?: CrmOrderGift[];
+  depositTransfers?: CrmDepositTransfer[];
 };
 
 export type NewLead = {
@@ -305,7 +333,7 @@ export function yuanToCents(value: string): number | null {
   return Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0"));
 }
 export function centsToYuan(value: number): string {
-  return Math.trunc(value / 100) + "." + String(Math.abs(value) % 100).padStart(2, "0");
+  return (value < 0 ? "-" : "") + Math.trunc(Math.abs(value) / 100) + "." + String(Math.abs(value) % 100).padStart(2, "0");
 }
 
 function reviewsOf(state: CrmState, customerId: string): CrmReview[] {
@@ -389,7 +417,20 @@ function buildSamples(today: string, owner: DirectorySample, prefix: string): Cr
       cardPhotos: [SAMPLE_PROOF_SVG],
       items: [
         { id: prefix + "o2-i1", kind: "finished", label: "冰晴挂件成品", materialRef: "F-1126", priceCny: "1200.00", buyingFeeCny: "120.00" }
-      ]
+      ],
+      receipts: [{
+        id: prefix + "o2-r1",
+        date: shiftDate(today, -6),
+        amountMinor: 100000,
+        purpose: "deposit",
+        channel: "人民币直收",
+        reference: prefix + "TRANSFER-SAMPLE",
+        reportedBy: owner.personName,
+        proofUrl: SAMPLE_PROOF_SVG.replace(encodeURIComponent("¥1,650.00"), encodeURIComponent("¥1,000.00")),
+        verifyStatus: "confirmed",
+        verifiedCny: 100000,
+        verifiedOn: shiftDate(today, -6),
+      }],
     },
     order(prefix + "o3", prefix + "repeat", -4, "live", 80000, 8000),
     {
@@ -465,6 +506,7 @@ export function reduceCrm(state: CrmState, action: CrmAction, today: string): Cr
   if (action.type === "resubmitReceipt") return resubmitReceipt(state, action, today);
   if (action.type === "voidReceipt") return voidReceipt(state, action, today);
   if (action.type === "transferOrder") return transferOrder(state, action, today);
+  if (action.type === "revokeDepositTransfer") return revokeDepositTransfer(state, action, today);
   if (action.type === "toggleSourcingNoSettle") {
     return { ...state, orders: state.orders.map(order => order.id === action.orderId ? { ...order, sourcingNoSettle: !order.sourcingNoSettle } : order) };
   }
@@ -492,7 +534,8 @@ export type CrmAction =
   | { type: 'verifyReceipt'; orderId: string; receiptId: string; status: 'confirmed' | 'rejected'; verifiedCny?: number; feeCny?: number; verifiedOn?: string; reason?: string }
   | { type: 'resubmitReceipt'; actor: CrmActor; orderId: string; receiptId: string; date: string; amount: string; channel: string; reference: string; proofUrl?: string }
   | { type: 'voidReceipt'; actor: CrmActor; orderId: string; receiptId: string; reason: string }
-  | { type: 'transferOrder'; actor: CrmActor; orderId: string; draft: CrmOrderDraft; reason: string }
+  | { type: "transferOrder"; actor: CrmActor; orderId: string; reason: string; requestKey: string; businessOrderId?: string; target: { orderId: string } | { draft: CrmOrderDraft } }
+  | { type: "revokeDepositTransfer"; actor: CrmActor; transferId: string; reason: string }
   | { type: 'toggleSourcingNoSettle'; actor: CrmActor; orderId: string }
   | { type: 'cancelOrder'; actor: CrmActor; orderId: string; reason: string }
   | { type: 'undoCancelOrder'; actor: CrmActor; orderId: string; reason: string }
@@ -890,7 +933,7 @@ function cancelDemoOrder(state: CrmState, action: Extract<CrmAction, { type: "ca
   const order = ownedOrder(state, action.actor, action.orderId);
   const reason = action.reason.trim();
   if (!reason || reason.length > 500) throw Error("请填写跑单原因，最多 500 字");
-  if ((order.receipts ?? []).some(r => !r.voidedAt && r.verifyStatus !== "rejected")) {
+  if (orderFunds(order).carried > 0 || (order.receipts ?? []).some(r => !r.voidedAt && r.verifyStatus !== "rejected")) {
     throw Error("已有生效或待核收款，请先处理后再登记跑单");
   }
   return {
@@ -909,7 +952,7 @@ function undoCancelDemoOrder(state: CrmState, action: Extract<CrmAction, { type:
   const customer = state.customers.find(row => row.id === order?.customerId);
   if (!order || !customer) throw Error("找不到原订单或客户");
   assertOwnCustomer(action.actor, customer);
-  if (!order.cancelled || order.replacedById) throw Error("当前订单不可撤销跑单");
+  if (!order.cancelled || order.replacedById || order.depositTransferOutId) throw Error("当前订单不可撤销跑单");
   const reason = action.reason.trim();
   if (!reason || reason.length > 500) throw Error("请填写撤销跑单原因，最多 500 字");
   return {
@@ -1169,19 +1212,177 @@ function verifyReceipt(state: CrmState, action: Extract<CrmAction, { type: 'veri
   return { ...state, orders, prepayLedger: nextLedger };
 }
 
-function transferOrder(state: CrmState, action: Extract<CrmAction, { type: 'transferOrder' }>, today: string): CrmState {
-  const original = ownedOrder(state, action.actor, action.orderId), funds = orderFunds(original, state.orderCharges);
+export function demoDepositSource(order: CrmOrder) {
+  if (order.cancelled || order.refunded || order.replacedById || order.depositTransferOutId) throw Error("原订单已取消、退款或转出，不能重复转单");
+  if (resolveOrderShippedOn(order) || order.shipmentBatchId) throw Error("原订单已发货，请交财务处理");
+  const receipts = (order.receipts ?? []).filter(payment => !payment.voidedAt);
+  if (receipts.some(payment => payment.verifyStatus !== "confirmed")) throw Error("原订单存在未核清款项，请先完成财务核账");
+  const funds = orderFunds(order);
+  if (funds.carried > 0 || receipts.some(payment =>
+    payment.purpose !== "deposit" || payment.afterSaleChargeId || payment.isPrepayDeduction || (payment.prepayOverpayMinor ?? 0) > 0
+  )) throw Error("原订单存在尾款、非定金或已抵扣款项，请交财务处理");
+  if (funds.received <= 0) throw Error("没有可转出的已核账有效定金");
+  if (funds.received >= funds.baseDue) throw Error("原订单已结清，请交财务处理");
+  return { receipts, amountMinor: funds.received, currency: funds.currency };
+}
+
+export function demoDepositTargetBalance(source: CrmOrder, target: CrmOrder, amountMinor: number) {
+  if (source.id === target.id) throw Error("不能转入原订单自身");
+  if (source.customerId !== target.customerId) throw Error("仅支持同一客户档案内转单");
+  if (target.cancelled || target.refunded) throw Error("目标订单已取消或退款");
+  const funds = orderFunds(target);
+  if ((source.customerCurrency ?? "CNY") !== funds.currency) throw Error("约定币种不同，请交财务处理换汇");
+  const basePaid = (target.receipts ?? []).filter(payment => !payment.afterSaleChargeId && !payment.voidedAt && payment.verifyStatus !== "rejected")
+    .reduce((total, payment) => total + (payment.creditMinor ?? payment.amountMinor), 0) + funds.carried;
+  const balance = funds.baseDue - basePaid - amountMinor;
+  if (balance < 0) throw Error("目标原开单尾款不足抵扣，涉及差额请交财务处理");
+  return balance;
+}
+
+function transferReceiptSnapshot(order: CrmOrder) {
+  return (order.receipts ?? []).map(receipt => JSON.stringify([
+    receipt.id, receipt.date, receipt.amountMinor, receipt.creditMinor, receipt.voidedAt, receipt.verifyStatus
+  ]));
+}
+
+function transferOrder(state: CrmState, action: Extract<CrmAction, { type: "transferOrder" }>, today: string): CrmState {
+  if (action.actor.role !== "cs") throw Error("仅归属客服可发起定金转单");
+  const source = state.orders.find(row => row.id === action.orderId);
+  const customer = state.customers.find(row => row.id === source?.customerId);
+  if (!source || !customer) throw Error("找不到原订单或客户");
+  assertOwnCustomer(action.actor, customer);
+  if (source.employeeId !== action.actor.employeeId) throw Error("无原订单操作权限");
   const reason = action.reason.trim();
-  if (!reason || reason.length > 500) throw Error('请填写换料原因，最多500字');
-  validPaymentDate(action.draft.businessDate, today);
-  if (action.draft.businessDate < original.businessDate || (original.receipts ?? []).some(p => p.date > action.draft.businessDate)) throw Error('新开单日期不能早于原开单或已登记付款日期');
-  if (funds.allocated <= 0) throw Error('请先登记原订单定金');
-  if (funds.balance <= 0 || (original.receipts ?? []).some(p => p.purpose === 'balance')) throw Error('已结清或登记过尾款的订单请交财务处理换料');
-  const added = addOrder(state, { ...action.draft, performanceTeamId: original.performanceTeamId, performanceTeamName: original.performanceTeamName, type: 'addOrder', actor: action.actor, customerId: original.customerId }, today);
-  const next = added.orders.at(-1)!;
-  if (orderFunds(next, added.orderCharges).currency !== funds.currency) throw Error('转单前后约定币种须一致；跨币种请交财务核对');
-  if (orderFunds(next, added.orderCharges).due < funds.allocated) throw Error('新单应收小于原定金，请先交财务处理差额');
-  return { ...added, orders: added.orders.map(row => row.id === original.id ? { ...row, cancelled: true, replacedById: next.id, transferReason: reason, transferredOn: action.draft.businessDate, transferredBy: action.actor.employeeName } : row.id === next.id ? { ...row, replacesId: original.id, transferMinor: funds.allocated } : row) };
+  if (!reason || reason.length > 500) throw Error("请填写转单原因，最多 500 字");
+  if (!action.requestKey) throw Error("缺少操作标识，请重新发起");
+  const transfers = state.depositTransfers ?? [];
+  const replay = transfers.find(transfer => transfer.requestKey === action.requestKey);
+  if (replay) {
+    if (replay.sourceId !== source.id || replay.reason !== reason || ("orderId" in action.target && replay.targetId !== action.target.orderId)) {
+      throw Error("提交标识已用于另一笔转单，请重新发起");
+    }
+    return state;
+  }
+  const deposit = demoDepositSource(source);
+  if ("draft" in action.target && action.target.draft.businessDate !== today) throw Error("转单新建订单的开单日期须为今天");
+  const chosen = action.target;
+  const added = "draft" in chosen
+    ? addOrder(state, { ...chosen.draft, type: "addOrder", actor: action.actor, customerId: source.customerId }, today)
+    : state;
+  const target = "draft" in chosen ? added.orders.at(-1) : added.orders.find(row => row.id === chosen.orderId);
+  if (!target) throw Error("找不到目标订单");
+  if (target.employeeId !== action.actor.employeeId) throw Error("无目标订单操作权限");
+  demoDepositTargetBalance(source, target, deposit.amountMinor);
+  const businessOrderId = action.businessOrderId || target.addOnToOrderId;
+  if (target.addOnToOrderId && target.addOnToOrderId !== businessOrderId) throw Error("目标单已关联另一张原订单");
+  if (businessOrderId) {
+    const businessOrder = ownedOrder(state, action.actor, businessOrderId);
+    if (businessOrder.id === target.id || businessOrder.id === source.id || businessOrder.customerId !== source.customerId || businessOrder.refunded) {
+      throw Error("关联原订单必须是同一客户下的另一笔有效订单");
+    }
+    if (businessOrder.employeeId !== action.actor.employeeId) throw Error("无关联原订单操作权限");
+    const ancestors = new Set([source.id, target.id]);
+    let cursor: CrmOrder | undefined = businessOrder;
+    while (cursor) {
+      if (ancestors.has(cursor.id)) throw Error("关联原订单不能形成循环");
+      ancestors.add(cursor.id);
+      const parentId: string | undefined = cursor.addOnToOrderId;
+      cursor = parentId ? state.orders.find(row => row.id === parentId) : undefined;
+    }
+  }
+  const transfer: CrmDepositTransfer = {
+    id: "deposit-" + action.requestKey,
+    requestKey: action.requestKey,
+    sourceId: source.id,
+    targetId: target.id,
+    receiptIds: deposit.receipts.map(receipt => receipt.id),
+    targetReceiptSnapshot: transferReceiptSnapshot(target),
+    amountMinor: deposit.amountMinor,
+    currency: deposit.currency,
+    sourceBookingMinor: effectiveOrderCents(source),
+    sourceEmployeeId: source.employeeId,
+    sourceChannel: source.channel,
+    reason, createdOn: today, createdAt: new Date().toISOString(), createdBy: action.actor.employeeName,
+  };
+  return {
+    ...added,
+    depositTransfers: [...transfers, transfer],
+    orders: added.orders.map(row => {
+      if (row.id === source.id) return { ...row, cancelled: true, depositTransferOutId: transfer.id };
+      if (row.id === target.id) return { ...row, addOnToOrderId: businessOrderId, depositTransferInMinor: (row.depositTransferInMinor ?? 0) + deposit.amountMinor };
+      return row;
+    }),
+  };
+}
+
+function demoSettlementBlocksUndo(orderIds: Set<string>) {
+  if (typeof window === "undefined") return false;
+  const raw = window.sessionStorage.getItem("cms-demo-warehouse-v1");
+  if (!raw) return false;
+  const value = JSON.parse(raw) as {
+    lines?: { orderId?: string; status?: string }[];
+    bills?: { orderId?: string; status?: string }[];
+  };
+  return [
+    ...(value.lines ?? []).filter(line => line.status === "batched"),
+    ...(value.bills ?? []).filter(bill => bill.status === "submitted" || bill.status === "approved"),
+  ].some(row => row.orderId && orderIds.has(row.orderId));
+}
+
+function revokeDepositTransfer(state: CrmState, action: Extract<CrmAction, { type: "revokeDepositTransfer" }>, today: string): CrmState {
+  if (action.actor.role !== "cs_supervisor") throw Error("仅有权限的客服主管可撤销转单");
+  const reason = action.reason.trim();
+  if (!reason || reason.length > 500) throw Error("请填写撤销原因，最多 500 字");
+  const transfers = state.depositTransfers ?? [];
+  const transferIndex = transfers.findIndex(row => row.id === action.transferId);
+  const transfer = transfers[transferIndex];
+  const source = state.orders.find(row => row.id === transfer?.sourceId);
+  const target = state.orders.find(row => row.id === transfer?.targetId);
+  const customer = state.customers.find(row => row.id === source?.customerId);
+  if (!transfer || !source || !target || !customer) throw Error("找不到转单记录");
+  assertOwnCustomer(action.actor, customer);
+  for (const order of [source, target]) if (order.performanceTeamId) assertTeam(action.actor, order.performanceTeamId);
+  if (transfer.revokedOn) return state;
+  const ids = new Set([source.id, target.id]);
+  const subsequentTransfer = transfers.slice(transferIndex + 1).some(row =>
+    !row.revokedOn && (ids.has(row.sourceId) || ids.has(row.targetId))
+  );
+  const laterReceipt = JSON.stringify(transferReceiptSnapshot(target)) !== JSON.stringify(transfer.targetReceiptSnapshot);
+  if (source.depositTransferOutId !== transfer.id || target.cancelled || target.refunded || source.refunded ||
+    laterReceipt || subsequentTransfer || [source, target].some(row => resolveOrderShippedOn(row) || row.shipmentBatchId) || demoSettlementBlocksUndo(ids)) {
+    throw Error("转单后已有收款、发货、结算或订单状态变动，无法安全恢复，请交财务处理");
+  }
+  return {
+    ...state,
+    depositTransfers: transfers.map(row => row.id === transfer.id ? {
+      ...row, revokedOn: today, revokedAt: new Date().toISOString(), revokedBy: action.actor.employeeName, revokeReason: reason,
+    } : row),
+    orders: state.orders.map(row => {
+      if (row.id === source.id) return { ...row, cancelled: false, depositTransferOutId: undefined };
+      if (row.id === target.id) return { ...row, depositTransferInMinor: (row.depositTransferInMinor ?? 0) - transfer.amountMinor };
+      return row;
+    }),
+  };
+}
+
+export function demoDepositAdjustments(state: CrmState, employeeId: string, from: string, to: string): OrderPerformanceAdjustment[] {
+  return (state.depositTransfers ?? []).filter(transfer => transfer.sourceEmployeeId === employeeId).flatMap(transfer => {
+    const metadata = {
+      orderId: transfer.sourceId,
+      orderRef: transfer.sourceId,
+      dealChannel: transfer.sourceChannel,
+      transferredAmount: centsToYuan(transfer.amountMinor),
+      currency: transfer.currency,
+    };
+    const entries: OrderPerformanceAdjustment[] = [];
+    if (transfer.createdOn >= from && transfer.createdOn <= to) entries.push({
+      ...metadata, id: transfer.id, date: transfer.createdOn, kind: "transfer", amountCny: centsToYuan(-transfer.sourceBookingMinor),
+    });
+    if (transfer.revokedOn && transfer.revokedOn >= from && transfer.revokedOn <= to) entries.push({
+      ...metadata, id: transfer.id + ":revoke", date: transfer.revokedOn, kind: "revoke", amountCny: centsToYuan(transfer.sourceBookingMinor),
+    });
+    return entries;
+  });
 }
 
 export function normalizeCrmState(state: CrmState): CrmState {
@@ -1191,7 +1392,8 @@ export function normalizeCrmState(state: CrmState): CrmState {
     shipmentBatches: Array.isArray(state.shipmentBatches) ? state.shipmentBatches : [],
     prepayLedger: Array.isArray(state.prepayLedger) ? state.prepayLedger : [],
     orderCharges: Array.isArray(state.orderCharges) ? state.orderCharges : [],
-    orderGifts: Array.isArray(state.orderGifts) ? state.orderGifts : []
+    orderGifts: Array.isArray(state.orderGifts) ? state.orderGifts : [],
+    depositTransfers: Array.isArray(state.depositTransfers) ? state.depositTransfers : []
   };
 }
 export function normalizeAdAccountId(value: string): string {

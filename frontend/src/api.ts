@@ -96,6 +96,26 @@ export const api = {
   orderRecord: (id: string) => requestInner<OrderRecord>(`/api/order-records/${encodeURIComponent(id)}`),
   paidPerformance:()=>requestInner<{records:PaidPerformanceRecord[]}>('/api/finance/live-performance'),
   createOrderRecord: (payload: Record<string, unknown>) => requestInner<{id:string;itemIds?:string[]}>("/api/order-records", {method:"POST",body:JSON.stringify(payload)}),
+  depositTransferOptions: (id: string) =>
+    requestInner<DepositTransferOptions>(`/api/order-records/${encodeURIComponent(id)}/deposit-transfers/options`),
+  depositTransfer: (id: string, payload: DepositTransferInput) =>
+    requestInner<{ id: string; transferId: string; itemIds?: string[] }>(`/api/order-records/${encodeURIComponent(id)}/deposit-transfers`, {
+      method: "POST", body: JSON.stringify(payload)
+    }),
+  revokeDepositTransfer: (id: string, transferId: string, reason: string) =>
+    requestInner<{ id: string }>(`/api/order-records/${encodeURIComponent(id)}/deposit-transfers/${encodeURIComponent(transferId)}/revoke`, {
+      method: "POST", body: JSON.stringify({ reason })
+    }),
+  stageDepositTransferPhoto: async (id: string, requestKey: string, index: number, file: File) => {
+    const mime = await resolveImageMime(file);
+    if (!mime) throw new Error("请上传 JPEG、PNG 或 WebP 原图");
+    const upload = await compressImage(file, mime);
+    const query = new URLSearchParams({ filename: upload.name });
+    return requestInner<{ id: string }>(
+      `/api/order-records/${encodeURIComponent(id)}/deposit-transfers/staged-photo/${encodeURIComponent(requestKey)}/${index}?${query}`,
+      { method: "POST", headers: { "Content-Type": upload === file ? mime : upload.type }, body: upload }
+    );
+  },
   correctOrderRecord: (id: string, payload: Record<string, unknown>) => requestInner<{id:string;itemIds?:string[]}>(`/api/order-records/${encodeURIComponent(id)}`, {method:"PATCH",body:JSON.stringify(payload)}),
   deleteOrderRecord: (id: string, reason: string) => requestInner<{ok:boolean;id:string}>(`/api/order-records/${encodeURIComponent(id)}`, {method:"DELETE",body:JSON.stringify({reason})}),
   orderAction: (id: string, action: string, payload: Record<string, unknown>) => requestInner<{id:string;prepayCreditedCny?:string}>(`/api/order-records/${encodeURIComponent(id)}/${action}`, {method:"POST",body:JSON.stringify(payload)}),
@@ -204,7 +224,7 @@ export const api = {
     ),
   saveEditor: (payload: Record<string, unknown>) =>
     requestInner("/api/editor-reports", { method: "PUT", body: JSON.stringify(payload) }),
-  orders: (accountId?: string, filters?: { from?: string; to?: string; status?: string }) => requestInner<{ orders: Order[]; totals: { amount: string; refunds: string; cancelled?:string; turnover?:string; turnoverCount?:number } }>(`/api/orders?${new URLSearchParams({ ...(accountId ? {userId:accountId} : {}), ...filters })}`),
+  orders: (accountId?: string, filters?: { from?: string; to?: string; status?: string }) => requestInner<{ orders: Order[]; adjustments?: OrderPerformanceAdjustment[]; totals: { amount: string; refunds: string; cancelled?:string; turnover?:string; turnoverCount?:number } }>(`/api/orders?${new URLSearchParams({ ...(accountId ? {userId:accountId} : {}), ...filters })}`),
   settings: () => requestInner<{ settings: Record<string,string> }>("/api/admin/settings"),
   saveSettings: (fan_report_backfill_days: number) => requestInner("/api/admin/settings", { method: "PUT", body: JSON.stringify({ fan_report_backfill_days }) }),
   createOrder: (payload: Record<string, unknown>) =>
@@ -362,8 +382,13 @@ export type OrderGiftRecord = {
   voidReason: string | null;
 };
 
+export type OrderPerformanceAdjustment = { id: string; date: string; kind: "transfer" | "revoke"; orderId: string; orderRef: string; dealChannel: "live" | "private"; amountCny: string; transferredAmount: string; currency: Currency };
+
 export type Order = {
   cancelled?:boolean;
+  performanceCancelled?: boolean;
+  depositCredit?: string;
+  depositTransferCancelled?: boolean;
   bookingAmount?:string;
   id: string;
   workflowEnabled?: boolean;
@@ -406,7 +431,7 @@ export type Order = {
 
 export type Currency = "CNY" | "TWD" | "USD" | "SGD" | "HKD";
 export type LiveBusinessFilters={room:string;host:string;persona:string;operator:string};
-export type LiveBusinessTotals={performanceCny:string;newSalesCny:string;grossSalesCny:string;cancelledSalesCny:string;grossOrderCount:number;cancelledOrderCount:number;additionalCny:string;excludedAdditionalCny:string;expenseCny:string;supplierPaidCny:string;companyReceivedCny:string;excludedSourceCny:string;newOrderCount:number;expenseCount:number;customerReceipts:Record<Currency,string>};
+export type LiveBusinessTotals={performanceCny:string;newSalesCny:string;grossSalesCny:string;cancelledSalesCny:string;depositAdjustmentCny?:string;grossOrderCount:number;cancelledOrderCount:number;additionalCny:string;excludedAdditionalCny:string;expenseCny:string;supplierPaidCny:string;companyReceivedCny:string;excludedSourceCny:string;newOrderCount:number;expenseCount:number;customerReceipts:Record<Currency,string>};
 export type LiveRoomStaffLine={value:string|null;status:'ok'|'pending_finance'|'unsupported_scope';records:{id:string;date:string;amount_cny:string;session_label:string;note:string}[]};
 export type LivePaymentStatus='unpaid'|'partial'|'settled'|'unknown';
 export type LivePaymentProgress=Record<LivePaymentStatus,number>&{total:number;followupCount:number};
@@ -415,10 +440,10 @@ export type LiveRoomOperations={asOf:string;summary:LivePaymentProgress;rooms:Re
 export type LiveRoomMaterialSources={orderCardCny:string;expenseFallbackCny:string;excludedCancelledCny:string;label:string};
 export type LiveRoomReimbursementRecord={id:string;claimant:string;purpose:string;amount:string;expense_date:string;live_room_name:string;category:string};
 export type LiveRoomProfit={materialCostCny:string;materialCostSources?:LiveRoomMaterialSources;staff:{hostCommission:LiveRoomStaffLine;assistantCommission:LiveRoomStaffLine;actorSessionFee:LiveRoomStaffLine;totalCny:string|null;status:'ok'|'pending_finance'|'unsupported_scope'};liveRoomProfitCny:string|null;status:'ok'|'pending_finance'|'unsupported_scope';source:string;afterSaleCostCny?:string;roomReimbursementCny?:string;roomReimbursementRecords?:LiveRoomReimbursementRecord[];directExpenseCny?:string;netLiveRoomProfitCny?:string|null;netGrossMargin?:number|null;pendingBalanceCny?:string};
-export type LiveBusinessOrder={id:string;status:string;cancelled?:boolean;order_ref:string;customer_label:string|null;persona_code:string;persona_name:string;live_room_code:string;host_name:string;customer_code:string;operator_name:string;wechat_id:string};
+export type LiveBusinessOrder={id:string;status:string;cancelled?:boolean;bookingCancelled?:boolean;order_ref:string;customer_label:string|null;persona_code:string;persona_name:string;live_room_code:string;host_name:string;customer_code:string;operator_name:string;wechat_id:string};
 export type LiveBusinessOrderStatusItem={id:string;orderRef:string;businessDate:string;customerLabel:string;roomKey:string;roomCode:string;hostName:string;operatorName:string;bookingAmount:string;cancelled:boolean;status:string;customerDue:string|null;basePaid:string;basePaymentCount:number;hasSplitPayment:boolean;hasFullPayment:boolean;shippedOn:string|null;chargeDue:string;chargePaid:string;hasSourcingNoSettle:boolean;currency:Currency};
 export type LiveBusinessRoomSummary={validOrderCount:number;avgOrderCny:string;totalTurnoverCny:string;totalMaterialCostCny:string;totalStaffCostCny:string;totalAfterSaleCostCny:string;totalRoomReimbursementCny:string;totalDirectExpenseCny:string;totalGrossProfitCny:string;grossMargin:number;companyReceivedCny:string;pendingBalanceCny:string;roomReimbursements:LiveRoomReimbursementRecord[]};
-export type LiveBusinessEvent={id:string;order_id:string;kind:'sale'|'charge'|'expense'|'receipt'|'company'|'supplier';date:string;amount:string;currency:Currency;category:string;label:string;order:LiveBusinessOrder};
+export type LiveBusinessEvent={id:string;order_id:string;kind:'sale'|'charge'|'expense'|'receipt'|'company'|'supplier'|'deposit_transfer'|'deposit_revoke';date:string;amount:string;currency:Currency;category:string;label:string;order:LiveBusinessOrder};
 export type LiveBusinessData={operations?:LiveRoomOperations;period:{from:string;to:string};selected:LiveBusinessFilters;totals:LiveBusinessTotals;paidPerformance:{amountCny:string|null;recordCount:number;scope:'room_host';records:{id:string;date:string;live_room_code:string;host_name:string;amount_cny:string;note:string}[]};afterSales:{receipts:Record<Currency,string>;recordCount:number;unclassifiedReceiptCount:number;records:{id:string;date:string;amount:string;currency:Currency;order_id:string;order_ref:string;customer_label:string;live_room_code:string;host_name:string;operator_name:string;charge_id:string;label:string;quoted_cny:string;cost_cny:string;costs_completed_at:string|null;margin_cny:string|null;charge_voided_at:string|null}[]};rooms:{key:string;roomCode:string;hosts:string[];personas:string[];totals:LiveBusinessTotals;profit?:LiveRoomProfit;trend7d?:{date:string;amount:string|null}[]}[];orderStatusList?:LiveBusinessOrderStatusItem[];roomSummary?:LiveBusinessRoomSummary;events:LiveBusinessEvent[];options:{room:string;host:string;persona:string;persona_name:string;operator:string}[];legacyCost:{count:number;amountCny:string};ads:{scope:'company';spendUsd:string;records:{id:string;date:string;persona:string;account:string;amount:string}[];unknownCount:number};profitMethod?:string};
 export type PaidPerformanceRecord={id:string;business_date:string;live_room_code:string;host_name:string;amount_cny:string;note:string;created_by_name:string;voided_at:string|null;void_reason:string|null};
 export type PaymentRecord = { after_sale_charge_id?:string|null;id:string; payment_date:string; amount:string; currency:Currency; credit_amount:string; received_cny?:string|null; purpose:string; channel:string; third_party:boolean; reference:string; note?:string; voided_at:string|null; void_reason?:string; settled_amount:string; verify_status?:"pending"|"confirmed"|"rejected"|null; verify_reason?:string|null; verified_cny?:string|null; fee_cny?:string|null; verified_on?:string|null; proof_id?:string|null; is_prepay_deduction?:boolean; prepay_overpay_cny?:string };
@@ -430,6 +455,32 @@ export type PayablesData = {expenses:CompanyExpense[];payments:SupplierPayment[]
 export type AdAccount = {code:string;name:string;opened_on:string;opening_usd:string;topped_usd:string;spent_usd:string;balance_usd:string;platform?:string;low_balance_threshold_usd?:string;is_active?:boolean};
 export type AdTopup = {id:string;account_ref:string;paid_on:string;credited_usd:string;paid_cny:string;payment_account:string;reference:string;note:string;voided_at:string|null;void_reason?:string};
 export type AdAccountsData = {accounts:AdAccount[];topups:AdTopup[];summary:{paidCny:string;creditedUsd:string;spentUsd:string;balanceUsd:string;lowBalanceCount?:number}};
+export type DepositTransferReceipt = {
+  id: string; amount: string; currency: Currency; date: string; status: string;
+  proofId?: string | null; proofUrl?: string | null;
+};
+export type DepositTransferOptions = {
+  orders: { id: string; orderRef: string; currency: Currency; baseDue: string; basePaid: string; cancelled: boolean; shipped: boolean }[];
+  receipts: DepositTransferReceipt[];
+  amount?: string;
+  blockedReason?: string;
+};
+export type DepositTransferInput = {
+  targetOrderId?: string; newOrder?: Record<string, unknown>; relatedOrderId?: string;
+  reason: string; requestKey: string;
+};
+export type DepositTransferRecord = {
+  id: string; sourceId: string; targetId: string; sourceRef: string; targetRef: string;
+  cancellationId?: string;
+  amount: string; currency: Currency; reason: string; createdAt: string; createdBy: string | null;
+  businessDate?: string; revokedOn?: string | null;
+  revokedAt: string | null; revokedBy?: string | null; revokeReason: string | null; canRevoke: boolean;
+  receipts: DepositTransferReceipt[];
+};
+export type RelatedOrderRecord = {
+  id: string; orderRef: string; currency: Currency; due: string; paid: string; balance: string;
+  cancelled: boolean; relationship: "parent" | "child";
+};
 export type OrderRecord = {
   legacy:boolean;
   order:{id:string;order_ref:string;customer_label:string;business_date:string;amount:string;status:string;historical_team_access?:boolean;performance_team_id?:string|null;performance_team_name?:string|null;cancelled?:boolean;wechat_id?:string;display_name:string;note?:string;custom_product_cost:string;labor_cost:string;shipping_cost:string;material_cost_cny?:string|null;material_lot_no?:string|null};
@@ -439,11 +490,13 @@ export type OrderRecord = {
   payments?:PaymentRecord[]; expenses?:ExpenseRecord[]; charges?:ChargeRecord[];
   attachments?:{id:string;item_id:string|null;filename:string;mime_type:string;kind?:"card"|"shipping_proof"|"payment_proof"|string;url?:string}[];
   gifts?:OrderGiftRecord[]; giftTotal?:string; shipmentBatch?:ShipmentBatchSummary|null; customerPrepayBalance?:string;
+  depositCredit?: string; depositTransfers?: DepositTransferRecord[]; relatedOrders?: RelatedOrderRecord[];
   paid?:string;balance?:string;expenseTotal?:string;
 };
 export type FinancePayment=PaymentRecord & {order_id:string;order_ref:string;customer_label:string;persona_name:string;persona_code?:string;live_room_code?:string;host_name?:string;customer_code?:string;operator_name?:string;wechat_id:string|null;customer_currency:Currency;pendingAmount:string};
 export type SettlementRecord={id:string;reference:string;channel:string;currency:Currency;settled_on:string;fee_amount:string;fee_currency:Currency;fee_percent:string|null;fx_rate:string|null;net_cny:string;note:string;voided_at:string|null;void_reason:string|null;allocations:{paymentId:string;foreignAmount:string;netCny:string}[]};
-export type FinanceData={payments:FinancePayment[];settlements:SettlementRecord[];summary:{pending:Record<Currency,string>;directCny:string;settledCny:string;totalCny:string}};
+export type FinanceDepositTransfer = { id: string; date: string; kind: "transfer" | "revoke"; sourceOrderRef: string; targetOrderRef: string; amount: string; currency: Currency };
+export type FinanceData={payments:FinancePayment[];settlements:SettlementRecord[];depositTransfers?:FinanceDepositTransfer[];summary:{pending:Record<Currency,string>;directCny:string;settledCny:string;totalCny:string}};
 
 export type Metrics = {
   revenue: string;

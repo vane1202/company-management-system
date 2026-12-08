@@ -26,6 +26,7 @@ export function enforceRoleBoundary(req: Request, _res: Response, next: NextFunc
     const accounts = /^\/api\/cs-accounts(\/|$)/.test(req.path);
     // 订单写入例外在路由内再按订单的小组范围校验。
     const cancellation = req.method === "POST" && new RegExp(`^/api/order-records/${uuidPart}/cancellations(/${uuidPart}/void)?/?$`, "i").test(req.path);
+    const depositRevocation = req.method === "POST" && new RegExp(`^/api/order-records/${uuidPart}/deposit-transfers/${uuidPart}/revoke/?$`, "i").test(req.path);
     const roomCorrection = req.method === "POST" && new RegExp(`^/api/order-records/${uuidPart}/live-room/?$`, "i").test(req.path);
     const peopleRead = read && (req.path === "/api/assessment/foundation" || req.path === "/api/report-history" || req.path === "/api/customer-reviews");
     const reviewWrite = req.method === "POST" && /^\/api\/customer-reviews\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i.test(req.path);
@@ -35,7 +36,7 @@ export function enforceRoleBoundary(req: Request, _res: Response, next: NextFunc
     const consultationCost = read && req.path === "/api/supervisor/consultation-cost";
     const reimbursements = /^\/api\/finance\/reimbursements(?:\/|$)/.test(req.path);
     const bindings = /^\/api\/cs-device-bindings(?:\/(.*))?$/.test(req.path);
-    if (!metadata && !fans && !orders && !accounts && !cancellation && !roomCorrection && !orderDelete && !peopleRead && !reviewWrite && !csLogins && !followups && !consultationCost && !reimbursements && !bindings) return next(new HttpError(403, "客服主管仅可操作负责小组内的业务"));
+    if (!metadata && !fans && !orders && !accounts && !cancellation && !depositRevocation && !roomCorrection && !orderDelete && !peopleRead && !reviewWrite && !csLogins && !followups && !consultationCost && !reimbursements && !bindings) return next(new HttpError(403, "客服主管仅可操作负责小组内的业务"));
   }
   next();
 }

@@ -30,8 +30,11 @@ function reportOrder(order: Order, record: OrderRecord, operator: string): DealR
     fee: items.reduce((sum, item) => sum + toMinor(item.buying_fee_cny), 0),
     materialCost: material == null || material === "" ? null : toMinor(material),
     currency: record.details?.customerCurrency ?? order.customerCurrency ?? "CNY",
-    paid: toMinor(record.paid),
-    balance: toMinor(record.balance),
+    paid: toMinor(record.paid) - toMinor(record.depositCredit),
+    depositCredit: toMinor(record.depositCredit),
+    balance: order.cancelled && order.performanceCancelled === false
+      ? Math.max(0, toMinor(record.details?.customerDue) - toMinor(record.paid))
+      : toMinor(record.balance),
     paymentUnknown: record.legacy,
     payments: payments.map(payment => ({
       channel: payment.is_prepay_deduction ? "预存抵扣" : payment.channel,
@@ -56,17 +59,17 @@ function reportOrder(order: Order, record: OrderRecord, operator: string): DealR
 
 export async function loadOrderDailyReport(date: string, includeCosts: boolean, operator: string) {
   if ((await api.modules()).modules.csDailyExport === false) throw new Error("客服日报导出已停用");
-  const { orders } = await api.orders(undefined, { from: date, to: date });
-  const valid = orders.filter(order => !order.cancelled && !["refunded", "cancelled", "voided"].includes(order.status));
+  const { orders, adjustments } = await api.orders(undefined, { from: date, to: date });
+  const valid = orders.filter(order => !(order.performanceCancelled ?? order.cancelled) && !["refunded", "cancelled", "voided"].includes(order.status));
   const rows: DealReportRow[] = [];
   for (let index = 0; index < valid.length; index += 6) {
     const batch = valid.slice(index, index + 6);
     const records = await Promise.all(batch.map(order => api.orderRecord(order.id)));
     records.forEach((record, offset) => {
-      if (!record.order.cancelled && record.order.status !== "refunded" && !record.cancellations?.some(cancellation => !cancellation.voided_at)) {
+      if (record.order.status !== "refunded" && (!record.order.cancelled || batch[offset].performanceCancelled === false && batch[offset].cancelled)) {
         rows.push(reportOrder(batch[offset], record, operator));
       }
     });
   }
-  return formatDealReport(date, rows, includeCosts);
+  return formatDealReport(date, rows, includeCosts, adjustments);
 }

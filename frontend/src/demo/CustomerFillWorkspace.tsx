@@ -15,7 +15,7 @@ import { OrderStatusTags, StatusFilterBar } from "../OrderStatusTagView";
 import { classifyOrderStatus, factsFromCrm, matchesStatusFilter, type StatusFilter } from "../orderStatusTags";
 import { CsFillOverview, type CsHomeFollowupItem } from "../CsFillOverview";
 import { archiveChannelLabel, demoCustomerArchiveStatus } from "../csArchiveStatus";
-import { formatPerfDate, summarizeDemoOrders } from "../csPerformanceModel";
+import { formatPerfDate, summarizeFormalOrders } from "../csPerformanceModel";
 import { invalidFieldOrFallback } from "../csReimbursementModel";
 import { ZeroFanCheckin } from "../ZeroFanCheckin";
 import DemoOrderDetail from "./DemoOrderDetail";
@@ -27,7 +27,7 @@ import { applyNeedSummaryChange, applyStageChange, deriveInitialStage, finalizeF
 import { loadServiceDirectory, type FillAccount } from "./serviceDirectory";
 import { CsDailyReportButton } from "../CsDailyReportDialog";
 import { demoFanDailyReport, demoOrderDailyReport } from "./csDailyReportDemo";
-import { effectiveOrderCents, type CrmOrder, centsToYuan, customerPrepayBalanceMinor, customerStatus, customerTags, invalidReasons, latestCustomerReview, resolveOrderShippedOn, validOrderCount, useCustomerCrm, type CrmActor, type CrmCustomer, type SpendTier } from "./customerCrm";
+import { effectiveOrderCents, type CrmOrder, centsToYuan, customerPrepayBalanceMinor, customerStatus, customerTags, demoDepositAdjustments, invalidReasons, latestCustomerReview, resolveOrderShippedOn, validOrderCount, useCustomerCrm, type CrmActor, type CrmCustomer, type SpendTier } from "./customerCrm";
 import CrmOrderHistory from "./CrmOrderHistory";
 import { MergeShipDrawer } from "../MergeShipDrawer";
 import "./customer-fill.css";
@@ -69,6 +69,15 @@ function demoCommissionEstimate(orders: CrmOrder[], month: string, employeeName:
     }, row.channel);
   }), demoWelfareDeductions(month, employeeName));
   return { amount: estimate.cents === null ? null : (estimate.cents/100).toFixed(2), pendingCount: estimate.pendingCount, welfareCents: estimate.welfareCents };
+}
+
+function performanceOrder(order: CrmOrder) {
+  return {
+    status: order.refunded ? "refunded" : "placed",
+    performanceCancelled: order.cancelled && !order.depositTransferOutId,
+    amount: centsToYuan(order.materialCents + (order.channel === "private" ? 0 : order.feeCents)),
+    dealChannel: order.channel,
+  };
 }
 
 export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { today: string; dailyReportEnabled: boolean }) {
@@ -124,7 +133,11 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
       ?[[item.id,review] as const]:[];
   }));
   const customer = mine.find(item => item.id === customerId);
-  const monthOrders=crm.state.orders.filter(order=>order.employeeId===actor?.employeeId&&!order.cancelled&&order.businessDate<=today&&order.businessDate.startsWith(today.slice(0,7)));
+  const monthOrders=crm.state.orders.filter(order=>order.employeeId===actor?.employeeId&&order.businessDate<=today&&order.businessDate.startsWith(today.slice(0,7)));
+  const monthSummary = summarizeFormalOrders(
+    monthOrders.map(performanceOrder),
+    actor ? demoDepositAdjustments(crm.state, actor.employeeId, today.slice(0, 7) + "-01", today) : [],
+  );
   const [fanPreset,setFanPreset]=useState<PersonalFanPreset>("day");
   const fanRange=dashboardPresetRange(today,fanPreset);
   const fanCohort=mine.filter(row=>row.createdOn>=fanRange.from&&row.createdOn<=fanRange.to);
@@ -132,9 +145,6 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
   const invalidIds=new Set(invalidFans.map(row=>row.id));
   const fanCounts={...fanRange,added:fanCohort.length,invalid:invalidFans.length,
     replied:fanCohort.filter(row=>row.contact==="replied"&&!invalidIds.has(row.id)).length};
-  const liveOrders=monthOrders.filter(row=>row.channel==="live");
-  const privateOrders=monthOrders.filter(row=>row.channel==="private");
-  const monthAmount=(orders:CrmOrder[])=>centsToYuan(orders.reduce((sum,row)=>sum+effectiveOrderCents(row),0)).replaceAll(",","");
   const leadDrawer = useRef<HTMLDialogElement>(null);
   const leadOpenerRef = useRef<HTMLElement | null>(null);
   const accountDialogRef = useRef<HTMLDialogElement>(null);
@@ -145,7 +155,9 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
   const perfOrderOpenerRef = useRef<HTMLElement | null>(null);
   const perfOrderScrollRef = useRef(0);
   const leadCount = mine.filter(row => row.createdOn === today).length;
-  const perfOrder = actor && page === "performance" && perfOrderId ? crm.state.orders.find(o => o.id === perfOrderId) : undefined;
+  const perfOrder = actor && (page === "performance" || page === "leads") && perfOrderId
+    ? crm.state.orders.find(order => order.id === perfOrderId && order.employeeId === actor.employeeId)
+    : undefined;
   const checkinKey = `${today}:${actor?.employeeId ?? ""}`;
   const checked = checkins.includes(checkinKey);
   const homeFollowups: CsHomeFollowupItem[] = mine
@@ -211,7 +223,7 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
     });
   }
   useEffect(() => {
-    if (!perfOrderId || page !== "performance") return;
+    if (!perfOrderId || (page !== "performance" && page !== "leads")) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (
@@ -427,7 +439,7 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
       </div>}
     </dialog>}
     {page === "home" && !customer && <CsFillOverview
-      data={actor ? { orderCount: monthOrders.length, liveCount: liveOrders.length, privateCount: privateOrders.length, liveAmount: monthAmount(liveOrders), privateAmount: monthAmount(privateOrders), commission: null, commissionEstimate: demoCommissionEstimate(monthOrders, today.slice(0, 7), actor.employeeName) } : null}
+      data={actor ? { orderCount: monthSummary.validCount, liveCount: monthSummary.liveCount, privateCount: monthSummary.privateCount, liveAmount: monthSummary.liveAmount, privateAmount: monthSummary.privateAmount, commission: null, commissionEstimate: demoCommissionEstimate(monthOrders.filter(order => !order.cancelled && !order.refunded), today.slice(0, 7), actor.employeeName) } : null}
       fans={actor ? fanCounts : null} preset={fanPreset} onPreset={setFanPreset}
       onQuickLead={() => {
         setError("");
@@ -476,11 +488,11 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
       </div>}
       <DemoCustomerRows plain people={mine.filter(row => !confirmed.has(row.id))} state={crm.state} employeeId={actor.employeeId} onOpen={id => openDemoCustomerDetail(id, "leads")} onRefresh={refreshArchive} onOpenUnlinkedOrder={() => navigate("performance")} />
     </section>}
-    {actor && page === "leads" && customer && <CustomerDetail key={customer.id} today={today} customer={customer} actor={actor} crm={crm} account={selected} backLabel={detailReturnRef.current?.page === "home" ? "首页" : detailReturnRef.current?.page === "performance" ? "个人业绩" : "客户档案"} onBack={closeDemoCustomerDetail} onMessage={setNotice} />}
+    {actor && page === "leads" && customer && <CustomerDetail key={customer.id} today={today} customer={customer} actor={actor} crm={crm} account={selected} backLabel={detailReturnRef.current?.page === "home" ? "首页" : detailReturnRef.current?.page === "performance" ? "个人业绩" : "客户档案"} onBack={closeDemoCustomerDetail} onMessage={setNotice} onOpenOrder={openPerfOrder} />}
     {actor && page === "invalid" && <DemoCustomerRows people={mine.filter(row => confirmed.has(row.id))} state={crm.state} today={today} onRefresh={refreshInvalid} invalid />}
     {page === "reimbursements" && <ReimbursementWorkspace today={today} mode="staff" />}
     {actor && page === "performance" && <Performance today={today} actor={actor} crm={crm} account={selected} customers={mine} dailyReportEnabled={dailyReportEnabled} shippingTick={shippingTick} onCustomerBook={() => navigate("leads")} onOpenOrder={openPerfOrder} onRefresh={refreshPerformance} />}
-    {actor && page === "performance" && perfOrder && (
+    {actor && perfOrder && (
       <div className="cs-perf-detail-layer">
         <div className="cs-perf-detail-backdrop" aria-hidden="true" onClick={closePerfOrder} />
         <div className="cs-perf-detail-panel" role="dialog" aria-modal="true" aria-label="订单详情">
@@ -493,9 +505,14 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
             actor={actor}
             dispatch={crm.dispatch}
             account={selected}
-            backLabel="返回个人业绩"
+            backLabel={page === "leads" ? "返回客户档案" : "返回个人业绩"}
             onBack={closePerfOrder}
+            onOpenOrder={setPerfOrderId}
             onOpenCustomer={cid => {
+              if (page === "leads" && cid === customer?.id) {
+                closePerfOrder();
+                return;
+              }
               setPerfOrderId("");
               openDemoCustomerDetail(cid, "performance");
             }}
@@ -760,7 +777,7 @@ function DemoCustomerRows({people,state,today="",employeeId,onOpen,onRefresh,onO
   </div>;
 }
 
-function CustomerDetail({ today, customer, actor, crm, account, backLabel = "客户档案", onBack, onMessage }: { today: string; customer: CrmCustomer; actor: CrmActor; crm: ReturnType<typeof useCustomerCrm>; account?: FillAccount; backLabel?: string; onBack: () => void; onMessage: (value: string) => void }) {
+function CustomerDetail({ today, customer, actor, crm, account, backLabel = "客户档案", onBack, onMessage, onOpenOrder }: { today: string; customer: CrmCustomer; actor: CrmActor; crm: ReturnType<typeof useCustomerCrm>; account?: FillAccount; backLabel?: string; onBack: () => void; onMessage: (value: string) => void; onOpenOrder: (id: string) => void }) {
   const tags = customerTags(crm.state, customer);
   const pending = crm.state.reviews.some(review => review.customerId === customer.id && review.status === "pending");
   const prepayMinor = customerPrepayBalanceMinor(crm.state, customer.id);
@@ -992,7 +1009,7 @@ function CustomerDetail({ today, customer, actor, crm, account, backLabel = "客
           </button>
         )}
       </div>
-      <CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} room={account?.registeredRoomName ? {name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} state={crm.state} order={order} actor={actor} dispatch={crm.dispatch} onMessage={onMessage} /></details>}/>
+      <CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} onOpenOrder={onOpenOrder} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} state={crm.state} order={order} actor={actor} dispatch={crm.dispatch} onMessage={onMessage} /></details>}/>
       <CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn,personaName:customer.source||""}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage("已按开单卡记入本次演练业绩。正式收款仍由财务登记。"); }} />
       <MergeShipDrawer
         open={mergeOpen}
@@ -1105,7 +1122,8 @@ function Performance({ today, actor, crm, account, customers, dailyReportEnabled
     .reverse()
     .sort((a, b) => b.businessDate.localeCompare(a.businessDate));
   void shippingTick;
-  const summary = summarizeDemoOrders(rows);
+  const adjustments = demoDepositAdjustments(state, employeeId, range.from, range.to);
+  const summary = summarizeFormalOrders(rows.map(performanceOrder), adjustments);
   const visible = rows.filter(order => matchesStatusFilter(classifyOrderStatus(factsFromCrm({ ...order, shippedOn: readShippingEntry(order.id)?.shippedOn ?? null })), statusFilter));
 
   return (
@@ -1195,13 +1213,21 @@ function Performance({ today, actor, crm, account, customers, dailyReportEnabled
           </div>
           <div className="cs-perf-metric is-offset">
             <div className="cs-perf-metric-top">
-              <span className="cs-perf-metric-label">跑单／换料冲抵</span>
+              <span className="cs-perf-metric-label">跑单冲抵</span>
               <span className="cs-perf-metric-count">{summary.excludedCount} 单</span>
             </div>
             <strong className="cs-perf-metric-val">{yuan(summary.excludedAmount)}</strong>
           </div>
         </div>
       </section>
+
+      {adjustments.length > 0 && <section className="card demo-deposit-history" aria-label="定金转单业绩调整">
+        <h2>定金转单业绩调整</h2>
+        {adjustments.map(row => <div className="demo-deposit-event" key={row.id}>
+          <button type="button" className="text-action" onClick={() => onOpenOrder(row.orderId)}>{row.orderRef} ›</button>
+          <p>{row.date} · {row.kind === "transfer" ? "取消冲抵" : "撤销转单补回"} {yuan(row.amountCny)} · {row.kind === "transfer" ? "定金转单" : "冲回抵扣"} {row.currency === "CNY" ? yuan(row.transferredAmount) : row.transferredAmount + " " + row.currency}</p>
+        </div>)}
+      </section>}
 
       <section className="cs-perf-orders-card" aria-label="订单记录">
         <div className="cs-perf-orders-head">

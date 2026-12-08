@@ -5,6 +5,7 @@ import type { AppConfig } from "../config.js";
 import { HttpError } from "../types.js";
 import { addDays, businessToday, isIsoDate, resolvePeriod } from "../lib/dates.js";
 import { centsToMoney, moneyToCents } from "../lib/money.js";
+import { bookingCancelledSql, depositCreditAtSql, depositPerformanceEventsSql, transferredAtSql } from "../lib/orderPerformance.js";
 
 const EXPENSE_CATEGORIES = [
   { key: "rent", label: "房租" },
@@ -219,14 +220,16 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
           operator_name: string;
           user_id: string;
           team_name: string | null;
+          adjustment: boolean;
         }>(
-          `SELECT o.id::text AS id,
-                  o.business_date::text AS business_date,
+          `WITH bookings AS (
+           SELECT o.id::text AS id,
+                  o.business_date,
                   o.status,
-                  EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id = o.id AND x.voided_at IS NULL) AS cancelled,
+                  ${bookingCancelledSql("o.id")} AS cancelled,
                   CASE WHEN d.order_id IS NULL THEN o.amount
                        ELSE COALESCE((SELECT SUM(i.price_cny + i.buying_fee_cny) FROM order_items i WHERE i.order_id = o.id), o.amount)
-                  END::numeric(14,2)::text AS booking_amount,
+                  END AS booking_amount,
                   o.material_cost_cny::text AS material_cost_cny,
                   COALESCE(NULLIF(trim(d.deal_channel), ''), 'live') AS deal_channel,
                   COALESCE(NULLIF(trim(${liveRoomSql("d.live_room_code")}), ''), 'unassigned') AS room_code,
@@ -245,8 +248,18 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
                 ORDER BY m.start_date DESC
                 LIMIT 1
              ) mem ON TRUE
-             LEFT JOIN teams t ON t.id = mem.team_id
-            WHERE o.business_date BETWEEN $1 AND $2`,
+             LEFT JOIN teams t ON t.id = COALESCE(o.performance_team_id,mem.team_id)
+            WHERE o.business_date BETWEEN $1 AND $2 OR EXISTS (
+              SELECT 1 FROM (${depositPerformanceEventsSql}) event WHERE event.source_order_id=o.id AND event.business_date BETWEEN $1 AND $2)
+           )
+           SELECT b.id, b.business_date::text AS business_date, b.status, b.cancelled, b.booking_amount::text AS booking_amount,
+                  b.material_cost_cny, b.deal_channel, b.room_code, b.operator_name, b.user_id, b.team_name, false AS adjustment
+           FROM bookings b WHERE b.business_date BETWEEN $1 AND $2
+           UNION ALL
+           SELECT event.id::text, event.business_date::text, 'placed'::order_status, false, event.amount_cny::text,
+                  NULL, b.deal_channel, b.room_code, b.operator_name, b.user_id, b.team_name, true
+           FROM (${depositPerformanceEventsSql}) event JOIN bookings b ON b.id=event.source_order_id::text
+           WHERE event.business_date BETWEEN $1 AND $2`,
           [trendFrom, period.to]
         )
       ).rows;
@@ -309,7 +322,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
         )
       ).rows;
 
-      const orderIdsInWindow = allOrders.map((o) => o.id);
+      const orderIdsInWindow = allOrders.filter(order => !order.adjustment).map(order => order.id);
       const orderExpenseRows = (
         await client.query<{
           order_id: string;
@@ -325,7 +338,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
                   e.business_date::text AS business_date,
                   e.category,
                   e.amount_cny::text AS amount_cny,
-                  EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id = o.id AND x.voided_at IS NULL) AS order_cancelled,
+                  ${bookingCancelledSql("o.id")} AS order_cancelled,
                   o.status AS order_status,
                   COALESCE(NULLIF(trim(d.deal_channel), ''), 'live') AS deal_channel,
                   COALESCE(NULLIF(trim(${liveRoomSql("d.live_room_code")}), ''), 'unassigned') AS room_code
@@ -348,7 +361,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
              JOIN orders o ON o.id = c.order_id
             WHERE c.voided_at IS NULL
               AND o.status <> 'refunded'
-              AND NOT EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id = o.id AND x.voided_at IS NULL)
+              AND NOT ${bookingCancelledSql("o.id")}
               AND c.business_date BETWEEN $1 AND $2`,
           [trendFrom, period.to]
         )
@@ -428,7 +441,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
           live: centsToMoney(liveCents),
           private: centsToMoney(privateCents),
           total: centsToMoney(totalCents),
-          count: rows.length,
+          count: rows.filter(row => !row.adjustment).length,
           privateShare: totalCents > 0n ? Number((privateCents * 10000n) / totalCents) / 100 : null
         };
       };
@@ -444,6 +457,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
       }
 
       const materialCostForOrder = (order: (typeof validWindowOrders)[number]): { cents: bigint; missing: boolean } => {
+        if (order.adjustment) return { cents: 0n, missing: false };
         if (order.material_cost_cny != null) return { cents: moneyToCents(order.material_cost_cny), missing: false };
         const fallback = orderMaterialExpenseMap.get(order.id);
         if (fallback != null && fallback > 0n) return { cents: fallback, missing: false };
@@ -456,7 +470,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
 
       const periodPerf = statsOf(validOrders);
       const periodTurnoverCents = moneyToCents(periodPerf.total);
-      const periodAvgOrderCents = validOrders.length > 0 ? periodTurnoverCents / BigInt(validOrders.length) : 0n;
+      const periodAvgOrderCents = periodPerf.count > 0 ? periodTurnoverCents / BigInt(periodPerf.count) : 0n;
       const periodAfterSalesCents = chargeRows
         .filter((c) => inPeriod(c.business_date))
         .reduce((sum, c) => sum + moneyToCents(c.amount_cny), 0n);
@@ -585,7 +599,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
           materialCostCents: 0n,
           afterSaleCostCents: 0n
         };
-        bucket.count += 1;
+        if (!o.adjustment) bucket.count += 1;
         bucket.turnoverCents += moneyToCents(o.booking_amount);
         bucket.materialCostCents += materialCostForOrder(o).cents;
         channelMap.set(key, bucket);
@@ -685,6 +699,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
         period,
         performance: {
           ...periodPerf,
+          transferAdjustment: centsToMoney(validOrders.filter(row => row.adjustment).reduce((sum, row) => sum + moneyToCents(row.booking_amount), 0n)),
           afterSales: centsToMoney(periodAfterSalesCents),
           avgOrder: centsToMoney(periodAvgOrderCents)
         },
@@ -756,7 +771,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
           records: periodDailyExpenses
         },
         definitions: {
-          performance: "直播间料价＋代购费，加客服私推料价；未付款开单计入，跑单和退款源单排除，售后追加另列。",
+          performance: "直播间料价＋代购费，加客服私推料价。未付款开单计入，跑单和退款源单排除，定金转单及撤销按发生日调整业绩，售后追加另列。",
           grossProfit: "计算公式：有效业绩 - 料子本钱（白条价/库房结算价） - 售后公司成本 - 第三方扣点 - 投流成本（折合人民币）。",
           fans: "加粉及有效粉按业务日日报汇总；无效粉仅计主管已确认的客资，缺少复核明细显示待复核，不按零处理。",
           expenses: "公司运营成本包含日常运营（房租/水电/招待/其他）、已核报销（含直播间费用，不含已计入订单成本的业务垫付）与固定薪资；工资未核算时仍展示已登记运营开支并标注「工资待核」。"
@@ -816,13 +831,14 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
                   (CASE WHEN d.order_id IS NULL THEN o.amount
                         ELSE d.customer_due + COALESCE((SELECT SUM(c.customer_amount) FROM order_charges c WHERE c.order_id = o.id AND c.voided_at IS NULL AND c.business_date <= $1), 0)
                    END)::numeric(14,2)::text AS due_amount,
-                  COALESCE((SELECT SUM(p.credit_amount) FROM customer_payments p WHERE p.order_id = o.id AND p.voided_at IS NULL AND p.payment_date <= $1), 0)::numeric(14,2)::text AS paid_amount
+                  (COALESCE((SELECT SUM(p.credit_amount) FROM customer_payments p WHERE p.order_id = o.id AND p.voided_at IS NULL AND p.verify_status <> 'rejected' AND p.payment_date <= $1), 0)
+                   + ${depositCreditAtSql("o.id", "$1")})::numeric(14,2)::text AS paid_amount
              FROM orders o
              LEFT JOIN order_details d ON d.order_id = o.id
              LEFT JOIN users u ON u.id = o.user_id
             WHERE o.business_date <= $1
               AND o.status <> 'refunded'
-              AND NOT EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id = o.id AND x.voided_at IS NULL)
+              AND NOT ${bookingCancelledSql("o.id")} AND NOT ${transferredAtSql("o.id", "$1")}
             ORDER BY o.business_date DESC, o.order_ref`,
           [asOf]
         )

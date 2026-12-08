@@ -2,6 +2,19 @@ import type { PoolClient } from 'pg';
 import { addMoney } from './money.js';
 import { textField } from './commerce.js';
 
+export function depositCreditSql(orderIdSql: string) {
+  return `COALESCE((SELECT sum(dt.amount) FROM order_deposit_transfers dt
+    WHERE dt.target_order_id=${orderIdSql} AND dt.revoked_at IS NULL),0)`;
+}
+
+export async function orderPaid(c: PoolClient, id: string) {
+  const { rows: [row] } = await c.query<{ paid: string }>(`
+    SELECT (COALESCE((SELECT sum(credit_amount) FROM customer_payments
+      WHERE order_id=$1 AND voided_at IS NULL AND verify_status <> 'rejected'),0)
+      + ${depositCreditSql("$1")})::text AS paid`, [id]);
+  return row.paid;
+}
+
 export function orderIdentity(b: Record<string, unknown>) {
   return {
     personaCode: textField(b.personaCode ?? '', '人设ID', 64, false),

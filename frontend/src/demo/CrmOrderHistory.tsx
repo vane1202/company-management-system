@@ -1,7 +1,8 @@
 import { compressImage } from "../utils/compressImage";
 import { AttachmentThumbnail } from "../AttachmentThumbnail";
 import { useState, type ReactNode } from "react";
-import { CreateOrder, Field } from "../OrderWorkspace";
+import { Field } from "../OrderWorkspace";
+import { DemoDepositHistory } from "./DemoDepositTransfer";
 import { DEFAULT_PAYMENT_CHANNEL, PaymentChannelField } from "../PaymentChannelField";
 import { PaymentProofField } from "../PaymentProofField";
 import { ProofLightbox } from "../ProofLightbox";
@@ -29,7 +30,9 @@ export default function CrmOrderHistory({
   today,
   actor,
   dispatch,
-  room,
+  onOpenOrder,
+  reversalActor,
+  onReverse,
   onMessage,
   onAfterSales
 }: {
@@ -38,18 +41,17 @@ export default function CrmOrderHistory({
   today: string;
   actor?: CrmActor;
   dispatch?: (action: CrmAction) => void;
-  room?: { name: string; host: string };
+  onOpenOrder?: (id: string) => void;
+  reversalActor?: CrmActor;
+  onReverse?: (action: CrmAction) => void;
   onMessage?: (text: string) => void;
   onAfterSales?: (order: CrmOrder) => ReactNode;
 }) {
-  const [transferId, setTransferId] = useState("");
-  const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [proofZoom, setProofZoom] = useState("");
   const [resubmit, setResubmit] = useState<{ orderId: string; receiptId: string; date: string; amount: string; channel: string; reference: string; remoteUrl: string } | null>(null);
   const [resubmitFile, setResubmitFile] = useState<File | null>(null);
   const orders = state.orders.filter(order => order.customerId === customerId);
-  const transferring = orders.find(order => order.id === transferId);
   const prepayMinor = customerPrepayBalanceMinor(state, customerId);
 
   return (
@@ -112,6 +114,8 @@ export default function CrmOrderHistory({
               </span>
             </summary>
             <div className="crm-order-body">
+              {onOpenOrder && <button type="button" className="secondary" onClick={() => onOpenOrder(order.id)}>查看订单详情</button>}
+              {!onOpenOrder && <DemoDepositHistory state={state} order={order} actor={reversalActor} dispatch={onReverse} onMessage={onMessage} />}
               <p>原开单价 ¥{centsToYuan(order.materialCents)} · 代购费 ¥{centsToYuan(order.feeCents)}</p>
               {error && <p className="error" role="alert">{error}</p>}
               {order.sourcingNoSettle && <p className="notice">此单已标「接待（PH）」，原石未售出、不结供应商料款；实际接待费用在售后费用中按「接待（PH）费」登记。</p>}
@@ -309,11 +313,6 @@ export default function CrmOrderHistory({
                       onMessage?.(values.overpayToPrepay ? "已更新付款进度，多付部分已立即转入客户预存余额（演练）。" : "已更新客户付款进度。财务实际到账与第三方结算仍需分别核实。");
                     }}
                   />
-                  {!order.receipts?.some(row => row.purpose === "balance") && funds.allocated > 0 && (
-                    <button type="button" className="secondary" onClick={() => { setTransferId(order.id); setReason(""); setError(""); }}>
-                      换料／定金转单
-                    </button>
-                  )}
                 </>
               )}
               {onAfterSales && !order.cancelled && onAfterSales(order)}
@@ -321,40 +320,6 @@ export default function CrmOrderHistory({
           </details>
         );
       })}
-      {transferring && actor && dispatch && (
-        <section className="card crm-transfer" aria-label="换料转单">
-          <div className="commerce-line">
-            <h3>换料转单 · {transferring.id}</h3>
-            <button type="button" className="secondary" onClick={() => setTransferId("")}>取消换料</button>
-          </div>
-          <p className="notice">
-            提交后，原单有效成交金额归零并回冲原开单日；保留原始记录。定金 {centsToYuan(orderFunds(transferring, state.orderCharges).allocated)} {orderFunds(transferring, state.orderCharges).currency} 全额转入下方同一客户的新单，不生成退款或新增收款。请核对新开单日期、料号、价格及约定币种。
-          </p>
-          <Field label="换料原因"><input required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></Field>
-          {error && <p className="error" role="alert">{error}</p>}
-          <CreateOrder
-            customerName={state.customers.find(c => c.id === customerId)?.name}
-            key={transferring.id}
-            today={today}
-            operator={actor.employeeName}
-            channel={transferring.channel}
-            registeredRoom={room}
-            previewOnly
-            practiceLabel="确认换料并转入定金"
-            onSaved={() => {}}
-            onPractice={draft => {
-              try {
-                dispatch({ type: "transferOrder", actor, orderId: transferring.id, draft: { ...draft, channel: transferring.channel }, reason });
-                setTransferId("");
-                setError("");
-                onMessage?.("换料转单完成：旧单保留并归零，新单已承接原定金，可继续更新尾款进度。");
-              } catch (cause) {
-                setError(toErrorMessage(cause));
-              }
-            }}
-          />
-        </section>
-      )}
       <ProofLightbox open={Boolean(proofZoom)} title="客户付款凭证" shots={proofZoom ? [{ src: proofZoom, name: "客户付款凭证" }] : []} index={0} onClose={() => setProofZoom("")} />
     </div>
   );

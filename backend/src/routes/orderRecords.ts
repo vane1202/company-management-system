@@ -12,8 +12,9 @@ import { addMoney, centsToMoney, formatMoney, moneyToCents } from "../lib/money.
 import { afterSaleCharge, amount, cancellationOrder, buyingFee, currency, dateField, hashPayload, replay, textField, uuid, visibleOrder, writeOrder, lockedOrder } from "../lib/commerce.js";
 import { checkPrepayReversalAllowed, computeOverpaySplit, computePrepayDeduction, convertCnyToOrderCurrencyCents, PREPAY_CONSUMED_BLOCK_MESSAGE } from "../lib/businessClosures.js";
 
-import { effectiveDue, orderIdentity } from "../lib/orderLifecycle.js";
+import { depositCreditSql, effectiveDue, orderIdentity, orderPaid } from "../lib/orderLifecycle.js";
 import { createOrderChargesRouter } from "./orderCharges.js";
+import { assertNoActiveTransferReceipt, assertNoTransferHistory, mountDepositTransferRoutes, readDepositTransferHistory } from "./orderDepositTransfers.js";
 import { canonicalLiveRoom, liveRoomHosts, liveRoomSql } from "../lib/liveRoomIdentity.js";
 import { teamOrderSql } from "../lib/teamOrder.js";
 
@@ -72,9 +73,9 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
       res.set("Cache-Control","private, no-store").json({personas:rows.map(row=>row.name)});
     } catch(error) { next(error); }
   });
-  router.post("/",mutate(async(c,req)=>{
+  async function createOrder(c: PoolClient, req: Request, b: Record<string, any>) {
     if(req.actor!.role!=="cs")throw new HttpError(403,"仅客服可填报订单");
-    const b=req.body ?? {}, key=uuid(b.requestKey);
+    const key=uuid(b.requestKey);
     const dealChannel=readDealChannel(b.dealChannel);
     const items=readItems(b.items,dealChannel);
     const total=addMoney(items.flatMap(i=>[i.priceCny,i.buyingFeeCny]));
@@ -108,7 +109,9 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     for(const i of items){const ins=(await c.query("INSERT INTO order_items(order_id,label,material_ref,kind,price_cny,buying_fee_cny,sourcing_no_settle) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",[o.id,i.label,i.materialRef,i.kind,i.priceCny,i.buyingFeeCny,i.sourcingNoSettle])).rows[0];itemIds.push(ins.id);}
     await audit(c,req,"order_record_create",o.id,{...body,personaName:resolvedPersonaName,personaCode:resolvedPersonaCode,customerLabel:customer?.customer_label??body.customerLabel,performanceTeamId:team.id,customerLeadId});
     return {id:o.id,itemIds};
-  }));
+  }
+  router.post("/",mutate((c,req)=>createOrder(c,req,req.body??{})));
+  mountDepositTransferRoutes(router, db, config.businessTimezone, createOrder, touch);
   router.get("/gift-inventory", async (_req, res, next) => {
     try {
       const { rows } = await db.query<{ id: string; name: string; unit_cost: string; stock_qty: number; updated_at: string }>(
@@ -133,7 +136,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     // Repeatable read keeps the balance and its receipt list in the same snapshot.
     void withTransaction(db, async (c) => {
       const order=await visibleOrder(c,req.actor!,req.params.id);
-      const cancellations=(await c.query('SELECT x.*,u.display_name AS created_by_name,v.display_name AS voided_by_name FROM order_cancellations x LEFT JOIN users u ON u.id=x.created_by LEFT JOIN users v ON v.id=x.voided_by WHERE x.order_id=$1 ORDER BY x.created_at,x.id',[order.id])).rows;
+      const cancellations=(await c.query('SELECT x.*,u.display_name AS created_by_name,v.display_name AS voided_by_name FROM order_cancellations x LEFT JOIN users u ON u.id=x.created_by LEFT JOIN users v ON v.id=x.voided_by WHERE x.order_id=$1 AND NOT EXISTS(SELECT 1 FROM order_deposit_transfers t WHERE t.cancellation_id=x.id) ORDER BY x.created_at,x.id',[order.id])).rows;
       const details=(await c.query("SELECT * FROM order_details WHERE order_id=$1",[order.id])).rows[0];
       if (!details) return {order, legacy:true};
       const items=(await c.query("SELECT * FROM order_items WHERE order_id=$1 ORDER BY id",[order.id])).rows;
@@ -178,10 +181,13 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
         customerPrepayBalance = centsToMoney(balCents > 0n ? balCents : 0n);
       }
       const totalDue=await effectiveDue(c,String(order.id),String(details.customer_due));
-      const paid=addMoney(payments.filter(p=>!p.voided_at&&p.verify_status!=="rejected").map(p=>p.credit_amount));
-      const balance=centsToMoney(moneyToCents(totalDue)-moneyToCents(paid));
+      const depositCredit=(await c.query<{credit:string}>(`SELECT ${depositCreditSql("$1")}::numeric(14,2)::text AS credit`,[order.id])).rows[0].credit;
+      const transferHistory=await readDepositTransferHistory(c,req.actor!,order.id);
+      const paid=addMoney([...payments.filter(p=>!p.voided_at&&p.verify_status!=="rejected").map(p=>p.credit_amount),depositCredit]);
+      const transferCancelled = (await c.query("SELECT 1 FROM order_deposit_transfers WHERE source_order_id=$1 AND revoked_at IS NULL",[order.id])).rowCount;
+      const balance=transferCancelled?"0.00":centsToMoney(moneyToCents(totalDue)-moneyToCents(paid));
       const giftTotal=addMoney(gifts.filter(g=>!g.voidedAt).map(g=>String(g.totalCost)));
-      return {order,cancellations,details:{dealChannel:details.deal_channel??"live",projectLine:details.project_line??"",personaName:details.persona_name,operatorName:details.operator_name,source:details.source,customerCurrency:details.customer_currency,customerDue:totalDue,baseCustomerDue:details.customer_due,personaCode:details.persona_code,liveRoomCode:canonicalLiveRoom(details.live_room_code),hostName:details.host_name,customerCode:details.customer_code,shippedOn:details.shipped_on,version:details.version},items,charges,payments,expenses,attachments,gifts,giftTotal,shipmentBatch,customerPrepayBalance,paid,balance,expenseTotal:addMoney(expenses.filter(e=>!e.voided_at).map(e=>e.amount_cny)),legacy:false};
+      return {order,cancellations,...transferHistory,depositCredit,details:{dealChannel:details.deal_channel??"live",projectLine:details.project_line??"",personaName:details.persona_name,operatorName:details.operator_name,source:details.source,customerCurrency:details.customer_currency,customerDue:totalDue,baseCustomerDue:details.customer_due,personaCode:details.persona_code,liveRoomCode:canonicalLiveRoom(details.live_room_code),hostName:details.host_name,customerCode:details.customer_code,shippedOn:details.shipped_on,version:details.version},items,charges,payments,expenses,attachments,gifts,giftTotal,shipmentBatch,customerPrepayBalance,paid,balance,expenseTotal:addMoney(expenses.filter(e=>!e.voided_at).map(e=>e.amount_cny)),legacy:false};
     }, true).then((result) => res.json(result)).catch(next);
   });
   router.post('/:id/cancellations',mutate(async(c,req)=>{
@@ -189,6 +195,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     if(Number(b.version)!==details.version)throw new HttpError(409,'订单已变更，请刷新后再登记跑单');
     if(order.cancelled)throw new HttpError(409,'此单已登记跑单，不重复冲抵');
     if(!['placed','in_production'].includes(order.status)||details.shipped_on)throw new HttpError(409,'已发货或退款订单不能登记为未付款跑单');
+    if((await c.query("SELECT 1 FROM order_deposit_transfers WHERE target_order_id=$1 AND revoked_at IS NULL",[id])).rowCount)throw new HttpError(409,"已有转入定金，请先处理转单再取消订单");
     if((await c.query("SELECT 1 FROM customer_payments WHERE order_id=$1 AND voided_at IS NULL AND verify_status <> 'rejected'",[id])).rowCount)throw new HttpError(409,'已有有效收款，须另行处理退款，不能登记为未付款跑单');
     if((await c.query('SELECT 1 FROM order_charges WHERE order_id=$1 AND voided_at IS NULL',[id])).rowCount)throw new HttpError(409,'已有追加应收，请先核对追加收费，不能直接登记未付款跑单');
     const reason=textField(b.reason,'跑单原因',500),base=(await c.query('SELECT sum(price_cny+buying_fee_cny)::text AS amount FROM order_items WHERE order_id=$1',[id])).rows[0].amount;
@@ -202,6 +209,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     if(Number(b.version)!==details.version)throw new HttpError(409,'订单已变更，请刷新后再撤销跑单');
     const entry=(await c.query('SELECT * FROM order_cancellations WHERE id=$1 AND order_id=$2 FOR UPDATE',[uuid(req.params.cancellationId),id])).rows[0];
     if(!entry)throw new HttpError(404,'跑单记录不存在');
+    if((await c.query("SELECT 1 FROM order_deposit_transfers WHERE cancellation_id=$1",[entry.id])).rowCount)throw new HttpError(409,"请通过定金转单记录撤销");
     if(entry.voided_at)throw new HttpError(409,'跑单记录已撤销，请刷新');
     const reason=textField(b.reason,'撤销跑单原因',500);
     await c.query('UPDATE order_cancellations SET voided_at=now(),voided_by=$2,void_reason=$3 WHERE id=$1',[entry.id,req.actor!.id,reason]);
@@ -222,6 +230,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     if((await c.query("SELECT 1 FROM reimbursement_claims WHERE order_id=$1 LIMIT 1",[id])).rowCount)throw new HttpError(409,"该订单已关联报销单，不能删除");
     if((await c.query("SELECT 1 FROM order_gifts WHERE order_id=$1 LIMIT 1",[id])).rowCount)throw new HttpError(409,"该订单已关联赠品记录，不能删除");
     const itemCount=Number((await c.query("SELECT count(*) FROM order_items WHERE order_id=$1",[id])).rows[0].count);
+    await assertNoTransferHistory(c,id);
     const attachmentCount=Number((await c.query("SELECT count(*) FROM order_attachments WHERE order_id=$1",[id])).rows[0].count);
     await c.query("DELETE FROM order_attachments WHERE order_id=$1",[id]);
     await c.query("DELETE FROM order_cancellations WHERE order_id=$1",[id]);
@@ -296,6 +305,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
   router.patch("/:id",mutate(async(c,req)=>{
     const id=uuid(req.params.id),{order,details}=await writeOrder(c,req.actor!,id),b=req.body??{};
     if(order.cancelled)throw new HttpError(409,'已登记跑单，请先撤销跑单后再更正开单卡');
+    if((await c.query("SELECT 1 FROM order_deposit_transfers WHERE target_order_id=$1 AND revoked_at IS NULL",[id])).rowCount)throw new HttpError(409,"已有转入定金，请先处理转单再更正成交");
     if(Number(b.version)!==details.version)throw new HttpError(409,"订单已变更，请刷新后再编辑");
     if(order.status==="shipped"||order.status==="refunded"||(await c.query("SELECT 1 FROM customer_payments WHERE order_id=$1 AND voided_at IS NULL AND verify_status <> 'rejected'",[id])).rowCount)throw new HttpError(409,"已有有效收款或已发货，不能直接修改成交；登记错误须先核对并纠正关联记录");
     if((await c.query("SELECT 1 FROM order_charges WHERE order_id=$1",[id])).rowCount)throw new HttpError(409,"已有追加收费记录，请保留原成交，通过追加收费纠错处理");
@@ -331,7 +341,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     const hash=hashPayload(body),old=await replay(c,"customer_payments",uuid(b.requestKey),hash,id);if(old)return {id:old.id,replayed:true};
     const overpayToPrepay = b.overpayToPrepay === true;
     const totalDue = await effectiveDue(c, id, details.customer_due);
-    const paid=(await c.query("SELECT COALESCE(sum(credit_amount),0)::text AS paid FROM customer_payments WHERE order_id=$1 AND voided_at IS NULL AND verify_status <> 'rejected'",[id])).rows[0].paid;
+    const paid=await orderPaid(c,id);
     const orderRemainingCents = moneyToCents(totalDue) - moneyToCents(paid);
     let targetRemainingCents = orderRemainingCents;
     if (charge) {
@@ -387,7 +397,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     await c.query("SELECT id FROM fan_leads WHERE id=$1 FOR UPDATE",[order.customer_lead_id]);
     const charge=await afterSaleCharge(c,id,b.afterSaleChargeId);
     const totalDue=await effectiveDue(c,id,details.customer_due);
-    const paid=(await c.query("SELECT COALESCE(sum(credit_amount),0)::text AS paid FROM customer_payments WHERE order_id=$1 AND voided_at IS NULL AND verify_status <> 'rejected'",[id])).rows[0].paid;
+    const paid=await orderPaid(c,id);
     let remainingCreditCents=moneyToCents(totalDue)-moneyToCents(paid);
     if(charge){
       const linked=(await c.query("SELECT COALESCE(sum(credit_amount),0)::text AS paid FROM customer_payments WHERE after_sale_charge_id=$1 AND voided_at IS NULL AND verify_status <> 'rejected'",[charge.id])).rows[0].paid;
@@ -439,6 +449,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     if(!p)throw new HttpError(404,"收款不存在");
     const reason=textField(req.body?.reason,"作废原因",500);
     if(p.voided_at)return {id:p.id};
+    await assertNoActiveTransferReceipt(c,p.id);
     if((await c.query("SELECT 1 FROM settlement_allocations a JOIN finance_settlements s ON s.id=a.settlement_id WHERE a.payment_id=$1 AND s.voided_at IS NULL",[p.id])).rowCount)throw new HttpError(409,"收款已关联结算，请财务先作废对应结算");
     const ledgerRows=(await c.query<{id:string;customer_id:string;direction:string;amount_cny:string}>("SELECT id,customer_id,direction,amount_cny::text FROM customer_prepay_ledger WHERE payment_id=$1 AND status='active' FOR UPDATE",[p.id])).rows;
     if(ledgerRows.length){
@@ -476,7 +487,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
         if(moneyToCents(linked)+moneyToCents(nextCredit)>moneyToCents(chargeRow.customer_amount))throw new HttpError(409,"本笔售后收款超过该售后业务剩余应收");
       }
     }
-    const paid=(await c.query("SELECT COALESCE(sum(credit_amount),0)::text AS paid FROM customer_payments WHERE order_id=$1 AND voided_at IS NULL AND verify_status <> 'rejected'",[id])).rows[0].paid;
+    const paid=await orderPaid(c,id);
     if(b.allowOverpay!==true&&moneyToCents(paid)+moneyToCents(nextCredit)>moneyToCents(await effectiveDue(c,id,details.customer_due)))throw new HttpError(409,"本次抵扣金额超过客户剩余应收");
     const proofId=String(b.proofAttachmentId??"");
     let proof=null;
@@ -670,6 +681,7 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     const id=uuid(req.params.id);await writeOrder(c,req.actor!,id);
     const attachmentId=uuid(req.params.attachmentId);
     const row=(await c.query("SELECT id,kind FROM order_attachments WHERE order_id=$1 AND id=$2",[id,attachmentId])).rows[0];
+    if(row?.kind==="payment_proof"&&(await c.query("SELECT 1 FROM order_deposit_transfer_receipts WHERE proof_attachment_id=$1",[row.id])).rowCount)throw new HttpError(409,"该凭证已保存在定金转单记录中，不能删除");
     if(!row)throw new HttpError(404,"图片不存在");
     if(row.kind!=="shipping_proof"&&row.kind!=="payment_proof")throw new HttpError(409,"\u5f00\u5355\u5361\u539f\u56fe\u4e0d\u5728\u8fd9\u91cc\u5220\u9664");
     if(row.kind==="payment_proof"){const linked=(await c.query("SELECT payment_id FROM order_attachments WHERE id=$1",[row.id])).rows[0]; if(linked?.payment_id){const pay=(await c.query("SELECT verify_status,voided_at FROM customer_payments WHERE id=$1",[linked.payment_id])).rows[0]; if(pay&&!pay.voided_at&&pay.verify_status!=="rejected")throw new HttpError(409,"\u4ed8\u6b3e\u51ed\u8bc1\u5df2\u6302\u5230\u6536\u6b3e\uff0c\u4e0d\u80fd\u76f4\u63a5\u5220\u9664");}}

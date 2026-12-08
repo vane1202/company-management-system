@@ -6,6 +6,8 @@ import {HttpError} from '../types.js';
 import {addDays,businessToday,resolvePeriod} from '../lib/dates.js';
 import {summarizeLiveBusiness,type LiveOrder,type BusinessEvent} from '../lib/liveBusiness.js';
 import {addMoney,centsToMoney,moneyToCents} from '../lib/money.js';
+import { depositCreditSql } from '../lib/orderLifecycle.js';
+import { bookingCancelledSql, depositPerformanceEventsSql } from '../lib/orderPerformance.js';
 
 const MATERIAL_EXPENSE_CATEGORIES = new Set(['goods','sourcing','material']);
 const DEFAULT_FX_TO_CNY: Record<string, number> = { CNY: 1, USD: 7.24, TWD: 0.2235, SGD: 5.38, HKD: 0.93 };
@@ -63,6 +65,7 @@ export function createLiveBusinessRouter(db:Pool,config:AppConfig){
             COALESCE(scoped.customer_currency,'CNY') AS customer_currency,
             (CASE WHEN scoped.legacy THEN scoped.amount ELSE scoped.customer_due END)::numeric(14,2)::text AS customer_due,
             EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=scoped.id AND x.voided_at IS NULL) AS cancelled,
+            ${bookingCancelledSql("scoped.id")} AS "bookingCancelled",
             EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=scoped.id AND i.sourcing_no_settle) AS has_sourcing_no_settle,
             (CASE WHEN scoped.legacy THEN scoped.amount ELSE COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny) FROM order_items i WHERE i.order_id=scoped.id),scoped.amount) END)::numeric(14,2)::text AS booking_amount,
             scoped.order_ref,scoped.customer_label,COALESCE(scoped.persona_code,'') AS persona_code,COALESCE(scoped.persona_name,'') AS persona_name,
@@ -70,10 +73,11 @@ export function createLiveBusinessRouter(db:Pool,config:AppConfig){
             COALESCE(scoped.customer_code,'') AS customer_code,COALESCE(scoped.operator_name,'') AS operator_name,
             COALESCE(scoped.wechat_id,'') AS wechat_id,scoped.legacy,
             (scoped.custom_product_cost+scoped.labor_cost+scoped.shipping_cost)::text AS legacy_cost,
-            pay.base_paid,pay.base_payment_count,pay.has_split_payment,pay.has_full_payment,pay.charge_paid,chg.charge_due
+            (pay.base_paid+credit.amount)::text AS base_paid,pay.base_payment_count,(pay.has_split_payment OR credit.amount>0) AS has_split_payment,pay.has_full_payment,pay.charge_paid,chg.charge_due
        FROM scoped
+       CROSS JOIN LATERAL (SELECT ${depositCreditSql("scoped.id")} AS amount) credit
        LEFT JOIN LATERAL (
-         SELECT COALESCE(sum(p.credit_amount) FILTER (WHERE p.after_sale_charge_id IS NULL),0)::numeric(14,2)::text AS base_paid,
+         SELECT COALESCE(sum(p.credit_amount) FILTER (WHERE p.after_sale_charge_id IS NULL),0) AS base_paid,
                 count(*) FILTER (WHERE p.after_sale_charge_id IS NULL)::int AS base_payment_count,
                 COALESCE(bool_or(p.after_sale_charge_id IS NULL AND p.purpose IN ('deposit','balance')),false) AS has_split_payment,
                 COALESCE(bool_or(p.after_sale_charge_id IS NULL AND p.purpose='full'),false) AS has_full_payment,
@@ -90,6 +94,10 @@ export function createLiveBusinessRouter(db:Pool,config:AppConfig){
 
    const events=(await c.query<BusinessEvent>(`WITH scoped AS (${scope})
     SELECT o.id::text AS id,o.id AS order_id,'sale' AS kind,o.business_date::text AS date,CASE WHEN o.legacy THEN o.amount ELSE COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny) FROM order_items i WHERE i.order_id=o.id),o.amount) END::numeric(14,2)::text AS amount,'CNY' AS currency,'' AS category,o.order_ref AS label FROM scoped o WHERE o.business_date BETWEEN $1 AND $2
+    UNION ALL SELECT event.id::text, o.id, CASE WHEN event.kind='transfer' THEN 'deposit_transfer' ELSE 'deposit_revoke' END,
+      event.business_date::text, event.amount_cny::text, 'CNY', '', o.order_ref
+      FROM (${depositPerformanceEventsSql}) event JOIN scoped o ON o.id=event.source_order_id
+      WHERE event.business_date BETWEEN $1 AND $2
     UNION ALL SELECT a.id::text,a.order_id,'charge',a.business_date::text,a.amount_cny::text,'CNY','',a.label FROM order_charges a JOIN scoped o ON o.id=a.order_id WHERE a.voided_at IS NULL AND a.business_date BETWEEN $1 AND $2
     UNION ALL SELECT e.id::text,e.order_id,'expense',e.business_date::text,e.amount_cny::text,'CNY',e.category,e.label FROM order_expenses e JOIN scoped o ON o.id=e.order_id WHERE e.voided_at IS NULL AND e.business_date BETWEEN $1 AND $2
     UNION ALL SELECT p.id::text,p.order_id,'receipt',p.payment_date::text,p.amount::text,p.currency,'',p.channel FROM customer_payments p JOIN scoped o ON o.id=p.order_id WHERE p.voided_at IS NULL AND p.payment_date BETWEEN $1 AND $2
@@ -124,16 +132,20 @@ export function createLiveBusinessRouter(db:Pool,config:AppConfig){
 
    // 7-day trend per live room
    const trendRows=(await c.query<{room_key:string;business_date:string;amount:string}>(
-    `WITH scoped AS (${scope})
+    `WITH scoped AS (${scope}), activity AS (
      SELECT COALESCE(NULLIF(o.live_room_code,''),'__unassigned__') AS room_key,
-            o.business_date::text AS business_date,
-            COALESCE(sum(CASE WHEN o.legacy THEN o.amount ELSE COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny) FROM order_items i WHERE i.order_id=o.id),o.amount) END),0)::numeric(14,2)::text AS amount
+            o.business_date,
+            CASE WHEN o.legacy THEN o.amount ELSE COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny) FROM order_items i WHERE i.order_id=o.id),o.amount) END AS amount
        FROM scoped o
       WHERE o.business_date BETWEEN $1 AND $2
         AND o.status <> 'refunded'
         AND COALESCE(o.deal_channel,'live') <> 'private'
-        AND NOT EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL)
-      GROUP BY room_key, o.business_date`,
+        AND NOT ${bookingCancelledSql("o.id")}
+      UNION ALL SELECT COALESCE(NULLIF(o.live_room_code,''),'__unassigned__'), event.business_date, event.amount_cny
+        FROM (${depositPerformanceEventsSql}) event JOIN scoped o ON o.id=event.source_order_id
+        WHERE event.business_date BETWEEN $1 AND $2 AND COALESCE(o.deal_channel,'live') <> 'private'
+     ) SELECT room_key, business_date::text, SUM(amount)::numeric(14,2)::text AS amount
+       FROM activity GROUP BY room_key, business_date`,
     [trendFrom, period.to, selected.room, selected.host, selected.persona, selected.operator]
    )).rows;
 
@@ -141,7 +153,7 @@ export function createLiveBusinessRouter(db:Pool,config:AppConfig){
 
    const orderDirectory=new Map(orders.map(o=>[o.id,o]));
    const periodOrders=orders.filter(o=>o.business_date>=period.from&&o.business_date<=period.to&&(o.deal_channel??'live')!=='private');
-   const validPeriodOrders=periodOrders.filter(o=>!o.cancelled&&o.status!=='refunded');
+   const validPeriodOrders=periodOrders.filter(o=>!o.bookingCancelled&&o.status!=='refunded');
    const materialExpensesByOrder=new Map<string,bigint>();
    for(const e of events){
     if(e.kind==='expense'&&MATERIAL_EXPENSE_CATEGORIES.has(e.category)){
@@ -164,7 +176,7 @@ export function createLiveBusinessRouter(db:Pool,config:AppConfig){
      .filter(e=>{
       if(e.kind!=='expense'||MATERIAL_EXPENSE_CATEGORIES.has(e.category)) return false;
       const ord=orderDirectory.get(e.order_id);
-      return Boolean(ord&&(ord.deal_channel??'live')!=='private'&&(ord.live_room_code||'__unassigned__')===room.key&&!ord.cancelled&&ord.status!=='refunded');
+      return Boolean(ord&&(ord.deal_channel??'live')!=='private'&&(ord.live_room_code||'__unassigned__')===room.key&&!ord.bookingCancelled&&ord.status!=='refunded');
      })
      .reduce((s,e)=>s+moneyToCents(e.amount),0n);
     const roomReims=unsupportedStaffScope?[]:roomReimRows.filter(r=>r.live_room_name===room.key||r.live_room_name===room.roomCode);
@@ -177,6 +189,7 @@ export function createLiveBusinessRouter(db:Pool,config:AppConfig){
 
     let pendingBalCents=0n;
     for(const o of roomValidOrders){
+     if(o.cancelled)continue;
      const cur=o.customer_currency||'CNY';
      const dueCents=moneyToCents(o.customer_due||'0.00')+moneyToCents(o.charge_due||'0.00');
      const paidCents=moneyToCents(o.base_paid||'0.00')+moneyToCents(o.charge_paid||'0.00');

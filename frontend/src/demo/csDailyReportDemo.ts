@@ -1,6 +1,6 @@
 import { readAllDemoCosts, costCategoryLabel } from "../OrderCostForms";
 import { fanProgress, formatDealReport, formatFanReport, reportIdentity, toMinor } from "../csDailyReport";
-import { customerStatus, invalidReasons, latestCustomerReview, orderFunds, resolveOrderShippedOn, type CrmActor, type CrmState } from "./customerCrm";
+import { customerStatus, demoDepositAdjustments, invalidReasons, latestCustomerReview, orderFunds, resolveOrderShippedOn, type CrmActor, type CrmState } from "./customerCrm";
 import type { FillAccount } from "./serviceDirectory";
 
 export function demoFanDailyReport(date: string, actor: CrmActor, state: CrmState, account: FillAccount | undefined, checkedIn: boolean) {
@@ -21,7 +21,7 @@ export function demoFanDailyReport(date: string, actor: CrmActor, state: CrmStat
 export function demoOrderDailyReport(date: string, includeCosts: boolean, actor: CrmActor, state: CrmState) {
   const customers = new Map(state.customers.map(customer => [customer.id, customer]));
   const expenses = includeCosts ? readAllDemoCosts() : {};
-  return formatDealReport(date, state.orders.filter(order => order.employeeId === actor.employeeId && order.businessDate === date && !order.cancelled)
+  return formatDealReport(date, state.orders.filter(order => order.employeeId === actor.employeeId && order.businessDate === date && (!order.cancelled || order.depositTransferOutId) && !order.refunded)
     .map(order => {
       const customer = customers.get(order.customerId);
       const funds = orderFunds(order, state.orderCharges);
@@ -34,7 +34,8 @@ export function demoOrderDailyReport(date: string, includeCosts: boolean, actor:
         fee: order.feeCents,
         materialCost: order.materialCostCny ? toMinor(order.materialCostCny) : null,
         currency: funds.currency,
-        paid: funds.allocated,
+        paid: funds.received,
+        depositCredit: funds.carried,
         balance: funds.balance,
         payments: (order.receipts ?? []).filter(payment => !payment.voidedAt && payment.verifyStatus !== "rejected").map(payment => ({
           channel: payment.isPrepayDeduction ? "预存抵扣" : payment.channel, date: payment.date
@@ -55,5 +56,5 @@ export function demoOrderDailyReport(date: string, includeCosts: boolean, actor:
           label: charge.label, minor: charge.customerAmountMinor
         }))
       };
-    }), includeCosts);
+    }), includeCosts, demoDepositAdjustments(state, actor.employeeId, date, date));
 }

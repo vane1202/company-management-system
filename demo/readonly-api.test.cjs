@@ -916,3 +916,38 @@ test('库房只读订单核对接口仅向库房/财务开放 GET，严禁写操
   assert.equal((await w.json('/api/demo/warehouse/orders/demo-order-4')).status, 404);
   assert.equal(w.network() + f.network(), 0);
 });
+
+test('演示转单在财务单列且不增加收款，并同步库房尾款口径', async () => {
+  const store = new Map();
+  const finance = environment('finance', '', undefined, store);
+  const before = (await finance.json('/api/finance')).body;
+  store.set('cms-demo-customer-crm-v1', JSON.stringify({
+    customers: [{ id: 'deposit-customer', name: '演练客户' }],
+    orders: [{
+      id: 'deposit-target', customerId: 'deposit-customer', channel: 'private', materialCents: 150000,
+      feeCents: 0, businessDate: '2026-12-07', depositTransferInMinor: 100000, receipts: [],
+      items: [{ id: 'deposit-target-item', kind: 'material', priceCny: '1500.00', buyingFeeCny: '0.00' }]
+    }],
+    depositTransfers: [{
+      id: 'demo-transfer-record', createdOn: '2026-12-07', sourceId: 'deposit-source', targetId: 'deposit-target',
+      amountMinor: 100000, currency: 'CNY'
+    }]
+  }));
+  const after = (await finance.json('/api/finance')).body;
+  assert.deepEqual(after.summary, before.summary);
+  assert.deepEqual(after.payments, before.payments);
+  assert.deepEqual(after.depositTransfers, [{
+    id: 'demo-transfer-record', date: '2026-12-07', kind: 'transfer', sourceOrderRef: 'deposit-source',
+    targetOrderRef: 'deposit-target', amount: '1000.00', currency: 'CNY'
+  }]);
+  assert.equal((await finance.json('/api/demo/warehouse/orders/deposit-target')).status, 404);
+  const shipped = JSON.parse(store.get('cms-demo-customer-crm-v1'));
+  shipped.orders[0].items[0].kind = 'finished';
+  shipped.orders[0].shippedOn = '2026-12-07';
+  store.set('cms-demo-customer-crm-v1', JSON.stringify(shipped));
+  const detail = await finance.json('/api/demo/warehouse/orders/deposit-target');
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.summary.customerPaid, '1000.00');
+  assert.equal(detail.body.summary.customerBalance, '500.00');
+  assert.equal(detail.body.statusFacts.hasSplitPayment, true);
+});

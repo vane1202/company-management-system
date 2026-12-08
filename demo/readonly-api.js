@@ -344,6 +344,22 @@
       }
     }catch{/* Demo gift sync error does not break reimbursement state. */}
   }
+  function crmDepositFinanceEvents(){
+    try {
+      const crm = JSON.parse(window.sessionStorage.getItem('cms-demo-customer-crm-v1') || 'null');
+      if (!Array.isArray(crm?.depositTransfers)) return [];
+      return crm.depositTransfers.flatMap(transfer => {
+        const entry = {
+          id: transfer.id, sourceOrderRef: transfer.sourceId, targetOrderRef: transfer.targetId,
+          amount: money(BigInt(transfer.amountMinor)), currency: transfer.currency
+        };
+        return [
+          { ...entry, date: transfer.createdOn, kind: 'transfer' },
+          ...(transfer.revokedOn ? [{ ...entry, date: transfer.revokedOn, kind: 'revoke' }] : [])
+        ];
+      }).sort((a, b) => b.date.localeCompare(a.date));
+    } catch { return []; }
+  }
   function crmWarehouseRecords(){
     const base=withShippingProofs(orders.map(orderRecord));
     try{
@@ -366,17 +382,20 @@
         const chargeDueCents=orderCharges.reduce((s,c)=>s+BigInt(c.customerAmountMinor??c.amountMinor??0),0n);
         const baseDueCents=BigInt(o.customerDueMinor??(o.materialCents+(o.channel==='private'?0:o.feeCents)));
         const validReceipts=(o.receipts||[]).filter(r=>!r.voidedAt&&r.verifyStatus!=='rejected');
-        const paidCents=validReceipts.reduce((s,r)=>s+BigInt(r.creditMinor??r.amountMinor??0),0n);
+        const depositCredit=BigInt((o.replacesId ? o.transferMinor ?? 0 : 0) + (o.depositTransferInMinor ?? 0));
+        const paidCents=validReceipts.reduce((s,r)=>s+BigInt(r.creditMinor??r.amountMinor??0),depositCredit);
         const balCents=baseDueCents+chargeDueCents-paidCents;
         const orderCancelled=Boolean(o.cancelled||o.replacedById);
         extras.push({
           legacy:false,
-          order:{id:o.id,order_ref:o.id,customer_label:cust?.name||'客户',cancelled:orderCancelled,status:orderCancelled?'cancelled':(shippedOn?'shipped':'placed'),business_date:o.businessDate,material_cost_cny:o.materialCostCny||money(BigInt(o.materialCents||0)),live_room_code:'',host_name:'',operator_name:o.employeeName||'',customer_code:cust?.customerRef||'',persona_name:cust?.source||''},
-          details:{operatorName:o.employeeName||'',shippedOn,baseCustomerDue:money(baseDueCents),customerDue:money(baseDueCents+chargeDueCents)},
+          order:{id:o.id,order_ref:o.id,customer_label:cust?.name||'客户',cancelled:orderCancelled,status:o.refunded?'refunded':orderCancelled?'cancelled':(shippedOn?'shipped':'placed'),business_date:o.businessDate,material_cost_cny:o.materialCostCny||money(BigInt(o.materialCents||0)),live_room_code:'',host_name:'',operator_name:o.employeeName||'',customer_code:cust?.customerRef||'',persona_name:cust?.source||''},
+          details:{operatorName:o.employeeName||'',dealChannel:o.channel,customerCurrency:o.customerCurrency||'CNY',shippedOn,baseCustomerDue:money(baseDueCents),customerDue:money(baseDueCents+chargeDueCents)},
           items:o.items.map((it,idx)=>({id:it.id||(o.id+'-item-'+idx),kind:it.kind,label:it.label||(it.kind==='finished'?'翡翠成品':it.kind==='service'?'加工服务':'翡翠原石'),material_ref:it.materialRef||o.materialRef||'',price_cny:it.priceCny||'0.00',buying_fee_cny:it.buyingFeeCny||'0.00',sourcing_no_settle:Boolean(o.sourcingNoSettle)})),
           attachments:shots.filter(s=>s&&s.url).map((s,idx)=>({id:s.id||`${o.id}-sp-${idx}`,item_id:null,filename:s.name||'shipping.png',mime_type:'image/png',kind:'shipping_proof',url:s.url})),
           charges:orderCharges.map(c=>({id:c.id,amount_cny:money(BigInt(c.amountMinor??c.customerAmountMinor??0)),customer_amount:money(BigInt(c.customerAmountMinor??c.amountMinor??0)),voided_at:null})),
-          payments:validReceipts.map(r=>({id:r.id,credit_amount:money(BigInt(r.creditMinor??r.amountMinor??0)),after_sale_charge_id:r.afterSaleChargeId||null,voided_at:null,verify_status:r.verifyStatus||'pending'})),
+          payments:validReceipts.map(r=>({id:r.id,purpose:r.purpose,credit_amount:money(BigInt(r.creditMinor??r.amountMinor??0)),after_sale_charge_id:r.afterSaleChargeId||null,voided_at:null,verify_status:r.verifyStatus||'pending'})),
+          depositCredit:money(depositCredit),
+          depositTransferred:Boolean(o.depositTransferOutId || o.replacedById),
           balance:money(balCents>0n?balCents:0n)
         });
       }
@@ -873,17 +892,18 @@
       const chargeDue=sumMoney(charges,'customer_amount');
       const customerTotalDue=money(cents(baseCustomerDue)+cents(chargeDue));
       const basePays=validPays.filter(p=>!p.after_sale_charge_id),chargePays=validPays.filter(p=>!!p.after_sale_charge_id);
-      const basePaid=sumMoney(basePays,'credit_amount'),chargePaid=sumMoney(chargePays,'credit_amount');
-      const customerPaid=sumMoney(validPays,'credit_amount');
+      const depositCredit=cents(record.depositCredit||'0.00');
+      const basePaid=money(cents(sumMoney(basePays,'credit_amount'))+depositCredit),chargePaid=sumMoney(chargePays,'credit_amount');
+      const customerPaid=money(cents(sumMoney(validPays,'credit_amount'))+depositCredit);
       const balCents=cents(customerTotalDue)-cents(customerPaid);
-      const customerBalance=money(balCents>0n?balCents:0n);
+      const customerBalance=money(!o.cancelled&&balCents>0n?balCents:0n);
       const basePaymentCount=basePays.length;
-      const hasSplitPayment=basePays.some(p=>p.purpose==='deposit'||p.purpose==='balance');
+      const hasSplitPayment=depositCredit>0n||basePays.some(p=>p.purpose==='deposit'||p.purpose==='balance');
       const hasFullPayment=basePays.some(p=>p.purpose==='full');
       const baseSettled=cents(baseCustomerDue)>0n&&cents(basePaid)>=cents(baseCustomerDue);
       const aftersalesDue=cents(chargeDue)>cents(chargePaid);
       let settlementLabel='待付款';
-      if(o.cancelled)settlementLabel='已跑单';
+      if(o.cancelled)settlementLabel=record.depositTransferred?'已取消 · 定金转出':'已跑单';
       else if(o.status==='refunded')settlementLabel='已退款';
       else if(balCents<=0n&&cents(customerTotalDue)>0n)settlementLabel=(basePaymentCount===1&&hasFullPayment&&!hasSplitPayment&&cents(chargeDue)===0n)?'已全款结清':'已结清';
       else if(baseSettled&&aftersalesDue)settlementLabel='主单已结清 · 售后待收';
@@ -891,7 +911,7 @@
       const atts=record.attachments||[];
       return json({
         order:{id:o.id,orderRef:o.order_ref,businessDate:o.business_date,customerLabel:o.customer_label,operatorName:d.operatorName||'',personaName:d.personaName||'',liveRoomCode:d.liveRoomCode||'',hostName:d.hostName||'',dealChannel:d.dealChannel==='private'?'private':'live',status:o.status,cancelled:!!o.cancelled,shippedOn:d.shippedOn||null,note:o.note||'',materialCostCny:o.material_cost_cny??null,materialLotNo:o.material_lot_no||'',customerCurrency:d.customerCurrency||'CNY'},
-        statusFacts:{cancelled:!!o.cancelled,status:o.status,customerDue:baseCustomerDue,basePaid,basePaymentCount,hasSplitPayment,hasFullPayment,shippedOn:d.shippedOn||null,chargeDue,chargePaid,hasSourcingNoSettle:items.some(i=>!!i.sourcing_no_settle),currency:d.customerCurrency||'CNY'},
+        statusFacts:{cancelled:!!o.cancelled,depositTransferred:record.depositTransferred,depositCredit:record.depositCredit,status:o.status,customerDue:baseCustomerDue,basePaid,basePaymentCount,hasSplitPayment,hasFullPayment,shippedOn:d.shippedOn||null,chargeDue,chargePaid,hasSourcingNoSettle:items.some(i=>!!i.sourcing_no_settle),currency:d.customerCurrency||'CNY'},
         summary:{basePriceCny,buyingFeeCny,afterSaleDueCny,orderTotalCny,customerCurrency:d.customerCurrency||'CNY',customerTotalDue,customerPaid,customerBalance,settlementLabel},
         items:items.map(i=>({id:i.id,label:i.label,materialRef:i.material_ref||'',kind:i.kind,priceCny:i.price_cny,buyingFeeCny:i.buying_fee_cny||'0.00',sourcingNoSettle:!!i.sourcing_no_settle,referenceCny:i.kind==='service'?null:(o.material_cost_cny??null)})),
         cardAttachments:atts.filter(a=>a.kind==='card').map(a=>({id:a.id,itemId:a.item_id||null,filename:a.filename||'开单卡原图',url:a.url||''})),
@@ -1246,7 +1266,7 @@
     if(path==='/api/ad-accounts')return ['boss','finance'].includes(role)?json(adLedger):json({error:'无广告账户权限'},403);
     if(path==="/api/finance/live-performance")return ['boss','finance'].includes(role)?json({records:paidPerformanceRecords}):json({error:'无财务核定权限'},403);
     if(role==='finance'&&path!=='/api/finance'&&path!=='/api/orders'&&!path.startsWith('/api/order-records/'))return json({error:"演示财务仅可查看收款、结算与工资"},403);
-    if(path==="/api/finance"&&["finance","boss"].includes(role))return json({payments,settlements,summary:{pending:{CNY:"0.00",TWD:"1200.00",USD:"90.00",SGD:"0.00",HKD:"0.00"},directCny:"1290.50",settledCny:"323.40",totalCny:"1613.90"}});
+    if(path==="/api/finance"&&["finance","boss"].includes(role))return json({payments,settlements,depositTransfers:crmDepositFinanceEvents(),summary:{pending:{CNY:"0.00",TWD:"1200.00",USD:"90.00",SGD:"0.00",HKD:"0.00"},directCny:"1290.50",settledCny:"323.40",totalCny:"1613.90"}});
     if(path==="/api/order-records/persona-options"&&["cs","cs_supervisor","boss","editor"].includes(role)){
       const excluded=new Set(['人设集体视频','客户视频','成品素材','直播预告']);
       const names=new Set(editors.map(e=>String(e.personaName||'').trim()).filter(Boolean));

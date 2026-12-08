@@ -1,0 +1,66 @@
+:root .deposit-transfer {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root .transfer-dialog {
+  box-sizing: border-box;
+  width: min(680px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  color: var(--ink);
+  background: var(--card);
+  font-variant-numeric: tabular-nums;
+}
+
+:root .transfer-dialog :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-size: 16px;
+}
+
+:root .transfer-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+:root .transfer-heading h3 { margin: 0; }
+:root .transfer-source { color: var(--muted); overflow-wrap: anywhere; }
+:root .transfer-proof-dialog img { display: block; max-width: 100%; max-height: 75dvh; object-fit: contain; margin: 8px auto 0; }
+
+:root .transfer-history,
+:root .transfer-related,
+:root .transfer-confirm {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+
+:root .transfer-history p,
+:root .transfer-confirm p { margin: 4px 0; }
+:root .transfer-history p { color: var(--muted); }
+:root :is(.transfer-receipts, .transfer-related ul) { list-style: none; padding: 0; margin: 5px 0; }
+:root :is(.transfer-receipts, .transfer-related) li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+:root .transfer-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 0; }
+:root .transfer-totals dt { font-size: 12px; color: var(--muted); }
+:root .transfer-totals dd { margin: 2px 0 0; font-weight: 650; }
+
+@media (max-width: 600px) {
+  :root .transfer-dialog {
+    width: calc(100% - 16px);
+    max-height: calc(100dvh - 16px - env(safe-area-inset-bottom));
+    padding: 12px;
+  }
+}

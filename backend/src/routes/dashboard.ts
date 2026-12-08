@@ -13,6 +13,7 @@ import {
   type FanMetricRow
 } from "../lib/dailyMetrics.js";
 import { addMoney, formatMoney, subMoney } from "../lib/money.js";
+import { bookingCancelledSql, depositPerformanceEventsSql } from "../lib/orderPerformance.js";
 import { allocateSalaries } from "../lib/salary.js";
 import { HttpError } from "../types.js";
 import { isBossOrAdmin } from "../users.js";
@@ -40,6 +41,7 @@ export function createDashboardRouter(db: Pool, config: AppConfig): Router {
         order_count: string;
         base_revenue: string;
         base_refunds: string;
+        transfer_adjustment: string;
         additional_revenue: string;
         additional_refunds: string;
         custom_cost: string;
@@ -55,7 +57,7 @@ export function createDashboardRouter(db: Pool, config: AppConfig): Router {
                   o.custom_product_cost,
                   o.labor_cost,
                   o.shipping_cost,
-                  EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id = o.id AND x.voided_at IS NULL) AS cancelled,
+                  ${bookingCancelledSql("o.id")} AS cancelled,
                   EXISTS(SELECT 1 FROM order_details d WHERE d.order_id = o.id) AS has_details,
                   COALESCE((SELECT SUM(i.price_cny + i.buying_fee_cny) FROM order_items i WHERE i.order_id = o.id), o.amount) AS modern_booking_amount
              FROM orders o
@@ -79,6 +81,7 @@ export function createDashboardRouter(db: Pool, config: AppConfig): Router {
          SELECT COUNT(*) FILTER (WHERE o.business_date BETWEEN $1 AND $2 AND o.status <> 'refunded' AND NOT o.cancelled)::text AS order_count,
                 COALESCE(SUM(CASE WHEN o.has_details THEN o.modern_booking_amount ELSE o.amount END) FILTER (WHERE o.business_date BETWEEN $1 AND $2 AND NOT o.cancelled), 0)::text AS base_revenue,
                 COALESCE(SUM(CASE WHEN o.has_details THEN o.modern_booking_amount ELSE o.amount END) FILTER (WHERE o.business_date BETWEEN $1 AND $2 AND o.status = 'refunded' AND NOT o.cancelled), 0)::text AS base_refunds,
+                COALESCE((SELECT SUM(event.amount_cny) FROM (${depositPerformanceEventsSql}) event WHERE event.business_date BETWEEN $1 AND $2),0)::text AS transfer_adjustment,
                 (SELECT additional_revenue FROM charge_agg)::text AS additional_revenue,
                 (SELECT additional_refunds FROM charge_agg)::text AS additional_refunds,
                 (COALESCE(SUM(o.custom_product_cost) FILTER (WHERE o.business_date BETWEEN $1 AND $2 AND NOT o.has_details), 0) + (SELECT custom_cost FROM expense_agg))::text AS custom_cost,
@@ -180,7 +183,8 @@ export function createDashboardRouter(db: Pool, config: AppConfig): Router {
       const salaryAllocated = allocateSalaries(salaryRows, period.from, period.to);
       const baseOrderRevenue = formatMoney(orderAgg?.base_revenue ?? "0");
       const additionalChargesRevenue = formatMoney(orderAgg?.additional_revenue ?? "0");
-      const revenue = addMoney([baseOrderRevenue, additionalChargesRevenue]);
+      const transferPerformanceAdjustmentCny = formatMoney(orderAgg?.transfer_adjustment ?? "0");
+      const revenue = addMoney([baseOrderRevenue, additionalChargesRevenue, transferPerformanceAdjustmentCny]);
       const refunds = addMoney([
         formatMoney(orderAgg?.base_refunds ?? "0"),
         formatMoney(orderAgg?.additional_refunds ?? "0")
@@ -215,6 +219,7 @@ export function createDashboardRouter(db: Pool, config: AppConfig): Router {
         metrics: {
           revenue,
           baseOrderRevenue,
+          transferPerformanceAdjustmentCny,
           additionalChargesRevenue,
           refunds,
           promoCost,

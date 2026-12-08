@@ -1,5 +1,6 @@
-import type { Order } from "./api";
-import { cents, money } from "./commerceUi";
+import type { Order, OrderPerformanceAdjustment } from "./api";
+import { cents } from "./commerceUi";
+import { formatCents, signedCents } from "./dashboardDisplay";
 import { centsToYuan, effectiveOrderCents, type CrmOrder } from "./demo/customerCrm";
 
 export type CsPerformanceSummary = {
@@ -18,15 +19,19 @@ function sumFormalCents(orders: readonly Pick<Order, "bookingAmount" | "amount">
 }
 
 export function summarizeFormalOrders(
-  orders: readonly Pick<Order, "cancelled" | "status" | "dealChannel" | "bookingAmount" | "amount">[],
+  orders: readonly Pick<Order, "cancelled" | "performanceCancelled" | "status" | "dealChannel" | "bookingAmount" | "amount">[],
+  adjustments: readonly OrderPerformanceAdjustment[] = [],
 ): CsPerformanceSummary {
-  const validOrders = orders.filter(order => !order.cancelled && order.status !== "refunded");
+  const excludedOrders = orders.filter(order => (order.performanceCancelled ?? order.cancelled) || order.status === "refunded");
+  const excluded = new Set(excludedOrders);
+  const validOrders = orders.filter(order => !excluded.has(order));
   const liveOrders = validOrders.filter(order => order.dealChannel !== "private");
   const privateOrders = validOrders.filter(order => order.dealChannel === "private");
-  const excludedOrders = orders.filter(order => order.cancelled || order.status === "refunded");
-
-  const liveCents = sumFormalCents(liveOrders);
-  const privateCents = sumFormalCents(privateOrders);
+  const sumAdjustments = (isPrivate: boolean) => adjustments
+    .filter(adjustment => (adjustment.dealChannel === "private") === isPrivate)
+    .reduce((sum, adjustment) => sum + (signedCents(adjustment.amountCny) ?? 0n), 0n);
+  const liveCents = sumFormalCents(liveOrders) + sumAdjustments(false);
+  const privateCents = sumFormalCents(privateOrders) + sumAdjustments(true);
   const excludedCents = sumFormalCents(excludedOrders);
 
   return {
@@ -34,10 +39,10 @@ export function summarizeFormalOrders(
     liveCount: liveOrders.length,
     privateCount: privateOrders.length,
     excludedCount: excludedOrders.length,
-    effectiveAmount: money(liveCents + privateCents),
-    liveAmount: money(liveCents),
-    privateAmount: money(privateCents),
-    excludedAmount: money(excludedCents),
+    effectiveAmount: formatCents(liveCents + privateCents),
+    liveAmount: formatCents(liveCents),
+    privateAmount: formatCents(privateCents),
+    excludedAmount: formatCents(excludedCents),
   };
 }
 

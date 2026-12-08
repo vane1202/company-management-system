@@ -14,8 +14,8 @@ import {demoOrderRooms} from './demo/orderIdentity';
 import {OrderStatusTags,StatusFilterBar} from './OrderStatusTagView';
 import {classifyOrderStatus,matchesStatusFilter,type StatusFilter} from './orderStatusTags';
 
-const kinds={sale:'开单卡',charge:'追加收费',expense:'业务费用',receipt:'客户付款',company:'公司到账',supplier:'公司付款'};
-const scopeNote='营业额只计开单卡的料价和代购费，按开单卡日期归属；客户延后付款不影响原日营业额，收款不重复计入。跑单回冲原开单日，原始记录保留。设计雕刻等追加收费按发生日单列，不计入营业额。';
+const kinds={sale:'开单卡',charge:'追加收费',expense:'业务费用',receipt:'客户付款',company:'公司到账',supplier:'公司付款',deposit_transfer:'定金转单取消冲抵',deposit_revoke:'撤销转单补回'};
+const scopeNote='营业额按开单日记入料价和代购费。普通跑单冲回原开单日，定金转单及撤销按发生日单列。追加收费另计。';
 const LiveRoomBoard=lazy(()=>import('./demo/LiveRoomBoard'));
 const MATERIAL_EXPENSE_CATEGORIES = new Set(['goods','sourcing','material']);
 const cleanRoomName=(name:string)=>name.replace(/\s*[（(][^）)]*[）)]\s*$/,'').trim()||name;
@@ -59,7 +59,7 @@ export function LiveBusinessOverview({preset='day',range,tick=0,today='',context
 
  const activeTab = current.view === 'expenses' ? 'expenses' : (current.view === 'income' || current.view === 'afterSales' || current.view === 'paid') ? 'income' : current.view === 'ads' ? 'ads' : 'rooms';
  const roomMatched = (roomCode?: string) => !current.roomKey || (roomCode || '__unassigned__') === current.roomKey;
- const events=data?.events.filter(e=>roomMatched(e.order.live_room_code)&&(activeTab==='income'?['sale','charge'].includes(e.kind):activeTab==='expenses'?['expense','supplier'].includes(e.kind):false))??[];
+ const events=data?.events.filter(e=>roomMatched(e.order.live_room_code)&&(activeTab==='income'?['sale','charge','deposit_transfer','deposit_revoke'].includes(e.kind):activeTab==='expenses'?['expense','supplier'].includes(e.kind):false))??[];
  const room=data?.rooms.find(r=>r.key===current.roomKey);
  const detailTotals=current.roomKey?room?.totals:t;
 
@@ -73,7 +73,21 @@ export function LiveBusinessOverview({preset='day',range,tick=0,today='',context
   return r.live_room_name===current.roomKey||(target&&r.live_room_name===cleanRoomName(target.roomCode));
  });
 
- const renderEvent=(e:LiveBusinessEvent)=><article className="live-event-row" key={`${e.kind}:${e.id}`}><span><strong>{kinds[e.kind]} · {displayExpenseName(e.label)}</strong><small>{e.date} · {e.order.order_ref} · {e.order.customer_label||'客户待补'}</small><small>{cleanRoomName(e.order.live_room_code||'未归属直播间')} · {e.order.host_name||'主播待补'} · {e.order.persona_code||'人设ID待补'} · 客服 {e.order.operator_name||e.order.wechat_id||'待补'}</small>{e.category&&<small>{import.meta.env.MODE==='demo'&&e.category==='sourcing'?'接待':expenseLabels[e.category]??e.category}</small>}{['sale','charge'].includes(e.kind)&&(e.order.cancelled||e.order.status==='refunded')&&<small className="data-flag">{e.order.cancelled?'已跑单 · 回冲原开单日营业额':'历史退款标记 · 原开单已排除'}{e.kind==='charge'?' · 追加金额已排除':''}</small>}<button type="button" className="text-action" onClick={()=>onOpenOrder?.(e.order_id)}>查看订单档案 →</button></span><b>{e.amount} {e.currency}</b></article>;
+ const renderEvent=(e:LiveBusinessEvent)=>{
+  const bookingCancelled=e.order.bookingCancelled??e.order.cancelled;
+  return <article className="live-event-row" key={`${e.kind}:${e.id}`}>
+   <span>
+    <strong>{kinds[e.kind]} · {displayExpenseName(e.label)}</strong>
+    <small>{e.date} · {e.order.order_ref} · {e.order.customer_label||'客户待补'}</small>
+    <small>{cleanRoomName(e.order.live_room_code||'未归属直播间')} · {e.order.host_name||'主播待补'} · {e.order.persona_code||'人设ID待补'} · 客服 {e.order.operator_name||e.order.wechat_id||'待补'}</small>
+    {e.category&&<small>{import.meta.env.MODE==='demo'&&e.category==='sourcing'?'接待':expenseLabels[e.category]??e.category}</small>}
+    {['sale','charge'].includes(e.kind)&&(bookingCancelled||e.order.status==='refunded')&&<small className="data-flag">
+     {bookingCancelled?'已跑单 · 回冲原开单日营业额':'历史退款标记 · 原开单已排除'}{e.kind==='charge'?' · 追加金额已排除':''}
+    </small>}
+    <button type="button" className="text-action" onClick={()=>onOpenOrder?.(e.order_id)}>查看订单档案 →</button>
+   </span><b>{e.amount} {e.currency}</b>
+  </article>;
+ };
 
  return <div className="live-business-overview" aria-busy={loading}>
   {workspace&&<header className="commerce-heading"><div><p className="eyebrow">直播间经营明细</p><div className="live-heading-title"><h1>{liveViewLabel(current)}</h1></div></div>{onOpenOrders&&<div className="actions"><button className="secondary" type="button" onClick={onOpenOrders}>订单档案</button></div>}</header>}

@@ -4,7 +4,7 @@ import { withTransaction } from '../db.js';
 import type { AppConfig } from '../config.js';
 import { HttpError } from '../types.js';
 import { amount, dateField, hashPayload, replay, textField, uuid, writeOrder } from '../lib/commerce.js';
-import { effectiveDue, syncOrderAmounts } from '../lib/orderLifecycle.js';
+import { effectiveDue, orderPaid, syncOrderAmounts } from '../lib/orderLifecycle.js';
 import { centsToMoney, moneyToCents } from '../lib/money.js';
 import { writeAudit } from '../audit.js';
 
@@ -31,7 +31,7 @@ export function createOrderChargesRouter(db: Pool, config: AppConfig) {
     const id=uuid(req.params.id),{details}=await writeOrder(c,req.actor!,id),reason=textField(req.body?.reason,'作废原因',500);
     const row=(await c.query('SELECT * FROM order_charges WHERE id=$1 AND order_id=$2 FOR UPDATE',[uuid(req.params.chargeId),id])).rows[0];if(!row)throw new HttpError(404,'收费不存在');if(row.voided_at)return{id:row.id};
     if((await c.query('SELECT 1 FROM customer_payments WHERE after_sale_charge_id=$1 AND voided_at IS NULL UNION ALL SELECT 1 FROM order_expenses WHERE after_sale_charge_id=$1 AND voided_at IS NULL',[row.id])).rowCount)throw new HttpError(409,'此售后业务已关联收款或成本，请先核对关联记录再纠错');
-    const due=await effectiveDue(c,id,details.customer_due),paid=(await c.query('SELECT COALESCE(sum(credit_amount),0)::text AS total FROM customer_payments WHERE order_id=$1 AND voided_at IS NULL',[id])).rows[0].total;
+    const due=await effectiveDue(c,id,details.customer_due),paid=await orderPaid(c,id);
     if(moneyToCents(paid)>moneyToCents(due)-moneyToCents(row.customer_amount))throw new HttpError(409,'作废后应收小于客户已付，请先核对收款');
     await c.query('UPDATE order_charges SET voided_at=now(),void_reason=$2 WHERE id=$1',[row.id,reason]);await syncOrderAmounts(c,id);
     await writeAudit(c,{actorId:req.actor!.id,action:'order_charge_void',entityType:'order',entityId:id,after:{chargeId:row.id,reason,remainingDue:centsToMoney(moneyToCents(due)-moneyToCents(row.customer_amount))},ip:req.ip});return{id:row.id};

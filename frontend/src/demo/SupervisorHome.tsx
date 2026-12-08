@@ -243,8 +243,11 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
         </div>
       </div>
       {source && <details className="supervisor-order-history">
-        <summary>查看开单与换料记录</summary>
-        <CrmOrderHistory state={crm.state} customerId={customer.id} today={today} />
+        <summary>查看开单与定金转单记录</summary>
+        <CrmOrderHistory state={crm.state} customerId={customer.id} today={today}
+          reversalActor={{ role: "cs_supervisor", employeeId: "demo-supervisor", employeeName: "演示客服主管", teamIds }}
+          onReverse={crm.dispatch}
+        />
       </details>}
     </article>;
   }

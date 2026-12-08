@@ -5,13 +5,14 @@ import { toErrorMessage } from "../errors";
 import { resolveImageMime } from "../imageMime";
 import { OrderStatusTags } from "../OrderStatusTagView";
 import { factsFromCrm } from "../orderStatusTags";
-import { CreateOrder, Field } from "../OrderWorkspace";
+import { Field } from "../OrderWorkspace";
 import { DEFAULT_PAYMENT_CHANNEL, PaymentChannelField } from "../PaymentChannelField";
 import { PaymentProofField } from "../PaymentProofField";
 import { ProofLightbox } from "../ProofLightbox";
 import { toast } from "../Toast";
 import { compressImage } from "../utils/compressImage";
 import OrderAfterSalesFill from "./OrderAfterSalesFill";
+import DemoDepositTransfer, { DemoDepositHistory } from "./DemoDepositTransfer";
 import {
   centsToYuan,
   customerPrepayBalanceMinor,
@@ -53,6 +54,7 @@ export default function DemoOrderDetail({
   backLabel = "返回个人业绩",
   onBack,
   onOpenCustomer,
+  onOpenOrder,
   onMessage,
   onShippingChanged,
 }: {
@@ -66,6 +68,7 @@ export default function DemoOrderDetail({
   backLabel?: string;
   onBack: () => void;
   onOpenCustomer?: (customerId: string) => void;
+  onOpenOrder?: (id: string) => void;
   onMessage: (value: string) => void;
   onShippingChanged?: () => void;
 }) {
@@ -90,8 +93,6 @@ export default function DemoOrderDetail({
     remoteUrl: string;
   } | null>(null);
   const [resubmitFile, setResubmitFile] = useState<File | null>(null);
-  const [transferOpen, setTransferOpen] = useState(false);
-  const [transferReason, setTransferReason] = useState("");
   const [cancelMode, setCancelMode] = useState<"" | "cancel" | "undo">("");
   const [cancelReason, setCancelReason] = useState("");
 
@@ -118,8 +119,8 @@ export default function DemoOrderDetail({
   const overpayMinor = funds.balance >= 0 && enteredMinor > funds.balance ? enteredMinor - funds.balance : 0;
   const shownCents = order.materialCents + (order.channel === "private" ? 0 : order.feeCents);
   const hasActiveReceipt = (order.receipts ?? []).some(r => !r.voidedAt && r.verifyStatus !== "rejected");
-  const canMarkCancel = !order.cancelled && !hasActiveReceipt;
-  const canUndoCancel = Boolean(order.cancelled && !order.replacedById);
+  const canMarkCancel = !order.cancelled && !hasActiveReceipt && !funds.carried;
+  const canUndoCancel = Boolean(order.cancelled && !order.replacedById && !order.depositTransferOutId);
   const customerName = customer?.name || "客户";
 
   const itemsList =
@@ -304,6 +305,16 @@ export default function DemoOrderDetail({
           <OrderStatusTags facts={facts} />
           {batch && <span className="order-pill is-muted">合并发货{batch.primaryOrderId === order.id ? "·主单" : "·从单"}</span>}
           <div className="cs-od-summary-actions">
+            {state && actor.role === "cs" && !order.cancelled && <DemoDepositTransfer
+              state={state}
+              source={order}
+              actor={actor}
+              dispatch={dispatch}
+              today={today}
+              customerName={customerName}
+              room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined}
+              onSaved={() => onMessage("定金转单已完成。")}
+            />}
             {canMarkCancel && (
               <button
                 type="button"
@@ -338,7 +349,7 @@ export default function DemoOrderDetail({
             <strong>{formatDemoMoney(funds.due, funds.currency)}</strong>
           </div>
           <div>
-            <small>客户已付</small>
+            <small>{funds.carried ? "客户已付及抵扣" : "客户已付"}</small>
             <strong>{formatDemoMoney(funds.allocated, funds.currency)}</strong>
           </div>
           <div className={funds.balance > 0 && !order.cancelled ? "is-amber" : undefined}>
@@ -354,7 +365,7 @@ export default function DemoOrderDetail({
         {!canMarkCancel && !order.cancelled && (
           <small className="order-status-hint">已有生效或待核收款，不可直接登记跑单</small>
         )}
-        {order.cancelled && (
+        {order.cancelled && !order.depositTransferOutId && (
           <p className="notice">
             {order.replacedById
               ? `换料取消 · 原定金已转入 ${order.replacedById}，不再催收本单尾款。`
@@ -366,6 +377,7 @@ export default function DemoOrderDetail({
             承接原订单 {order.replacesId} 定金 {formatDemoMoney(funds.carried, funds.currency)}。
           </p>
         )}
+        {state && <DemoDepositHistory state={state} order={order} actor={actor} dispatch={dispatch} onMessage={onMessage} onOpenOrder={onOpenOrder} />}
       </section>
 
       <nav className="order-detail-tabs cs-od-tabs" aria-label="订单详情页签">
@@ -710,71 +722,6 @@ export default function DemoOrderDetail({
                 />
                 <button type="submit">{overpayMinor > 0 ? "提交并将多付转入预存" : "保存付款进度（演练）"}</button>
               </form>
-              {!order.receipts?.some(row => row.purpose === "balance") && funds.allocated > 0 && (
-                <button
-                  type="button"
-                  className="secondary cs-demo-transfer-trigger"
-                  onClick={() => {
-                    setTransferOpen(v => !v);
-                    setTransferReason("");
-                    setFormError("");
-                  }}
-                >
-                  {transferOpen ? "收起换料／定金转单" : "换料／定金转单"}
-                </button>
-              )}
-              {transferOpen && (
-                <section className="card crm-transfer" aria-label="换料转单">
-                  <div className="commerce-line">
-                    <h3>换料转单 · {order.id}</h3>
-                    <button type="button" className="secondary" onClick={() => setTransferOpen(false)}>
-                      取消换料
-                    </button>
-                  </div>
-                  <p className="notice">
-                    定金 {formatDemoMoney(funds.allocated, funds.currency)} 将全额转入新单。
-                  </p>
-                  <Field label="换料原因">
-                    <input
-                      required
-                      maxLength={500}
-                      value={transferReason}
-                      onChange={e => setTransferReason(e.target.value)}
-                    />
-                  </Field>
-                  <CreateOrder
-                    customerName={customerName}
-                    key={order.id}
-                    today={today}
-                    operator={actor.employeeName}
-                    channel={order.channel}
-                    registeredRoom={
-                      account?.registeredRoomName
-                        ? { name: account.registeredRoomName, host: account.registeredHostName || "" }
-                        : undefined
-                    }
-                    previewOnly
-                    practiceLabel="确认换料并转入定金"
-                    onSaved={() => {}}
-                    onPractice={draft => {
-                      try {
-                        dispatch({
-                          type: "transferOrder",
-                          actor,
-                          orderId: order.id,
-                          draft: { ...draft, channel: order.channel },
-                          reason: transferReason,
-                        });
-                        setTransferOpen(false);
-                        setFormError("");
-                        onMessage("换料转单完成：旧单保留并归零，新单已承接原定金。");
-                      } catch (cause) {
-                        setFormError(toErrorMessage(cause));
-                      }
-                    }}
-                  />
-                </section>
-              )}
             </div>
           )}
 

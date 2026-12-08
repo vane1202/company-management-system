@@ -1,77 +1,89 @@
-import {describe,it,expect} from 'vitest';
-import {createSeed,reduceCrm,orderFunds,effectiveOrderCents,personalPerformance,validOrderCount,type CrmActor,type CrmOrderDraft} from './customerCrm';
+import { describe, expect, it } from "vitest";
+import { createSeed, demoDepositAdjustments, orderFunds, reduceCrm, type CrmActor, type CrmOrder, type CrmReceipt, type CrmState } from "./customerCrm";
+import { demoOrderDailyReport } from "./csDailyReportDemo";
 
-const today='2026-11-18';
-const actor:CrmActor={role:'cs',employeeId:'demo-cs-a',employeeName:'演示客服甲',teamIds:['demo-team-a']};
-const draft:CrmOrderDraft={businessDate:'2026-11-16',channel:'live',materialCny:'1800',feeCny:'180',materialRef:'NEW-16'};
-const proofUrl='data:image/png;base64,iVBORw0KGgo=';
-function original(currency:'CNY'|'TWD'|'USD'='CNY'){
-  let state=createSeed(today); state={...state,orders:[]};
-  state=reduceCrm(state,{type:'addOrder',actor,customerId:'sample-dealt',businessDate:'2026-11-15',channel:'live',materialCny:'980',feeCny:'98',customerCurrency:currency,customerDue:currency==='TWD'?'5000':'200',materialRef:'OLD-15'},today);
-  return reduceCrm(state,{type:'recordReceipt',actor,orderId:state.orders[0].id,date:'2026-11-15',amount:currency==='TWD'?'1000':'100',purpose:'deposit',channel:'账户A',reference:'PAY-DEPOSIT',proofUrl},today);
-}
-function transfer(state=original(),patch:Partial<CrmOrderDraft>={}){return reduceCrm(state,{type:'transferOrder',actor,orderId:state.orders[0].id,draft:{...draft,...patch},reason:'客户改选另一块料子'},today);}
-describe('跨日换料与定金转单',()=>{
-  it('保留15日开单原价与定金，旧单业绩归零，新单承接定金，18日尾款结清且现金仅登记一次',()=>{
-    const initial=original(),state=transfer(initial),[old,next]=state.orders;
-    expect(initial.orders[0].cancelled).toBe(false);
-    expect(old.materialCents).toBe(98000);expect(old.materialRef).toBe('OLD-15');
-    expect(effectiveOrderCents(old)).toBe(0);expect(old.replacedById).toBe(next.id);expect(next.replacesId).toBe(old.id);
-    expect(old.receipts).toEqual(initial.orders[0].receipts);
-    expect(orderFunds(old).balance).toBe(0);expect(orderFunds(next)).toMatchObject({carried:10000,received:0,balance:188000});
-    expect(next.receipts).toEqual([]);expect(personalPerformance(state,actor.employeeId).totalCents).toBe(198000);
-    expect(validOrderCount(state,'sample-dealt')).toBe(1);
-    const paid=reduceCrm(state,{type:'recordReceipt',actor,orderId:next.id,date:'2026-11-18',amount:'1880',purpose:'balance',channel:'账户A',reference:'PAY-BALANCE',proofUrl},today);
-    expect(orderFunds(paid.orders[1]).balance).toBe(0);
-    expect(paid.orders.flatMap(row=>row.receipts??[]).reduce((n,p)=>n+p.amountMinor,0)).toBe(198000);
-    expect(paid.orders.map(o=>[o.businessDate,effectiveOrderCents(o)])).toEqual([['2026-11-15',0],['2026-11-16',198000]]);
+const today = "2026-12-07";
+const supervisor: CrmActor = { role: "cs_supervisor", employeeId: "supervisor", employeeName: "演示主管", teamIds: ["demo-team-a"] };
+const actor: CrmActor = { role: "cs", employeeId: "demo-cs-a", employeeName: "演示客服甲", teamIds: ["demo-team-a"] };
+const proofUrl = "data:image/png;base64,iVBORw0KGgo=";
+const deposit: CrmReceipt = { id: "deposit-A", date: "2026-11-15", amountMinor: 100000, purpose: "deposit", channel: "账户 A", reference: "A-001", reportedBy: actor.employeeName, proofUrl, verifyStatus: "confirmed", verifiedOn: "2026-11-15" };
+const source: CrmOrder = { id: "A", customerId: "sample-dealt", employeeId: actor.employeeId, employeeName: actor.employeeName, businessDate: "2026-11-15", channel: "private", materialCents: 180000, feeCents: 0, cancelled: false, receipts: [deposit] };
+const businessOrder: CrmOrder = { ...source, id: "B", materialCents: 200000, receipts: [{ ...deposit, id: "deposit-B", amountMinor: 50000 }] };
+const target: CrmOrder = { ...source, id: "C", businessDate: today, materialCents: 150000, receipts: [] };
+const fresh = (): CrmState => ({ ...createSeed(today), orders: [source, businessOrder, target] });
+const action = { type: "transferOrder" as const, actor, orderId: source.id, target: { orderId: target.id }, requestKey: "once", businessOrderId: businessOrder.id, reason: "客户更换为加购料" };
+
+describe("定金转单演练", () => {
+  it("分别保存 A → C 资金抵扣与 C → B 业务关系，现金原账只记一次", () => {
+    const state = reduceCrm(fresh(), action, today);
+    const [cancelled, existing, updated] = state.orders;
+    expect(cancelled.cancelled).toBe(true);
+    expect(cancelled.receipts).toEqual([deposit]);
+    expect(orderFunds(cancelled).balance).toBe(0);
+    expect(existing).toEqual(businessOrder);
+    expect(orderFunds(existing).balance).toBe(150000);
+    expect(orderFunds(updated)).toMatchObject({ carried: 100000, received: 0, balance: 50000 });
+    expect(updated.addOnToOrderId).toBe("B");
+    expect(updated.businessDate).toBe(target.businessDate);
+    expect(state.depositTransfers?.[0]).toMatchObject({ sourceId: "A", targetId: "C", receiptIds: [deposit.id] });
+    const balances = [existing, updated].map(order => orderFunds(order));
+    expect(balances.reduce((total, row) => total + row.due, 0)).toBe(350000);
+    expect(balances.reduce((total, row) => total + row.allocated, 0)).toBe(150000);
+    expect(balances.reduce((total, row) => total + row.balance, 0)).toBe(200000);
+    expect(state.orders.flatMap(order => order.receipts ?? []).filter(row => row.verifiedOn === today)).toHaveLength(0);
+    expect(reduceCrm(state, action, today)).toBe(state);
+    expect(() => reduceCrm(state, { ...action, requestKey: "different" }, today)).toThrow("不能重复");
+    expect(demoDepositAdjustments(state, actor.employeeId, "2026-11-01", "2026-11-30")).toEqual([]);
+    expect(demoDepositAdjustments(state, actor.employeeId, today, today)).toMatchObject([{ kind: "transfer", amountCny: "-1800.00", transferredAmount: "1000.00" }]);
+    expect(demoOrderDailyReport("2026-11-15", false, actor, state)).toContain("单号：A");
+    expect(demoOrderDailyReport(today, false, actor, state)).toContain("定金转入抵扣");
   });
-  it('外币按约定应收抵扣，不重新换汇',()=>{
-    const state=transfer(original('TWD'),{customerCurrency:'TWD',customerDue:'9000'});
-    expect(orderFunds(state.orders[1])).toMatchObject({currency:'TWD',due:900000,carried:100000,balance:800000});
-    expect(()=>transfer(original('TWD'),{customerCurrency:'USD',customerDue:'1000'})).toThrow('币种须一致');
+
+  it("新开目标单只增加新增料金额，超限失败不留下新单", () => {
+    const draft = { businessDate: today, channel: "private" as const, materialCny: "1500", feeCny: "0", cardPhoto: proofUrl };
+    const before = fresh();
+    const created = reduceCrm(before, { ...action, target: { draft } }, today);
+    expect(created.orders).toHaveLength(4);
+    expect(created.orders.at(-1)).toMatchObject({ materialCents: 150000, addOnToOrderId: "B", depositTransferInMinor: 100000 });
+    expect(() => reduceCrm(before, { ...action, target: { draft: { ...draft, materialCny: "999" } } }, today)).toThrow("尾款不足");
+    expect(before.orders).toHaveLength(3);
+    expect(before.depositTransfers).toBeUndefined();
   });
-  it('重复转单、跨客服和跨组操作不能发生，失败不改变原记录',()=>{
-    const state=transfer();
-    expect(()=>transfer(state)).toThrow('重复操作');
-    for(const other of [{...actor,employeeId:'someone-else'},{...actor,teamIds:['other-team']}]){
-      expect(()=>reduceCrm(original(),{type:'transferOrder',actor:other,orderId:original().orders[0].id,draft,reason:'换料'},today)).toThrow();
+
+  it.each([
+    { customerId: "sample-private" }, { cancelled: true }, { refunded: true },
+    { customerCurrency: "HKD" as const }, { depositTransferInMinor: 50001 }, { employeeId: "someone-else" },
+  ])("拒绝不合格的目标单 %j", patch => {
+    const before = { ...fresh(), orders: [source, businessOrder, { ...target, ...patch }] };
+    expect(() => reduceCrm(before, action, today)).toThrow();
+  });
+
+  it.each([
+    { verifyStatus: "pending" as const }, { verifyStatus: "rejected" as const },
+    { purpose: "balance" as const }, { isPrepayDeduction: true }, { prepayOverpayMinor: 100 },
+  ])("拒绝不合格的源收款 %j", patch => {
+    const before = { ...fresh(), orders: [{ ...source, receipts: [{ ...deposit, ...patch }] }, businessOrder, target] };
+    expect(() => reduceCrm(before, action, today)).toThrow();
+  });
+
+  it("只允许有权主管撤销，保留业务关系及跨日审计", () => {
+    const state = reduceCrm(fresh(), action, today);
+    const revokeDate = "2026-12-08";
+    const revoke = { type: "revokeDepositTransfer" as const, actor: supervisor, transferId: state.depositTransfers![0].id, reason: "订单指定错误" };
+    expect(() => reduceCrm(state, { ...revoke, actor }, revokeDate)).toThrow("客服主管");
+    expect(() => reduceCrm(state, { ...revoke, reason: "" }, revokeDate)).toThrow("原因");
+    for (const changedTarget of [
+      { ...state.orders[2], receipts: [{ ...deposit, id: "after" }] },
+      { ...state.orders[2], shippedOn: revokeDate },
+      { ...state.orders[2], refunded: true },
+    ]) {
+      expect(() => reduceCrm({ ...state, orders: [state.orders[0], businessOrder, changedTarget] }, revoke, revokeDate)).toThrow("无法安全恢复");
     }
-    expect(state.orders).toHaveLength(2);
-  });
-  it('新单金额不够、日期倒置、不合法日期、无原因均拒绝',()=>{
-    expect(()=>transfer(original(),{materialCny:'50',feeCny:'5'})).toThrow('小于原定金');
-    expect(()=>transfer(original(),{businessDate:'2026-11-14'})).toThrow('早于');
-    expect(()=>transfer(original(),{businessDate:'2026-02-30'})).toThrow('日期无效');
-    expect(()=>transfer(original(),{businessDate:'2026-11-19'})).toThrow('日期无效');
-    expect(()=>reduceCrm(original(),{type:'transferOrder',actor,orderId:original().orders[0].id,draft,reason:''},today)).toThrow('原因');
-  });
-  it('没有定金、已结清、报送过尾款的订单不能直接转单',()=>{
-    const state=original();
-    expect(()=>transfer({...state,orders:state.orders.map(o=>({...o,receipts:[]}))})).toThrow('先登记');
-    const paid=reduceCrm(state,{type:'recordReceipt',actor,orderId:state.orders[0].id,date:'2026-11-16',amount:'978',purpose:'balance',channel:'账户A',reference:'TAIL',proofUrl},today);
-    expect(()=>transfer(paid)).toThrow('交财务');
-    const partial=reduceCrm(state,{type:'recordReceipt',actor,orderId:state.orders[0].id,date:'2026-11-16',amount:'1',purpose:'balance',channel:'账户A',reference:'TAIL',proofUrl},today);
-    expect(()=>transfer(partial)).toThrow('交财务');
-  });
-  it('旧单禁止再收款，尾款超收、凭证重复、无凭证或早于开单日均拒绝',()=>{
-    const state=transfer(),base={type:'recordReceipt' as const,actor,orderId:state.orders[1].id,date:'2026-11-18',amount:'100',purpose:'balance' as const,channel:'账户A',reference:'TAIL',proofUrl};
-    expect(()=>reduceCrm(state,{...base,orderId:state.orders[0].id},today)).toThrow('重复操作');
-    expect(()=>reduceCrm(state,{...base,amount:'1880.01'},today)).toThrow('剩余应收');
-    expect(()=>reduceCrm(state,{...base,reference:'PAY-DEPOSIT'},today)).toThrow('重复登记');
-    expect(()=>reduceCrm(state,{...base,date:'2026-11-15'},today)).toThrow('早于');
-    expect(()=>reduceCrm(state,{...base,proofUrl:''},today)).toThrow('凭证');
-  });
-  it('连续换料保留链路且不复制收款记录',()=>{
-    const state=transfer(),next=reduceCrm(state,{type:'transferOrder',actor,orderId:state.orders[1].id,draft:{...draft,businessDate:'2026-11-17',materialCny:'2000',feeCny:'200'},reason:'再次换料'},today);
-    expect(next.orders).toHaveLength(3);expect(next.orders.filter(o=>!o.cancelled)).toHaveLength(1);
-    expect(orderFunds(next.orders[2])).toMatchObject({carried:10000,balance:210000});
-    expect(next.orders.flatMap(o=>o.receipts??[])).toHaveLength(1);
-    expect(personalPerformance(next,actor.employeeId).totalCents).toBe(220000);
-  });
-  it('新单应收与定金相等时直接结清，私推仍无代购费',()=>{
-    const state=transfer(original(),{materialCny:'100',feeCny:'0',channel:'private'});
-    expect(orderFunds(state.orders[1]).balance).toBe(0);
-    expect(personalPerformance(state,actor.employeeId)).toMatchObject({liveCents:0,privateCents:10000});
+    const restored = reduceCrm(state, revoke, revokeDate);
+    expect(restored.orders[0]).toEqual(source);
+    expect(restored.orders[2].addOnToOrderId).toBe("B");
+    expect(orderFunds(restored.orders[2]).balance).toBe(150000);
+    expect(demoDepositAdjustments(restored, actor.employeeId, revokeDate, revokeDate)).toMatchObject([{ kind: "revoke", amountCny: "1800.00" }]);
+    expect(restored.depositTransfers?.[0]?.revokeReason).toBe(revoke.reason);
   });
 });

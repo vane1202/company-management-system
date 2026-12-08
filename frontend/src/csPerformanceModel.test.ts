@@ -32,6 +32,15 @@ describe("csPerformanceModel", () => {
     expect(summary.validCount).toBe(2);
   });
 
+  it("keeps original-period performance and separately offsets transfer and revocation dates", () => {
+    const original = { cancelled: true, performanceCancelled: false, status: "placed", dealChannel: "live" as const, amount: "1800.00" };
+    const booked = summarizeFormalOrders([original]);
+    expect(booked).toMatchObject({ validCount: 1, effectiveAmount: "1800.00", excludedCount: 0 });
+    const adjustment = { id: "transfer-a-c", date: "2026-12-07", kind: "transfer" as const, orderId: "A", orderRef: "A", dealChannel: "live" as const, amountCny: "-1800.00", transferredAmount: "1000.00", currency: "CNY" as const };
+    expect(summarizeFormalOrders([], [adjustment])).toMatchObject({ effectiveAmount: "-1800.00", validCount: 0 });
+    expect(summarizeFormalOrders([], [{ ...adjustment, kind: "revoke", amountCny: "1800.00" }])).toMatchObject({ effectiveAmount: "1800.00", validCount: 0 });
+  });
+
   it("summarizes demo CRM orders matching channel and excluded offset rules without double deduction", () => {
     const seed = createSeed("2026-12-02");
     const orders: CrmOrder[] = [

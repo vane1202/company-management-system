@@ -4,6 +4,7 @@ import { AdAccountsWorkspace } from "./AdAccountsWorkspace";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, type Currency, type FinanceData } from "./api";
 import { currencies, cents, money, submissionKey } from "./commerceUi";
+import { transferMoney } from "./DepositTransfer";
 import { CurrencySelect, Field } from "./OrderWorkspace";
 import { toErrorMessage } from "./errors";
 import { InfoTip } from "./InfoTip";
@@ -25,7 +26,7 @@ export function FinanceLedgerWorkspace({today,readOnly=false,initialQuery='',ini
   const [form,setForm]=useState({reference:"",channel:"",currency:"TWD" as Currency,settledOn:today,feeAmount:"0.00",feeCurrency:"TWD" as Currency,feePercent:"",fxRate:"",netCny:"",note:""});
   const [voidId,setVoidId]=useState(""),[reason,setReason]=useState("");
   const [settleOpen,setSettleOpen]=useState(false);
-  const [ledgerTab,setLedgerTab]=useState<"payments"|"settlements">("payments");
+  const [ledgerTab,setLedgerTab]=useState<"payments"|"settlements"|"depositTransfers">("payments");
   const key=useRef(submissionKey());
   useEffect(()=>{const close=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy){setSettleOpen(false);setVoidId("");}};document.addEventListener("keydown",close);return()=>document.removeEventListener("keydown",close);},[busy]);
  async function load(){const d=await api.finance();setData(d);}
@@ -50,6 +51,7 @@ export function FinanceLedgerWorkspace({today,readOnly=false,initialQuery='',ini
     const amount = data?.summary.pending[currency as Currency];
     return amount != null && cents(amount) !== 0n ? [[currency, amount] as const] : [];
   });
+  const depositTransfers = data?.depositTransfers ?? [];
   return <div className="commerce-workspace"><header className="commerce-heading"><div><p className="eyebrow">客户付款 · 第三方结算</p><h1>{heading??(readOnly?"收款与结算":"财务工作台")}<InfoTip label="收款与结算说明" text={`${readOnly?"BOSS 只读查看。":"由财务登记扣点、结汇与人民币到账。"}客户付款已抵扣客户应收，结算扣费和汇差由公司承担。`}/></h1></div><div className="actions">{onBack&&<button type="button" className="secondary" onClick={onBack}>返回</button>}{!readOnly&&data&&<button type="button" disabled={busy} onClick={()=>setSettleOpen(true)}>＋ 登记第三方结算与到账</button>}<button className="secondary" disabled={busy} onClick={()=>void reload()}>{busy?"读取中…":"刷新"}</button></div></header>
     {error&&<p className="error" role="alert">{error}</p>}
     {!data?(error?<section className="card overview-error" role="alert"><p>未能读取财务数据，可点击重试。</p><button type="button" className="secondary" disabled={busy} onClick={()=>void reload()}>{busy?"读取中…":"重新读取"}</button></section>:<section className="card" role="status">正在读取财务数据…</section>):<>
@@ -67,8 +69,20 @@ export function FinanceLedgerWorkspace({today,readOnly=false,initialQuery='',ini
     <div className="fin-tabs" role="tablist" aria-label="财务台账视图">
       <button type="button" role="tab" aria-pressed={ledgerTab==="payments"} onClick={()=>setLedgerTab("payments")}>客户收款流水（{rows.length}）</button>
       <button type="button" role="tab" aria-pressed={ledgerTab==="settlements"} onClick={()=>setLedgerTab("settlements")}>第三方结算记录（{data.settlements.length}）</button>
+      {data.depositTransfers && <button type="button" role="tab" aria-pressed={ledgerTab==="depositTransfers"} onClick={()=>setLedgerTab("depositTransfers")}>定金转单（{depositTransfers.length}）</button>}
     </div>
-    {ledgerTab==="payments"?<section className="card">
+    {ledgerTab === "depositTransfers" ? <section className="card" aria-label="定金转单台账">
+      <p className="notice">原定金仍按原到账日期记账。转单与撤销只调整订单抵扣，新增实收 ¥0.00，实际退款 ¥0.00。</p>
+      {!depositTransfers.length ? <p className="empty-state">尚无定金转单。</p> : <div className="fin-table-wrap">
+        <table className="fin-table"><thead><tr><th>日期</th><th>订单关系</th><th>抵扣金额</th><th>事项</th></tr></thead>
+          <tbody>{depositTransfers.map(entry => <tr key={`${entry.id}:${entry.kind}`}>
+            <td className="fin-num">{entry.date}</td><td>{entry.sourceOrderRef} → {entry.targetOrderRef}</td>
+            <td className="fin-num"><strong>{transferMoney(entry.amount, entry.currency)}</strong></td>
+            <td>{entry.kind === "transfer" ? "转入抵扣" : "撤销转单"}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
+    </section> : ledgerTab==="payments"?<section className="card">
       <div className="fin-toolbar">
         <div className="fin-pills">
           <button type="button" className="fin-pill" aria-pressed={filters.pendingOnly} onClick={()=>setFilters(f=>({...f,pendingOnly:!f.pendingOnly}))}>仅看第三方待结算</button>

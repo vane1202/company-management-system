@@ -18,6 +18,7 @@ export type DealReportRow = {
   materialCost: number | null;
   currency: string;
   paid: number;
+  depositCredit?: number;
   paymentUnknown?: boolean;
   balance: number;
   payments: { channel: string; date: string; currency?: string; amount?: number }[];
@@ -65,9 +66,10 @@ export function formatFanReport(date: string, operator: string, rows: FanReportR
     ].filter(Boolean).join("\n"))].join("\n\n");
 }
 
-export function formatDealReport(date: string, rows: DealReportRow[], includeCosts: boolean) {
-  if (!rows.length) return "【开单日报】" + shortDate(date) + "\n汇总：当日无有效开单";
-  return rows.map((row, index) => {
+type DealReportAdjustment = { kind: "transfer" | "revoke"; orderRef: string; amountCny: string; transferredAmount: string; currency: string };
+
+export function formatDealReport(date: string, rows: DealReportRow[], includeCosts: boolean, adjustments: readonly DealReportAdjustment[] = []) {
+  const body = rows.map((row, index) => {
     const paid = money(row.paid, row.currency), balance = money(row.balance, row.currency);
     const receipt = row.paid <= 0 ? "待付款（约定币种 " + row.currency + "）"
       : row.balance > 0 ? "已付" + paid + "（待补" + balance + "）" : paid;
@@ -85,7 +87,8 @@ export function formatDealReport(date: string, rows: DealReportRow[], includeCos
       ...(row.items?.length ? ["商品：" + row.items.map(value).join("；")] : []),
       "卖价：" + (row.fee > 0 ? money(row.sale).replace(/元$/, "") + "+" + money(row.fee) : money(row.sale)),
       "本价：" + (row.materialCost === null ? "待补" : money(row.materialCost)),
-      "实收：" + (row.paymentUnknown ? "历史订单收款待核对" : receipt),
+      "实收：" + (row.paymentUnknown ? "历史订单收款待核对" : row.depositCredit ? paid : receipt),
+      row.depositCredit && "定金转入抵扣：" + money(row.depositCredit, row.currency) + "（待付" + balance + "）",
       mixedCurrency && "原币收款：" + row.payments.flatMap(payment => payment.amount === undefined ? [] : [money(payment.amount, payment.currency)]).join("、"),
       channels.length && "付款方式：" + channels.join("、"),
       dates.length && "付款日期：" + dates.join("、"),
@@ -97,5 +100,9 @@ export function formatDealReport(date: string, rows: DealReportRow[], includeCos
         (costs.length || charges.length || row.materialCost !== null) && "成本合计：" + money(costTotal)
       ] : [])
     ].filter(Boolean).join("\n");
-  }).join("\n\n");
+  });
+  const details = adjustments.map(entry => `${entry.orderRef} ${entry.kind === "transfer" ? "取消冲抵" : "撤销转单补回"} ${money(toMinor(entry.amountCny))} · ${entry.kind === "transfer" ? "定金转单" : "冲回抵扣"} ${money(toMinor(entry.transferredAmount), entry.currency)}`);
+  if (!body.length) body.push("【开单日报】" + shortDate(date) + "\n汇总：当日无有效开单");
+  if (details.length) body.push(["【定金转单业绩调整】", ...details].join("\n"));
+  return body.join("\n\n");
 }

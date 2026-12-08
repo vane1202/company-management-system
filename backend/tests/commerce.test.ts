@@ -179,10 +179,108 @@ describe("成交、客户付款与财务结算隔离",()=>{
   const team=(await db.query("INSERT INTO teams(name) VALUES('虚构测试组') RETURNING id")).rows[0].id;
   await db.query("INSERT INTO team_memberships(user_id,team_id,start_date) VALUES($1,$2,$3)",[users.cashier,team,today]);await db.query("INSERT INTO supervisor_scopes(supervisor_id,team_id) VALUES($1,$2)",[users.supervisor,team]);app=createApp(db,config);
   const historicalTeam=(await db.query("INSERT INTO teams(name) VALUES('虚构历史组') RETURNING id")).rows[0].id;
-  await db.query("INSERT INTO team_memberships(user_id,team_id,start_date,end_date) VALUES($1,$2,($3::date-30),($3::date-1))",[users.cashier,historicalTeam,today]);
+  await db.query("INSERT INTO team_memberships(user_id,team_id,start_date,end_date) VALUES($1,$2,($3::date-35),($3::date-1))",[users.cashier,historicalTeam,today]);
   for(const name of Object.keys(users)){const agent=request.agent(app),token=(await agent.get("/api/auth/csrf")).body.csrfToken;const r=await agent.post("/api/auth/login").set("Origin",origin).set("X-CSRF-Token",token).send({username:name,password}).expect(200);clients[name]={agent,token:r.body.csrfToken};}
  });
  afterAll(async()=>{await db?.end();});
+
+ async function transferLead() {
+  return (await post("cashier","/api/fan-leads",{
+    requestKey:randomUUID(), receivedOn:today, pageName:"虚构主页", operatorName:"虚构客服",
+    channel:"ms", customerLabel:"转单测试客户", customerRef:randomUUID(), contactStatus:"replied", repliedOn:today
+  }).expect(200)).body.id as string;
+ }
+ const transferOrderItems = (priceCny:string) => [{kind:"material",label:"虚构料子",priceCny,buyingFeeCny:"0.00"}];
+ const transferEndpoint = (id:string) => "/api/order-records/"+id+"/deposit-transfers";
+ const readTransferOrder = async (id:string) => (await get("cashier","/api/order-records/"+id).expect(200)).body;
+ const recordCny = (id:string,amount:string,paymentDate=today,purpose="deposit") =>
+  payment(id,{currency:"CNY",amount,paymentDate,thirdParty:false,channel:"测试微信",purpose});
+ const confirmCny = (id:string,verifiedCny:string,verifiedOn=today) =>
+  post("finance","/api/finance/payments/"+id+"/confirm",{verifiedCny,verifiedOn,feeCny:"0.00"}).expect(200);
+
+ it("定金转单按 A → C 抵扣并独立关联 B，保留历史到账和开单日业绩，支持幂等与撤销", async()=>{
+  const lead=await transferLead();
+  const previousMonth=new Date(Date.parse(today.slice(0,7)+"-01T00:00:00Z")-86400000).toISOString().slice(0,10);
+  const persona="TRANSFER-"+randomUUID();
+  const common={customerCurrency:"CNY",customerLeadId:lead,personaCode:persona};
+  const source=await order({...common,businessDate:previousMonth,items:transferOrderItems("1800.00")});
+  const original=await order({...common,businessDate:previousMonth,items:transferOrderItems("2000.00")});
+  const target=await order({...common,items:transferOrderItems("1500.00")});
+  const sourcePayment=await recordCny(source,"1000.00",previousMonth);
+  const basePayment=await recordCny(original,"500.00",previousMonth);
+  await confirmCny(sourcePayment,"1000.00",previousMonth);
+  await confirmCny(basePayment,"500.00",previousMonth);
+  const financeBefore=(await get("finance","/api/finance").expect(200)).body;
+  const options=(await get("cashier",transferEndpoint(source)+"/options").expect(200)).body;
+  expect(options.amount).toBe("1000.00");
+  expect(options.receipts[0]).toMatchObject({id:sourcePayment,date:previousMonth,status:"confirmed"});
+  const input={requestKey:randomUUID(),targetOrderId:target,relatedOrderId:original,reason:"客户加购并更换原料子"};
+  const results=await Promise.all([post("cashier",transferEndpoint(source),input),post("cashier",transferEndpoint(source),input)]);
+  expect(results.map(result=>result.status)).toEqual([200,200]);
+  const result=results[0].body;
+  expect(results[1].body.transferId).toBe(result.transferId);
+  await post("cashier",transferEndpoint(source),{...input,requestKey:randomUUID()}).expect(409);
+  const [sourceAfter,targetAfter,originalAfter]=await Promise.all([readTransferOrder(source),readTransferOrder(target),readTransferOrder(original)]);
+  expect(sourceAfter.order.cancelled).toBe(true);
+  expect(sourceAfter.balance).toBe("0.00");
+  expect(sourceAfter.payments[0]).toMatchObject({id:sourcePayment,payment_date:previousMonth,verified_on:previousMonth,amount:"1000.00",verify_status:"confirmed"});
+  expect(sourceAfter.payments[0].proof_id).toBe(options.receipts[0].proofId);
+  expect(targetAfter).toMatchObject({depositCredit:"1000.00",paid:"1000.00",balance:"500.00",payments:[]});
+  expect(targetAfter.depositTransfers[0]).toMatchObject({sourceId:source,targetId:target,amount:"1000.00"});
+  expect(targetAfter.relatedOrders[0]).toMatchObject({id:original,due:"2000.00",paid:"500.00",balance:"1500.00"});
+  expect(originalAfter).toMatchObject({paid:"500.00",balance:"1500.00",relatedOrders:[{id:target,relationship:"child"}]});
+  const overpayProof=await attachProof(target);
+  await post("cashier","/api/order-records/"+target+"/payments",{
+    requestKey:randomUUID(),paymentDate:today,amount:"501.00",currency:"CNY",purpose:"balance",channel:"测试账户",proofAttachmentId:overpayProof
+  }).expect(409);
+  const report=async(date:string)=>(await get("boss","/api/dashboard/live-business?persona="+persona+"&from="+date+"&to="+date).expect(200)).body.totals;
+  expect(await report(previousMonth)).toMatchObject({performanceCny:"3800.00",companyReceivedCny:"1500.00"});
+  expect(await report(today)).toMatchObject({performanceCny:"-300.00",companyReceivedCny:"0.00"});
+  const financeAfter=(await get("finance","/api/finance").expect(200)).body;
+  expect(financeAfter.summary).toEqual(financeBefore.summary);
+  expect(financeAfter.payments).toEqual(financeBefore.payments);
+  expect(financeAfter.depositTransfers).toContainEqual(expect.objectContaining({id:result.transferId,date:today,kind:"transfer",amount:"1000.00"}));
+  const reversal=transferEndpoint(target)+"/"+result.transferId+"/revoke";
+  await post("cashier",reversal,{reason:"未授权客服"}).expect(403);
+  const sourceTeam=sourceAfter.order.performance_team_id;
+  await db.query("INSERT INTO supervisor_scopes(supervisor_id,team_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",[users.supervisor,sourceTeam]);
+  try {
+    await post("supervisor",reversal,{reason:"客户继续购买原料子"}).expect(200);
+    expect((await readTransferOrder(source)).order.cancelled).toBe(false);
+    expect(await readTransferOrder(target)).toMatchObject({balance:"1500.00",depositCredit:"0.00",relatedOrders:[{id:original}]});
+    expect((await report(today)).performanceCny).toBe("1500.00");
+  } finally {
+    await db.query("DELETE FROM supervisor_scopes WHERE supervisor_id=$1 AND team_id=$2",[users.supervisor,sourceTeam]);
+  }
+ });
+
+ it("拒绝跨客户、未核账或尾款不足，新建目标与附图一并提交，后续收款后禁止撤销",async()=>{
+  const lead=await transferLead(), differentLead=await transferLead();
+  const common={customerCurrency:"CNY",customerLeadId:lead};
+  const source=await order({...common,items:transferOrderItems("1800.00")});
+  const small=await order({...common,items:transferOrderItems("999.00")});
+  const foreign=await order({...common,customerLeadId:differentLead,items:transferOrderItems("3000.00")});
+  const deposit=await recordCny(source,"1000.00");
+  const cause={reason:"更换料子"};
+  await post("cashier",transferEndpoint(source),{...cause,targetOrderId:small,requestKey:randomUUID()}).expect(409);
+  await confirmCny(deposit,"1000.00");
+  await post("cashier",transferEndpoint(source),{...cause,targetOrderId:small,requestKey:randomUUID()}).expect(409);
+  await post("cashier",transferEndpoint(source),{...cause,targetOrderId:foreign,requestKey:randomUUID()}).expect(409);
+  const requestKey=randomUUID();
+  const newOrder=body({...common,items:transferOrderItems("1500.00")});
+  await post("cashier",transferEndpoint(source),{...cause,newOrder,requestKey}).expect(400);
+  expect((await db.query("SELECT 1 FROM orders WHERE order_ref=$1",[newOrder.orderRef])).rowCount).toBe(0);
+  expect((await readTransferOrder(source)).order.cancelled).toBe(false);
+  await clients.cashier.agent.post(transferEndpoint(source)+"/staged-photo/"+requestKey+"/0?filename=order.png")
+    .set("Origin",origin).set("X-CSRF-Token",clients.cashier.token).set("content-type","image/png").send(png).expect(200);
+  const creating={...cause,newOrder,requestKey};
+  const result=(await post("cashier",transferEndpoint(source),creating).expect(200)).body;
+  expect((await post("cashier",transferEndpoint(source),creating).expect(200)).body.id).toBe(result.id);
+  const created=await readTransferOrder(result.id);
+  expect(created).toMatchObject({depositCredit:"1000.00",balance:"500.00",attachments:[{kind:"card",item_id:result.itemIds[0]}]});
+  await recordCny(result.id,"500.00",today,"balance");
+  await post("supervisor",transferEndpoint(result.id)+"/"+result.transferId+"/revoke",{reason:"已有后续收款"}).expect(409);
+ });
 
  it("客服订单列表按约定币种判断是否仍有尾款", async () => {
   const id=await order();

@@ -12,6 +12,7 @@ import { commissionInputs, welfareDeductions } from '../lib/commissionInputs.js'
 import { commissionLine, estimateCsCommission } from '../lib/commissionCalc.js';
 import { centsToMoney } from '../lib/money.js';
 import { lockZeroFanDay, removeZeroFanCheckin } from '../lib/zeroFanCheckin.js';
+import { bookingCancelledSql, depositPerformanceEventsSql } from '../lib/orderPerformance.js';
 
 // Auto-approved presets have no supervisor confirmation for their current invalid state.
 const supervisorConfirmed = `(l.invalid_review_status='approved' AND l.invalid_reviewed_at IS NOT NULL
@@ -125,17 +126,22 @@ export function createFanLeadsRouter(db:Pool,config:AppConfig){
           AND NOT EXISTS(SELECT 1 FROM lead_days l WHERE l.date=r.business_date)
       ), own_orders AS (
         SELECT COALESCE(d.deal_channel,'live') AS channel,
-          COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny) FROM order_items i WHERE i.order_id=o.id),o.amount) AS booking
+          COALESCE((SELECT sum(i.price_cny+i.buying_fee_cny) FROM order_items i WHERE i.order_id=o.id),o.amount) AS booking, true AS new_order
         FROM orders o LEFT JOIN order_details d ON d.order_id=o.id
         WHERE o.user_id=$1 AND o.business_date BETWEEN $2 AND $3 AND o.status<>'refunded'
-          AND NOT EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL)
+          AND NOT ${bookingCancelledSql('o.id')}
+        UNION ALL
+        SELECT COALESCE(d.deal_channel,'live'), event.amount_cny, false
+        FROM (${depositPerformanceEventsSql}) event JOIN orders o ON o.id=event.source_order_id
+        LEFT JOIN order_details d ON d.order_id=o.id
+        WHERE o.user_id=$1 AND event.business_date BETWEEN $2 AND $3
       )
       SELECT (SELECT count(*)::int FROM fan_leads WHERE user_id=$1 AND received_on=$3 AND voided_at IS NULL) AS "todayLeads",
         (SELECT count(*)::int FROM fan_leads WHERE user_id=$1 AND replied_on=$3 AND voided_at IS NULL AND invalid_review_status<>'approved') AS "todayReplied",
         (SELECT COALESCE(sum(added),0)::int FROM fan_counts) AS "monthFans",
-        (SELECT count(*)::int FROM own_orders) AS "orderCount",
-        (SELECT count(*)::int FROM own_orders WHERE channel<>'private') AS "liveCount",
-        (SELECT count(*)::int FROM own_orders WHERE channel='private') AS "privateCount",
+        (SELECT count(*)::int FROM own_orders WHERE new_order) AS "orderCount",
+        (SELECT count(*)::int FROM own_orders WHERE new_order AND channel<>'private') AS "liveCount",
+        (SELECT count(*)::int FROM own_orders WHERE new_order AND channel='private') AS "privateCount",
         COALESCE((SELECT sum(booking) FROM own_orders WHERE channel<>'private'),0)::numeric(14,2)::text AS "liveAmount",
         COALESCE((SELECT sum(booking) FROM own_orders WHERE channel='private'),0)::numeric(14,2)::text AS "privateAmount",
         (SELECT locked_commission::text FROM payroll_months WHERE user_id=$1 AND pay_month=to_char($2::date,'YYYY-MM') AND status='locked') AS commission`,[actor.id,month,today]);
