@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>定金转单 · 客服培训教程</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #172924;
+  --muted: #4c665e;
+  --jade: #14574a;
+  --jade-light: #e9f3ef;
+  --line: #cbdad3;
+  --paper: #fff;
+  --canvas: #f3f6f3;
+  --amber: #784a18;
+  --amber-light: #fff4e1;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 16px/1.7 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+.wrap { max-width: 960px; margin: auto; padding: 28px 24px 48px; }
+.hero { padding: clamp(20px, 5vw, 45px); border-radius: 18px; background: #12372e; color: #fff; }
+.hero p { max-width: 62ch; margin-bottom: 0; color: #e0efe9; }
+.eyebrow { font-size: 13px; letter-spacing: .12em; }
+h1 { font-size: clamp(30px, 6vw, 46px); margin: .1em 0; line-height: 1.25; }
+h2 { font-size: clamp(20px, 4vw, 26px); margin: 0 0 12px; line-height: 1.4; }
+h3 { margin: 0 0 6px; font-size: 17px; }
+p, ul, ol { margin: 0 0 12px; }
+ul, ol { padding-left: 1.4em; }
+li + li { margin-top: 5px; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 15px 0; }
+nav a { padding: 4px 11px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); color: var(--jade); text-decoration: none; }
+nav a:hover, nav a:focus-visible { text-decoration: underline; }
+section { margin: 0 0 14px; padding: clamp(17px, 4vw, 32px); background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+.flow, .screens { display: grid; gap: 10px; margin: 12px 0 0; }
+.flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.screens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+figure { margin: 12px 0; }
+figcaption, .small { color: var(--muted); font-size: 14px; }
+figcaption { margin-top: 7px; }
+.mock { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); overflow-wrap: anywhere; }
+.mock p:last-child { margin-bottom: 0; }
+.mock-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 8px; background: var(--jade-light); color: var(--jade); font-weight: 700; }
+.cta { color: #fff; background: var(--jade); }
+.mock-field { display: block; margin: 3px 0 9px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
+.callout { margin: 10px 0; padding: 9px 12px; border-left: 3px solid var(--jade); background: var(--jade-light); }
+.caution { color: var(--amber); background: var(--amber-light); border-color: #a26425; }
+.num, table { font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
+th { color: var(--jade); background: var(--jade-light); }
+.balance th:not(:first-child), .balance td:not(:first-child) { text-align: right; }
+.balance th, .balance td { padding-inline: 5px; }
+.balance tr:last-child { font-weight: 700; }
+.faq td:first-child { width: 34%; }
+footer { padding: 5px 2px; color: var(--muted); font-size: 13px; }
+@media (max-width: 570px) {
+  .wrap { padding: 12px 12px 24px; }
+  .flow, .screens { grid-template-columns: 1fr; }
+  .balance { font-size: 13px; }
+  th, td { padding-inline: 5px; }
+}
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body { background: #fff; font-size: 11pt; }
+  .wrap { max-width: none; padding: 0; }
+  .hero { background: #fff; color: var(--ink); border: 1px solid var(--line); padding: 14px; }
+  .hero p { color: var(--muted); }
+  section { padding: 14px; border-color: #b8c6bf; }
+  h2, h3 { break-after: avoid; }
+  figure, tr, .callout { break-inside: avoid; }
+  .cta { color: var(--jade); background: var(--jade-light); }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="hero">
+    <span class="eyebrow">翠管家 · 客服操作手册</span>
+    <h1>定金转单</h1>
+    <p>客户取消原商品，同意把已经财务核账的定金用来抵扣另一张订单时，从原订单发起。本文使用虚构订单，界面图为操作示意。</p>
+  </header>
+  <nav aria-label="目录">
+    <a href="#prepare">转单前检查</a><a href="#open">打开来源单</a><a href="#target">选择目标单</a>
+    <a href="#confirm">确认与复核</a><a href="#revoke">撤销</a><a href="#faq">常见问题</a><a href="#practice">演练</a>
+  </nav>
+
+  <section id="prepare">
+    <h2>转单前，先分清 A、B、C</h2>
+    <figure>
+      <div class="flow">
+        <div class="mock"><h3>A · 定金来源</h3><p>客户不要原商品。确认后 A 取消，停止催收 A 的尾款。</p></div>
+        <div class="mock"><h3>C · 定金去向</h3><p>客户实际要买的新商品。A 的定金转入 C，抵扣 C 的原开单应收。</p></div>
+        <div class="mock"><h3>B · 加购关联（选填）</h3><p>C 是在 B 基础上加买时，才选择 B。B 的金额、收款和尾款各自保留。</p></div>
+      </div>
+      <figcaption>图 1 · 资金从 A 转入 C。若有加购关系，则另外记录 C 关联 B。</figcaption>
+    </figure>
+    <ul>
+      <li>先核对客户已同意换货或改买，准备好来源单号、目标单号或新增商品资料。</li>
+      <li>A 和 C 必须属于<strong>同一客户档案</strong>，约定付款币种一致，由对两单有操作权限的客服办理。</li>
+      <li>A 的有效定金须全部<strong>已核账</strong>，并且可以一次全额抵扣。A 已发货、退款、取消、转出、登记尾款或仍有未核清收款时，按系统提示处理。</li>
+      <li>C 的<strong>原开单剩余应收</strong>要够抵扣，售后追加应收不能用来凑额度。差额、跨币种或复杂退款交财务处理。</li>
+    </ul>
+  </section>
+
+  <section id="open">
+    <h2>1. 打开 A，核对定金</h2>
+    <ol>
+      <li>进入「客服填报 → 客户档案」，找到客户后，在「开单记录」点开 A，再点「查看订单详情」。也可以在「个人业绩 → 订单记录」打开 A。</li>
+      <li>确认页头的客户和单号正确，点订单操作区的「定金转单」。</li>
+      <li>在弹窗核对金额、付款日期和核账状态。点「查看原凭证」查看付款截图。旧记录没有截图时，以已有核账记录为准，需要复核时交财务。</li>
+    </ol>
+    <figure>
+      <div class="screens">
+        <div class="mock">
+          <div class="mock-head"><strong>订单详情</strong><span class="pill">定金转单</span></div>
+          <p>演练客户 · A-001</p><span class="pill">补尾款</span>
+          <p class="num">客户已付 ¥1,000.00</p>
+        </div>
+        <div class="mock">
+          <div class="mock-head"><strong>定金转单</strong><span class="small">来源 A-001</span></div>
+          <p class="num">2026-11-28 · ¥1,000.00 · <strong>已核账</strong></p>
+          <p><span class="pill">查看原凭证</span></p>
+          <p class="num"><strong>可全额转入 ¥1,000.00</strong></p>
+        </div>
+      </div>
+      <figcaption>图 2 · 左侧是订单操作区，右侧是核账后的定金信息。</figcaption>
+    </figure>
+    <p class="callout caution"><strong>看到「待核账」怎么办？</strong> 客服登记成功后，订单可以先显示「客户已付」，转单仍需等财务到账确认。请提供单号，请财务到「收款与结算 → 收款到账核对」查原凭证和流水。确认后刷新订单，再打开「定金转单」。若款项被退回，按退回原因修正后重新提交核账。</p>
+  </section>
+
+  <section id="target">
+    <h2>2. 选择 C，按需关联 B</h2>
+    <ol>
+      <li><strong>C 已建好：</strong> 在「转入订单」选 C，核对单号和待付金额。已有 C 会沿用原开单日期和成交记录。</li>
+      <li><strong>C 还没建：</strong> 选「新建一笔成交」，填写转单原因后点「填写新开单卡」。按平时方式录商品、成交金额，上传必填的开单卡截图。若 C 是加购，只录新增商品和对应金额。</li>
+      <li><strong>确实是加购：</strong> 在「关联原订单（加购时选填）」选 B。普通换料保留「不关联」。</li>
+      <li>填写能让同事看懂的转单原因。例如「客户取消 A-001 原石，原定金抵扣加购 C-001，关联 B-001」。</li>
+    </ol>
+    <figure>
+      <div class="mock">
+        <div class="mock-head"><strong>定金转单</strong><span class="num">可转 ¥1,000.00</span></div>
+        转入订单 <span class="mock-field num">C-001 · 待付 ¥1,500.00 ▾</span>
+        关联原订单（加购时选填）<span class="mock-field">B-001 · CNY ▾</span>
+        转单原因 <span class="mock-field">客户取消原料，定金抵扣新增料子。</span>
+        <span class="pill cta">核对转单</span>
+      </div>
+      <figcaption>图 3 · C 填在转入栏，B 填在加购关联栏。Demo 的对应文案是「目标订单」「新建目标订单」「预览转单」。</figcaption>
+    </figure>
+  </section>
+
+  <section id="confirm">
+    <h2>3. 预览后提交，再核对结果</h2>
+    <p>已有 C 点「核对转单」。新建 C 填完开单卡后，进入确认页。提交前读一遍 <strong>A 将取消、转出多少、转到哪张 C、C 还要付多少</strong>。有误点返回修改。</p>
+    <figure>
+      <div class="screens">
+        <div class="mock">
+          <h3>确认前</h3>
+          <p class="num">A-001 将取消 · 转出 ¥1,000.00<br>转入 C-001 · 抵扣后尾款 ¥500.00<br>加购关联原订单 B-001</p>
+          <span class="pill cta">确认定金转单</span>
+        </div>
+        <div class="mock">
+          <h3>提交后</h3>
+          <p><strong>A-001</strong> · 已取消 · 定金转至 C-001</p>
+          <p><strong>C-001</strong> · 定金转入 · 来源 A-001</p>
+          <p class="num"><strong>C 待补尾款 ¥500.00</strong></p>
+        </div>
+      </div>
+      <figcaption>图 4 · 新建 C 的最后一步是「确认新建成交并转单」。Demo 确认按钮显示「确认转单」。</figcaption>
+    </figure>
+    <ol>
+      <li>回到 A，确认显示「已取消 · 定金转至 C」，停止向客户催 A 的尾款。</li>
+      <li>打开 C 核对「定金转入 · 来源 A」和抵扣后尾款。A、C 的转单记录均可查到经办人、时间、原因和原凭证。</li>
+      <li>如果选择了 B，从「加购关联」核对 B、C 的应收与尾款。客户另付尾款时，从 C 的「收款与尾款」按正常流程登记实际收到的金额。</li>
+    </ol>
+    <table class="balance">
+      <caption class="small">例：B 原订单已付 ¥500.00，C 获得 A 转入的 ¥1,000.00</caption>
+      <thead><tr><th scope="col">订单</th><th scope="col">应收</th><th scope="col">已付及抵扣</th><th scope="col">待付</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">B 原单</th><td>¥2,000.00</td><td>¥500.00</td><td>¥1,500.00</td></tr>
+        <tr><th scope="row">C 加购单</th><td>¥1,500.00</td><td>¥1,000.00</td><td>¥500.00</td></tr>
+        <tr><th scope="row">B＋C</th><td>¥3,500.00</td><td>¥1,500.00</td><td>¥2,000.00</td></tr>
+      </tbody>
+    </table>
+    <p class="callout">转单是抵扣。原 ¥1,000.00 还在原到账日的收款记录里。若当天未另收款、未实际退款，当日新增实收和退款均为 ¥0.00，定金转单单列 ¥1,000.00。成交业绩按转单日计 A 的取消冲抵，C 仅在实际新建时新增一笔成交。</p>
+  </section>
+
+  <section id="revoke">
+    <h2>4. 转错了，联系主管撤销</h2>
+    <p>先停止继续登记 C 的收款或发货。把 A、C 单号、转单时间和撤销原因发给有两单操作权限的客服主管。主管在 A 或 C 的转单记录点「撤销转单」，填写原因，核对影响后二次确认。</p>
+    <p>撤销成功后，A 恢复原状态，C 的抵扣被冲回。C 本身、加购关联和转单历史会保留。若已发生后续收款、发货、结算等，系统会限制撤销，请交财务处理。</p>
+  </section>
+
+  <section id="faq">
+    <h2>遇到提示，怎么处理</h2>
+    <table class="faq">
+      <thead><tr><th scope="col">看到的情况</th><th scope="col">客服怎么做</th></tr></thead>
+      <tbody>
+        <tr><td>订单显示已付，但弹窗写「待核账」</td><td>确认这是定金，再请财务核对流水。财务确认后刷新重开。</td></tr>
+        <tr><td>目标下拉找不到 C</td><td>核对客户档案、约定币种、订单权限及取消／退款状态。若 C 确实尚未开单，选新建；若已开过，先查清原因，避免重复开单。</td></tr>
+        <tr><td>目标原开单尾款不足抵扣</td><td>先核对目标单和金额。涉及剩余定金如何处理，交财务决定。</td></tr>
+        <tr><td>A 已发货、已取消、已退款或已有尾款</td><td>查看原单及转单历史。若属于售后、退款或结算场景，交财务处理。</td></tr>
+        <tr><td>点确认后断网或没看到结果</td><td>刷新 A、C，先看是否已有对应转单记录。发现已成功就停止重复提交。截图留存异常信息供主管或维护人员核对。</td></tr>
+        <tr><td>看不到「撤销转单」或撤销被拦截</td><td>请有两单权限的主管查看。若提示后续收款、发货或结算，交财务处理。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="practice">
+    <h2>演练建议</h2>
+    <ol>
+      <li>在<a href="https://demo.nanzhaoarts.com/?role=cs">演示站</a>打开「客户档案 → 演练客户·复购」，找到来源单 <strong>sample-o2</strong>。该样单有一笔通常可转的已核账定金 ¥1,000.00，当前会话已用过时以订单状态为准。</li>
+      <li>先尝试把 ¥1,000.00 转到尾款小于该金额的单，观察拦截提示。再选「新建目标订单」，用虚构资料录入应收合计 ¥1,500.00，预览 C 尾款是否为 ¥500.00。练习时使用虚构开单卡截图。</li>
+      <li>提交后互查 A、C 的来源、去向和原凭证。另练一次「已登记定金 → 财务确认到账 → 客服转单」的闭环。角色切换使用同一浏览器标签，便于沿用本次演练数据。</li>
+    </ol>
+  </section>
+  <footer>培训资料 · 示例单号及金额均为虚构 · 浏览器打印可保存为 PDF</footer>
+</main>
+</body>
+</html>
