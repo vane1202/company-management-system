@@ -9,6 +9,7 @@ import { Field } from "../OrderWorkspace";
 import { DEFAULT_PAYMENT_CHANNEL, PaymentChannelField } from "../PaymentChannelField";
 import { PaymentProofField } from "../PaymentProofField";
 import { ProofLightbox } from "../ProofLightbox";
+import { orderDetailPhotoCopy } from "../orderPhotoModel";
 import { toast } from "../Toast";
 import { compressImage } from "../utils/compressImage";
 import OrderAfterSalesFill from "./OrderAfterSalesFill";
@@ -136,6 +137,7 @@ export default function DemoOrderDetail({
         ];
 
   const cardPhotos = order.cardPhotos ?? [];
+  const detailPhotoCopy = orderDetailPhotoCopy(order.channel, order.id);
 
   async function handleCardUpload(file: File | undefined) {
     if (!file) return;
@@ -152,7 +154,7 @@ export default function DemoOrderDetail({
       const url = await fileToDataUrl(file);
       dispatch({ type: "addCardPhoto", actor, orderId: order.id, photoUrl: url });
       setFormError("");
-      onMessage("开单卡原图已留存（演示暂存）。");
+      onMessage(`${detailPhotoCopy.photoLabel}已留存（演示暂存）。`);
     } catch (cause) {
       setFormError(toErrorMessage(cause));
     }
@@ -399,8 +401,8 @@ export default function DemoOrderDetail({
       <div hidden={tab !== "items"} className="fill-order-panel">
         <section className="card">
           <div className="commerce-line">
-            <h2>开单卡明细与原图</h2>
-            <span className="cs-od-channel-chip">{order.channel === "private" ? "客服私推" : "直播间开单"}</span>
+            <h2>{detailPhotoCopy.sectionTitle}</h2>
+            <span className="cs-od-channel-chip">{detailPhotoCopy.isPrivate ? "客服私推" : "直播间开单"}</span>
           </div>
           <div className="commerce-list order-items-list">
             {itemsList.map((item, idx) => (
@@ -447,10 +449,10 @@ export default function DemoOrderDetail({
                 key={`${idx}-${src.slice(0, 24)}`}
                 type="button"
                 className="cs-card-photo-btn"
-                aria-label={`查看开单卡原图 ${idx + 1}`}
+                aria-label={`查看${detailPhotoCopy.photoLabel} ${idx + 1}`}
                 onClick={() => setCardZoom(idx)}
               >
-                <AttachmentThumbnail src={src} alt={`开单卡原图 ${idx + 1}`} />
+                <AttachmentThumbnail src={src} alt={`${detailPhotoCopy.photoLabel} ${idx + 1}`} />
               </button>
             ))}
             <label className="order-photo-add">
@@ -468,9 +470,9 @@ export default function DemoOrderDetail({
           </div>
           <ProofLightbox
             open={cardZoom >= 0}
-            title="开单卡原图"
+            title={detailPhotoCopy.photoLabel}
             subtitle={`${order.id} · ${customerName}`}
-            shots={cardPhotos.map((src, idx) => ({ src, name: `开单卡原图 ${idx + 1}` }))}
+            shots={cardPhotos.map((src, idx) => ({ src, name: `${detailPhotoCopy.photoLabel} ${idx + 1}` }))}
             index={cardZoom}
             onIndex={setCardZoom}
             onClose={() => setCardZoom(-1)}

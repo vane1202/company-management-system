@@ -7518,9 +7518,184 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
   font-variant-numeric: tabular-nums;
 }
 
-/* Deal drawer "+ 再加一件" & note padding alignment */
+/* Deal drawer "+ 再加一件", unified order photo card, & note padding alignment */
 .cs-deal-add-wrap {
   margin-top: 8px;
+}
+
+.cs-deal-photo-card {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid #e5ebe8;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  display: grid;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.cs-deal-photo-head {
+  display: grid;
+  gap: 3px;
+}
+
+.cs-deal-photo-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
+}
+
+.cs-deal-photo-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: #5b6d66;
+  line-height: 1.45;
+}
+
+.cs-deal-photo-drop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 4px;
+  min-height: 84px;
+  padding: 12px;
+  margin: 0;
+  border: 1.5px dashed #b9d3ca;
+  border-radius: 12px;
+  background: #f8fbfa;
+  color: #0f766e;
+  text-align: center;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.cs-deal-photo-drop.is-compact {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
+.cs-deal-photo-drop-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f766e;
+}
+
+.cs-deal-photo-drop-sub {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.cs-deal-photo-drop input,
+.cs-deal-photo-replace input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+
+.cs-deal-photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid #e2eae6;
+  border-radius: 12px;
+  background: #fafcfb;
+  min-width: 0;
+}
+
+:root .order-create-form button.cs-deal-photo-thumb {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #d5e0dc;
+  background: #eef4f2;
+  cursor: zoom-in;
+}
+
+.cs-deal-photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cs-deal-photo-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.cs-deal-photo-name {
+  font-size: 13px;
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-deal-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+:root .order-create-form .cs-deal-photo-btn,
+:root .order-create-form label.cs-deal-photo-replace {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 11px;
+  margin: 0;
+  width: auto;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  border: 1px solid #d5e0dc;
+  background: #ffffff;
+  color: #0f766e;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+:root .order-create-form .cs-deal-photo-btn.is-danger {
+  color: #b91c1c;
+  border-color: #f3c6c6;
+  background: #fff7f7;
+}
+
+.cs-deal-photo-existing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+:root .order-create-form .cs-deal-photo-existing button.cs-deal-photo-thumb {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
 }
 
 .cs-deal-extra-wrap {
@@ -7557,6 +7732,11 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
   font-weight: 600;
 }
 
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-photo-card {
+  margin: 12px 16px 0;
+  padding: 14px 16px;
+}
+
 :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-extra-wrap {
   width: 100%;
   box-sizing: border-box;
@@ -7586,6 +7766,11 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
 
   :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-add-wrap {
     padding: 10px 12px 0;
+  }
+
+  :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-photo-card {
+    margin: 10px 12px 0;
+    padding: 12px 13px;
   }
 
   :root main.customer-fill.cs-sec-v2 dialog.fill-drawer.fill-order-drawer .cs-deal-extra-wrap {

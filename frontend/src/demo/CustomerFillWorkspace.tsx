@@ -410,7 +410,9 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
       practice={(cid, values) => {
         const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today);
         crm.dispatch({ type: "addOrder", actor, customerId: cid, ...values });
-        setNotice(`已按开单卡记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。`);
+        setNotice(values.channel === "private"
+          ? `已按私推商品记录记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。`
+          : `已按开单卡记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。`);
       }}
     />}
     {actor && selected && <dialog className="fill-drawer cs-lead-create-drawer" ref={leadDrawer} aria-label="登记新客资" onClose={() => {
@@ -1011,7 +1013,7 @@ function CustomerDetail({ today, customer, actor, crm, account, backLabel = "客
         )}
       </div>
       <CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} onOpenOrder={onOpenOrder} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} state={crm.state} order={order} actor={actor} dispatch={crm.dispatch} onMessage={onMessage} /></details>}/>
-      <CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn,personaName:customer.source||""}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today); crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage(`已按开单卡记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。`); }} />
+      <CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn,personaName:customer.source||""}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today); crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage(values.channel === "private" ? `已按私推商品记录记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。` : `已按开单卡记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。`); }} />
       <MergeShipDrawer
         open={mergeOpen}
         customerName={customer.name}

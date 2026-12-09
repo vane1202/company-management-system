@@ -277,7 +277,7 @@ describe("成交、客户付款与财务结算隔离",()=>{
   const result=(await post("cashier",transferEndpoint(source),creating).expect(200)).body;
   expect((await post("cashier",transferEndpoint(source),creating).expect(200)).body.id).toBe(result.id);
   const created=await readTransferOrder(result.id);
-  expect(created).toMatchObject({depositCredit:"1000.00",balance:"500.00",attachments:[{kind:"card",item_id:result.itemIds[0]}]});
+  expect(created).toMatchObject({depositCredit:"1000.00",balance:"500.00",attachments:[{kind:"card",item_id:null}]});
   await recordCny(result.id,"500.00",today,"balance");
   await post("supervisor",transferEndpoint(result.id)+"/"+result.transferId+"/revoke",{reason:"已有后续收款"}).expect(409);
  });

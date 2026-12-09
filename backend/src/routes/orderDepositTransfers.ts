@@ -106,20 +106,24 @@ async function addOrderLink(c: PoolClient, target: LockedOrder, parent: LockedOr
     [target.order.id, parent.order.id, actorId]);
 }
 
-async function attachStagedPhotos(c: PoolClient, key: string, sourceId: string, actorId: string, targetId: string, itemIds: string[]) {
-  const { rows } = await c.query(`
-    SELECT item_index,sha256 FROM order_deposit_transfer_photos
-    WHERE request_key=$1 AND source_order_id=$2 AND created_by=$3 AND updated_at > now()-interval '1 day'`, [key, sourceId, actorId]);
-  const photos = new Map(rows.map(row => [row.item_index, row.sha256]));
-  const itemPhotos = itemIds.map((_id, index) => photos.get(index));
-  if (itemPhotos.some(sha => !sha)) throw new HttpError(400, "请为每件新增商品上传开单卡截图");
-  if (new Set(itemPhotos).size !== itemIds.length) throw new HttpError(400, "请为不同商品选择各自的开单卡截图");
-  await c.query(`
-    INSERT INTO order_attachments(order_id,item_id,filename,mime_type,image_bytes,sha256,created_by,kind)
-    SELECT $4,($5::uuid[])[photo.item_index+1],photo.filename,photo.mime_type,photo.image_bytes,photo.sha256,$3,'card'
-    FROM order_deposit_transfer_photos photo
-    WHERE request_key=$1 AND source_order_id=$2 AND created_by=$3 AND item_index < cardinality($5::uuid[])`,
-    [key, sourceId, actorId, targetId, itemIds]);
+async function attachStagedPhotos(c: PoolClient, key: string, sourceId: string, actorId: string, targetId: string, dealChannel: unknown) {
+  const { rows } = await c.query<{ item_index: number; filename: string; mime_type: string; image_bytes: Buffer; sha256: string }>(`
+    SELECT item_index,filename,mime_type,image_bytes,sha256 FROM order_deposit_transfer_photos
+    WHERE request_key=$1 AND source_order_id=$2 AND created_by=$3 AND updated_at > now()-interval '1 day'
+    ORDER BY item_index ASC`, [key, sourceId, actorId]);
+  if (!rows.length) {
+    throw new HttpError(400, dealChannel === "private" ? "请上传商品图片" : "请上传开单卡截图");
+  }
+  const seenSha = new Set<string>();
+  for (const photo of rows) {
+    if (seenSha.has(photo.sha256)) continue;
+    seenSha.add(photo.sha256);
+    await c.query(
+      `INSERT INTO order_attachments(order_id,item_id,filename,mime_type,image_bytes,sha256,created_by,kind)
+       VALUES ($1,NULL,$2,$3,$4,$5,$6,'card')`,
+      [targetId, photo.filename, photo.mime_type, photo.image_bytes, photo.sha256, actorId]
+    );
+  }
   await c.query("DELETE FROM order_deposit_transfer_photos WHERE request_key=$1 AND source_order_id=$2 AND created_by=$3",
     [key, sourceId, actorId]);
 }
@@ -307,7 +311,7 @@ export function mountDepositTransferRoutes(router: Router, db: Pool, timezone: s
     const settlements = await financeSettlementIds(c, [id,target.order.id]);
     if (created) {
       if (!created.itemIds?.length) throw new HttpError(409, "新订单提交标识已使用，请重新打开转单");
-      await attachStagedPhotos(c, key, id, actor.id, created.id, created.itemIds);
+      await attachStagedPhotos(c, key, id, actor.id, created.id, target.details.deal_channel);
     }
     if (parentId) await addOrderLink(c, target, orders.get(parentId)!, actor.id);
     const { rows: [booking] } = await c.query("SELECT sum(price_cny+buying_fee_cny)::text AS amount FROM order_items WHERE order_id=$1", [id]);

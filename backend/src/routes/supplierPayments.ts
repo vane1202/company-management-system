@@ -14,12 +14,12 @@ export function createSupplierPaymentsRouter(db:Pool,config:AppConfig) {
   router.use((req,_res,next)=>['boss','finance'].includes(req.actor!.role)?next():next(new HttpError(403,'无供应商付款权限')));
   router.get('/:expenseId/attachments',async(req,res,next)=>{try{
     const e=(await db.query('SELECT order_id,item_id FROM order_expenses WHERE id=$1',[uuid(req.params.expenseId)])).rows[0];if(!e)throw new HttpError(404,'费用不存在');
-    const attachments=(await db.query('SELECT id,filename,mime_type FROM order_attachments WHERE order_id=$1 AND kind=\'card\' AND ($2::uuid IS NULL OR item_id=$2 OR item_id IS NULL) ORDER BY created_at,id',[e.order_id,e.item_id])).rows;
+    const attachments=(await db.query('SELECT id,filename,mime_type FROM order_attachments WHERE order_id=$1 AND kind=\'card\' ORDER BY CASE WHEN $2::uuid IS NOT NULL AND item_id=$2 THEN 0 WHEN item_id IS NULL THEN 1 ELSE 2 END, created_at, id',[e.order_id,e.item_id])).rows;
     res.set('Cache-Control','private, no-store').json({attachments});
   }catch(e){next(e);}});
   router.get('/:expenseId/attachments/:attachmentId',async(req,res,next)=>{try{
     const e=(await db.query('SELECT order_id,item_id FROM order_expenses WHERE id=$1',[uuid(req.params.expenseId)])).rows[0];if(!e)throw new HttpError(404,'费用不存在');
-    const a=(await db.query('SELECT id,mime_type,sha256 FROM order_attachments WHERE id=$1 AND order_id=$2 AND kind=\'card\' AND ($3::uuid IS NULL OR item_id=$3 OR item_id IS NULL)',[uuid(req.params.attachmentId),e.order_id,e.item_id])).rows[0];if(!a)throw new HttpError(404,'原图不存在或不对应此项成本');
+    const a=(await db.query('SELECT id,mime_type,sha256 FROM order_attachments WHERE id=$1 AND order_id=$2 AND kind=\'card\'',[uuid(req.params.attachmentId),e.order_id])).rows[0];if(!a)throw new HttpError(404,'原图不存在或不对应此项成本');
     await sendImage(req, res, a, () => imageBytes(db, "order_attachments", a.id));
   }catch(e){next(e);}});
   const mutate=(handler:(c:PoolClient,req:Request)=>Promise<unknown>)=>(req:Request,res:Response,next:NextFunction)=>{

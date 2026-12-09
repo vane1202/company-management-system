@@ -9,6 +9,7 @@ import { addMoney, centsToMoney, moneyToCents } from "../lib/money.js";
 import { liveRoomSql } from "../lib/liveRoomIdentity.js";
 import { businessToday } from "../lib/dates.js";
 import { depositCreditSql } from "../lib/orderLifecycle.js";
+import { resolveWarehouseCardPhotoId } from "../lib/warehousePhoto.js";
 
 const queueActions = new Set(["price", "manual", "pack", "recall", "resubmitBatch", "batchReview", "markPaid"]);
 
@@ -16,6 +17,7 @@ type ItemRow = {
   itemId: string; orderId: string; label: string; materialRef: string; kind: string;
   sourcingNoSettle: boolean; orderRef: string; customerLabel: string; businessDate: string;
   status: string; referenceCny: string | null; operatorName: string; shippedOn: string | null;
+  dealChannel?: string;
   balance: string; cancelled: boolean;
 };
 type LineRow = {
@@ -88,18 +90,18 @@ export async function loadWarehouseFlow(client: PoolClient, finance: boolean) {
     i.kind, COALESCE(i.sourcing_no_settle,FALSE) AS "sourcingNoSettle", o.order_ref AS "orderRef",
     o.customer_label AS "customerLabel", o.business_date AS "businessDate", o.status,
     o.material_cost_cny::text AS "referenceCny", d.operator_name AS "operatorName", d.shipped_on AS "shippedOn",
+    COALESCE(d.deal_channel,'live') AS "dealChannel",
     (d.customer_due + COALESCE((SELECT sum(c.customer_amount) FROM order_charges c WHERE c.order_id=o.id AND c.voided_at IS NULL),0)
       - COALESCE((SELECT sum(p.credit_amount) FROM customer_payments p WHERE p.order_id=o.id AND p.voided_at IS NULL AND p.verify_status <> 'rejected'),0)
       - ${depositCreditSql("o.id")})::numeric(14,2)::text AS balance,
     EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled
     FROM order_items i JOIN orders o ON o.id=i.order_id JOIN order_details d ON d.order_id=o.id
     WHERE i.kind IN ('material','finished')`)).rows.map((row) => ({ ...row, shippedOn: day(row.shippedOn), businessDate: day(row.businessDate), referenceCny: moneyText(row.referenceCny), balance: moneyText(row.balance) || "0.00" })) as ItemRow[];
-  const photos = (await client.query(`SELECT DISTINCT ON (order_id, COALESCE(item_id::text,'')) id, order_id AS "orderId", item_id AS "itemId"
-    FROM order_attachments WHERE kind='card' ORDER BY order_id, COALESCE(item_id::text,''), created_at DESC`)).rows as { id: string; orderId: string; itemId: string | null }[];
+  const photos = (await client.query(`SELECT id, order_id AS "orderId", item_id AS "itemId"
+    FROM order_attachments WHERE kind='card' ORDER BY created_at DESC, id DESC`)).rows as { id: string; orderId: string; itemId: string | null }[];
   const proofs = (await client.query(`SELECT id, order_id AS "orderId" FROM order_attachments WHERE kind='shipping_proof' ORDER BY created_at, id`)).rows as { id: string; orderId: string }[];
   const proofsFor = (orderId: string | null) => proofs.filter(photo => photo.orderId === orderId).map(photo => ({ id: photo.id }));
-  const photoFor = (orderId: string, itemId: string) => photos.find((photo) => photo.orderId === orderId && photo.itemId === itemId)?.id
-    ?? photos.find((photo) => photo.orderId === orderId && !photo.itemId)?.id ?? null;
+  const photoFor = (orderId: string, itemId?: string | null) => resolveWarehouseCardPhotoId(photos, orderId, itemId);
   const blocks = (await client.query(`SELECT order_id AS "orderId", material_ref AS "materialRef", category FROM warehouse_bills WHERE status<>'rejected'`)).rows as { orderId: string; materialRef: string; category: string }[];
   const lines = (await client.query(`SELECT l.id,l.source,l.queue_kind AS "queueKind",l.order_id AS "orderId",l.item_id AS "itemId",
     l.label,l.material_ref AS "materialRef",l.reference_cny::text AS "referenceCny",l.customer_label AS "customerLabel",
@@ -128,18 +130,18 @@ export async function loadWarehouseFlow(client: PoolClient, finance: boolean) {
     return [{
       key: row.itemId, orderId: row.orderId, itemId: row.itemId, queueKind: kind, label: row.label, materialRef: row.materialRef,
       referenceCny: row.referenceCny, customerLabel: row.customerLabel, operatorName: row.operatorName, orderRef: row.orderRef,
-      triggerLabel: triggerLabel(kind, row.shippedOn), attachmentId: photoFor(row.orderId, row.itemId), shippingProofs: kind === "finished" ? proofsFor(row.orderId) : [], businessDate: row.businessDate
+      triggerLabel: triggerLabel(kind, row.shippedOn), dealChannel: row.dealChannel === "private" ? "private" : "live", attachmentId: photoFor(row.orderId, row.itemId), shippingProofs: kind === "finished" ? proofsFor(row.orderId) : [], businessDate: row.businessDate
     }];
   });
   const visible = lines.flatMap((line) => {
     const batch = line.batchId ? batchOf.get(line.batchId) : undefined;
     if (line.status === "batched" && !batch) return [];
+    const row = line.itemId ? itemOf.get(line.itemId) : undefined;
     if (line.status === "priced") {
       if (line.queueKind === "other") return [{ ...line, offsetNote: "" }];
-      const row = line.itemId ? itemOf.get(line.itemId) : undefined;
       if (!row || !qualifies(row)) return [];
     }
-    return [{ ...line, offsetNote: offsetNote(line, line.itemId ? itemOf.get(line.itemId) : undefined), shippingProofs: line.queueKind === "finished" ? proofsFor(line.orderId) : [] }];
+    return [{ ...line, dealChannel: row?.dealChannel === "private" ? "private" : "live", attachmentId: line.attachmentId || (line.orderId ? photoFor(line.orderId, line.itemId) : null), offsetNote: offsetNote(line, row), shippingProofs: line.queueKind === "finished" ? proofsFor(line.orderId) : [] }];
   });
   return { queue, lines: visible, batches: batches.map((batch) => ({ ...batch, lineIds: visible.filter((line) => line.batchId === batch.id).map((line) => line.id) })) };
 }
@@ -189,7 +191,7 @@ export async function mutateWarehouseQueue(client: PoolClient, req: Request, con
     if (open?.status === "batched") throw new HttpError(409, "这笔货已在结算单中");
     const blocked = (await client.query("SELECT 1 FROM warehouse_bills WHERE order_id=$1 AND material_ref=$2 AND status<>'rejected' AND category IN ('goods','sourcing')", [item.orderId, item.materialRef])).rowCount;
     if (blocked) throw new HttpError(409, "同一料号已有未退回的库房结账单");
-    const photo = (await client.query("SELECT id FROM order_attachments WHERE order_id=$1 AND kind='card' AND (item_id=$2 OR item_id IS NULL) ORDER BY (item_id=$2) DESC, created_at DESC LIMIT 1", [item.orderId, item.itemId])).rows[0];
+    const photo = (await client.query("SELECT id FROM order_attachments WHERE order_id=$1 AND kind='card' ORDER BY CASE WHEN item_id=$2 THEN 0 WHEN item_id IS NULL THEN 1 ELSE 2 END, created_at DESC, id DESC LIMIT 1", [item.orderId, item.itemId])).rows[0];
     const next = {
       counterparty: textField(body.counterparty, "结算供应商"), amount: amount(body.amount, "核定结算价", true),
       date: dateField(body.date, config.businessTimezone), trigger: triggerLabel(kind, item.shippedOn)
@@ -379,9 +381,10 @@ export async function loadWarehouseOrderDetail(client: PoolClient, orderId: stri
   else if (moneyToCents(customerPaid) > 0n) settlementLabel = "待补尾款";
 
   const prefix = baseUrl.replace(/\/$/, "");
+  const defaultCardLabel = head.dealChannel === "private" || String(head.orderRef || "").toUpperCase().startsWith("ST-") ? "商品图片" : "开单卡原图";
   const cardAttachments = attachments
     .filter((row) => row.kind === "card")
-    .map((row) => ({ id: row.id, itemId: row.itemId, filename: row.filename || "开单卡原图", url: `${prefix}/attachments/${orderId}/${row.id}` }));
+    .map((row) => ({ id: row.id, itemId: row.itemId, filename: row.filename || defaultCardLabel, url: `${prefix}/attachments/${orderId}/${row.id}` }));
   const shippingAttachments = attachments
     .filter((row) => row.kind === "shipping_proof")
     .map((row) => ({ id: row.id, filename: row.filename || "快递记录截图", url: `${prefix}/attachments/${orderId}/${row.id}` }));

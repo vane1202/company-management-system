@@ -52,7 +52,7 @@
     if(!kind||held.has(item.id))continue;
     if(bills.some(bill=>bill.status!=='rejected'&&bill.orderId===record.order.id&&bill.materialRef===item.material_ref&&['goods','sourcing'].includes(bill.category)))continue;
     const card=cardPhoto(record,item.id);
-    queue.push({key:item.id,orderId:record.order.id,itemId:item.id,queueKind:kind,label:item.label,materialRef:item.material_ref||'',referenceCny:record.order.material_cost_cny||null,customerLabel:record.order.customer_label,operatorName:record.details.operatorName||'',orderRef:record.order.order_ref,triggerLabel:trigger(kind,record),attachmentId:card?card.id:null,attachmentUrl:card&&card.url?card.url:null,shippingProofs:kind==='finished'?shippingProofs(record):[],businessDate:record.order.business_date});
+    queue.push({key:item.id,orderId:record.order.id,itemId:item.id,queueKind:kind,label:item.label,materialRef:item.material_ref||'',referenceCny:record.order.material_cost_cny||null,customerLabel:record.order.customer_label,operatorName:record.details.operatorName||'',orderRef:record.order.order_ref,dealChannel:record.details.dealChannel==='private'?'private':'live',triggerLabel:trigger(kind,record),attachmentId:card?card.id:null,attachmentUrl:card&&card.url?card.url:null,shippingProofs:kind==='finished'?shippingProofs(record):[],businessDate:record.order.business_date});
    }
   }
   const visible=lines.flatMap(line=>{

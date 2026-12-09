@@ -951,3 +951,63 @@ test('演示转单在财务单列且不增加收款，并同步库房尾款口�
   assert.equal(detail.body.summary.customerBalance, '500.00');
   assert.equal(detail.body.statusFacts.hasSplitPayment, true);
 });
+
+test('库房待核价多件商品自动兜底整单原图，兼容历史单件绑定与一单一图新单', async () => {
+  const store = new Map();
+  const warehouse = environment('warehouse', '', undefined, store);
+  const csSupervisor = environment('cs_supervisor', '', undefined, store);
+
+  // 1) demo-order-1 历史单仅第一件绑定 demo-card-0，第二件应兜底读取同单原图
+  const initialWh = (await warehouse.json('/api/demo/warehouse')).body;
+  const order1Queue = initialWh.queue.filter(q => q.orderId === 'demo-order-1');
+  assert.equal(order1Queue.length, 2);
+  assert.equal(order1Queue[0].attachmentId, 'demo-card-0');
+  assert.equal(order1Queue[1].attachmentId, 'demo-card-0');
+  assert.ok(order1Queue[1].attachmentUrl && order1Queue[1].attachmentUrl.startsWith('data:image/svg+xml'));
+
+  // 2) demo-order-7 (DEMO-P-001) 私推单详情与库房渠道识别
+  const pOrder = (await csSupervisor.json('/api/order-records/demo-order-7')).body;
+  assert.equal(pOrder.details.dealChannel, 'private');
+  assert.equal(pOrder.attachments.length, 1);
+  assert.equal(pOrder.attachments[0].item_id, null);
+
+  // 3) 一单一图多件商品 CRM 新单（含 ST- 私推单），在全款结清后 2 件商品都能从整单原图出图
+  const fakePhoto = 'data:image/png;base64,iVBORw0KGgo=';
+  store.set('cms-demo-customer-crm-v1', JSON.stringify({
+    customers: [{ id: 'multi-cust', name: '多件拼图客户' }],
+    orders: [{
+      id: 'ST-20261209-001',
+      customerId: 'multi-cust',
+      employeeName: '演示客服甲',
+      channel: 'private',
+      materialCents: 200000,
+      feeCents: 0,
+      businessDate: '2026-12-09',
+      customerCurrency: 'CNY',
+      customerDueMinor: 200000,
+      cardPhotos: [fakePhoto],
+      receipts: [{ id: 'r-full', date: '2026-12-09', amountMinor: 200000, purpose: 'full', channel: '支付宝', reference: '', verifyStatus: 'confirmed' }],
+      items: [
+        { id: 'ST-20261209-001-i1', kind: 'material', materialRef: 'M-01', priceCny: '1200', buyingFeeCny: '0.00' },
+        { id: 'ST-20261209-001-i2', kind: 'material', materialRef: 'M-02', priceCny: '800', buyingFeeCny: '0.00' }
+      ]
+    }]
+  }));
+
+  const whAfter = (await warehouse.json('/api/demo/warehouse')).body;
+  const stQueue = whAfter.queue.filter(q => q.orderId === 'ST-20261209-001');
+  assert.equal(stQueue.length, 2);
+  assert.equal(stQueue[0].dealChannel, 'private');
+  assert.equal(stQueue[1].dealChannel, 'private');
+  assert.equal(stQueue[0].attachmentUrl, fakePhoto);
+  assert.equal(stQueue[1].attachmentUrl, fakePhoto);
+
+  const stDetail = (await warehouse.json('/api/demo/warehouse/orders/ST-20261209-001')).body;
+  assert.equal(stDetail.order.dealChannel, 'private');
+  assert.equal(stDetail.summary.orderTotalCny, '2000.00');
+  assert.equal(stDetail.summary.basePriceCny, '2000.00');
+  assert.equal(stDetail.items.length, 2);
+  assert.equal(stDetail.cardAttachments.length, 1);
+  assert.equal(stDetail.cardAttachments[0].itemId, null);
+  assert.equal(stDetail.cardAttachments[0].url, fakePhoto);
+});

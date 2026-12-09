@@ -1,4 +1,5 @@
 import { AttachmentThumbnail } from "./AttachmentThumbnail";
+import { dealPhotoCopy, orderDetailPhotoCopy } from "./orderPhotoModel";
 import { yuan } from "./dashboardDisplay";
 import { isServiceAccount } from './serviceAccounts';
 import { OrderAfterSales } from "./OrderAfterSales";
@@ -107,33 +108,30 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
   const [reason,setReason]=useState(""); const [items,setItems]=useState(initial?.items?.map((i,index)=>{const ch=initial?.details?.dealChannel??activeChannel;const auto=defaultBuyingFee(i.price_cny,i.kind,ch);return {kind:i.kind,label:i.label,materialRef:i.material_ref||(index===0?(initial.order.material_lot_no??""):""),priceCny:i.price_cny,buyingFeeCny:i.buying_fee_cny,feeManual:!!auto&&i.buying_fee_cny!==auto,sourcingNoSettle:Boolean(i.sourcing_no_settle),materialCostCny:index===0?(initial.order.material_cost_cny??""):""};})??[freshItem()]),[busy,setBusy]=useState(false),[error,setError]=useState("");const key=useRef(submissionKey());
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [error]);
-  const privateDeal=activeChannel==="private";const previews=items.map(i=>itemPreview(i.priceCny,i.kind,privateDeal?"0.00":i.feeManual?i.buyingFeeCny:undefined,activeChannel)),total=previews.every(p=>p!==null)?money(previews.reduce((n,p)=>n+(p?.total??0n),0n)):"—";
-  function practiceDraft(){if(chooseTeam&&!performanceTeamId)return null;let material=0n,fee=0n;if(!items.length)return null;for(const item of items){const price=cents(item.priceCny);const preview=itemPreview(item.priceCny,item.kind,privateDeal?"0.00":item.feeManual?item.buyingFeeCny:undefined,activeChannel);const feeCents=preview?cents(preview.fee):null;if(price===null||feeCents===null)return null;material+=price;fee+=feeCents;}const materialSummary=summarizeMaterial(items);return {channel:activeChannel,businessDate:form.businessDate,personaName:form.personaName.trim(),liveRoomCode:privateDeal?"":form.liveRoomCode,hostName:privateDeal?"":form.hostName,note:form.note.trim(),performanceTeamId,performanceTeamName:availableTeams.find(team=>team.id===performanceTeamId)?.name,materialCny:money(material),feeCny:money(fee),customerCurrency:form.customerCurrency,customerDue:form.customerDue,materialRef:(items[0]?.materialRef??"").trim().slice(0,64),materialCostCny:("materialCostCny" in materialSummary ? materialSummary.materialCostCny || undefined : undefined),cardPhoto:photos[0]?.preview||undefined,items:items.map(i=>({kind:i.kind,channel:activeChannel,materialRef:i.materialRef,priceCny:i.priceCny,buyingFeeCny:privateDeal?'0.00':itemPreview(i.priceCny,i.kind,i.feeManual?i.buyingFeeCny:undefined,activeChannel)?.fee??'0.00'}))};}
-  const [photos, setPhotos] = useState<({ file: File; preview: string } | null)[]>([]);
-  const photoChecks = useRef<symbol[]>([]);
-  useEffect(() => () => { photoChecks.current = []; }, []);
+  const privateDeal=activeChannel==="private";const photoCopy=dealPhotoCopy(activeChannel,Boolean(initial));const existingCardShots=(initial?.attachments??[]).filter(a=>(a.kind??"card")==="card");const previews=items.map(i=>itemPreview(i.priceCny,i.kind,privateDeal?"0.00":i.feeManual?i.buyingFeeCny:undefined,activeChannel)),total=previews.every(p=>p!==null)?money(previews.reduce((n,p)=>n+(p?.total??0n),0n)):"—";
+  function practiceDraft(){if(chooseTeam&&!performanceTeamId)return null;let material=0n,fee=0n;if(!items.length)return null;for(const item of items){const price=cents(item.priceCny);const preview=itemPreview(item.priceCny,item.kind,privateDeal?"0.00":item.feeManual?item.buyingFeeCny:undefined,activeChannel);const feeCents=preview?cents(preview.fee):null;if(price===null||feeCents===null)return null;material+=price;fee+=feeCents;}const materialSummary=summarizeMaterial(items);return {channel:activeChannel,businessDate:form.businessDate,personaName:form.personaName.trim(),liveRoomCode:privateDeal?"":form.liveRoomCode,hostName:privateDeal?"":form.hostName,note:form.note.trim(),performanceTeamId,performanceTeamName:availableTeams.find(team=>team.id===performanceTeamId)?.name,materialCny:money(material),feeCny:money(fee),customerCurrency:form.customerCurrency,customerDue:form.customerDue,materialRef:(items[0]?.materialRef??"").trim().slice(0,64),materialCostCny:("materialCostCny" in materialSummary ? materialSummary.materialCostCny || undefined : undefined),cardPhoto:orderPhoto?.preview||undefined,items:items.map(i=>({kind:i.kind,channel:activeChannel,materialRef:i.materialRef,priceCny:i.priceCny,buyingFeeCny:privateDeal?'0.00':itemPreview(i.priceCny,i.kind,i.feeManual?i.buyingFeeCny:undefined,activeChannel)?.fee??'0.00'}))};}
+  const [orderPhoto, setOrderPhoto] = useState<{ file: File; preview: string } | null>(null);
+  const [photoLightboxIndex, setPhotoLightboxIndex] = useState(-1);
+  const photoCheckToken = useRef<symbol | null>(null);
+  useEffect(() => () => { photoCheckToken.current = null; }, []);
 
-  async function setItemPhoto(index: number, file: File | null) {
+  async function setSingleOrderPhoto(file: File | null) {
     const token = Symbol();
-    photoChecks.current[index] = token;
+    photoCheckToken.current = token;
     if (!file) {
-      setPhotos(current => {
-        const next = current.slice();
-        next[index] = null;
-        return next;
-      });
+      setOrderPhoto(null);
       return;
     }
-    const formatError = "开单卡截图请使用 JPEG、PNG 或 WebP，每张不超过 8MB。";
+    const copy = dealPhotoCopy(activeChannel, Boolean(initial));
     if (file.size > 8 * 1024 * 1024) {
-      setError(formatError);
+      setError(copy.formatError);
       return;
     }
 
     try {
       const mime = await resolveImageMime(file);
       if (!mime) {
-        if (photoChecks.current.includes(token)) setError(formatError);
+        if (photoCheckToken.current === token) setError(copy.formatError);
         return;
       }
       const preview = await new Promise<string>((resolve, reject) => {
@@ -146,41 +144,26 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
       image.src = preview;
       await image.decode();
 
-      const currentIndex = photoChecks.current.indexOf(token);
-      if (currentIndex === -1) return;
-      setPhotos(current => {
-        const next = current.slice();
-        next[currentIndex] = { file, preview };
-        return next;
-      });
+      if (photoCheckToken.current !== token) return;
+      setOrderPhoto({ file, preview });
       setError("");
     } catch {
-      if (photoChecks.current.includes(token)) setError("无法读取开单卡截图，请重新选择可打开的图片。");
+      if (photoCheckToken.current === token) setError(copy.readError);
     }
   }
 
   function removeItem(index: number) {
-    photoChecks.current.splice(index, 1);
-    setPhotos(current => {
-      const next = current.slice();
-      next.splice(index, 1);
-      return next;
-    });
     setItems(current => current.filter((_, n) => n !== index));
   }
-  function switchChannel(nextChannel:"live"|"private"){setDealChannel(nextChannel);if(nextChannel==="private"){setForm(current=>({...current,liveRoomCode:"",hostName:"",source:""}));}setItems(current=>current.map(item=>{const fee=buyingFeeAfterPriceChange(item.kind,item.priceCny,{feeCny:item.buyingFeeCny,manual:nextChannel==="live"?false:item.feeManual},nextChannel);return {...item,buyingFeeCny:fee.feeCny,feeManual:nextChannel==="private"?false:fee.manual};}));}
+  function switchChannel(nextChannel:"live"|"private"){setDealChannel(nextChannel);setError(current=>(current==="请上传开单卡截图"||current==="请上传商品图片")?"":current);if(nextChannel==="private"){setForm(current=>({...current,liveRoomCode:"",hostName:"",source:""}));}setItems(current=>current.map(item=>{const fee=buyingFeeAfterPriceChange(item.kind,item.priceCny,{feeCny:item.buyingFeeCny,manual:nextChannel==="live"?false:item.feeManual},nextChannel);return {...item,buyingFeeCny:fee.feeCny,feeManual:nextChannel==="private"?false:fee.manual};}));}
   function patchItem(index:number,patch:Partial<(typeof items)[number]>){if(activeChannel==="private"){setItems(items.map((x,n)=>n===index?{...x,...patch,buyingFeeCny:"0.00",feeManual:false}:x));return;}setItems(items.map((x,n)=>{if(n!==index)return x;const next={...x,...patch};if(patch.kind&&patch.kind!=="material"){const fee=buyingFeeRestored(next.priceCny,patch.kind,activeChannel);return {...next,buyingFeeCny:fee.feeCny,feeManual:fee.manual};}if(patch.priceCny!=null||patch.kind!=null){const fee=buyingFeeAfterPriceChange(next.kind,next.priceCny,{feeCny:next.buyingFeeCny,manual:next.feeManual},activeChannel);return {...next,buyingFeeCny:fee.feeCny,feeManual:fee.manual};}return next;}));}
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (previewOnly || busy || (chooseTeam && !performanceTeamId)) return;
-    if (!initial) {
-      const missingIndex = items.findIndex((_, index) => !photos[index]);
-      if (missingIndex !== -1) {
-        const message = `第 ${missingIndex + 1} 件商品请先上传开单卡截图（含金额信息与翡翠料子照片）`;
-        setError(message);
-        toast.error(message);
-        return;
-      }
+    if (!initial && !orderPhoto) {
+      setError(photoCopy.missingError);
+      toast.error(photoCopy.missingError);
+      return;
     }
     const materialSummary = summarizeMaterial(items);
     if ("error" in materialSummary) {
@@ -220,7 +203,7 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
         setError("新单的约定金额不足抵扣原定金，差额请交财务处理。");
         return;
       }
-      setTransferReview({ body, photos: items.map((_, index) => photos[index]!.file), balance: due - credit });
+      setTransferReview({ body, photos: [orderPhoto!.file], balance: due - credit });
       return;
     }
     setBusy(true);
@@ -229,19 +212,17 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
         ? await api.correctOrderRecord(initial.order.id, { ...body, version: initial.details!.version, reason })
         : await api.createOrderRecord({ ...body, requestKey: key.current(body) });
       const uploadErrors: string[] = [];
-      for (let index = 0; index < items.length; index += 1) {
-        const file = photos[index]?.file;
-        if (!file) continue;
+      if (orderPhoto?.file) {
         try {
-          await api.uploadOrderPhoto(result.id, file, result.itemIds?.[index] ?? "");
+          await api.uploadOrderPhoto(result.id, orderPhoto.file, "");
         } catch (cause) {
-          uploadErrors.push(`第 ${index + 1} 件开单卡截图上传失败：${toErrorMessage(cause, "请稍后在订单详情补传")}`);
+          uploadErrors.push(`${photoCopy.shortName}上传失败：${toErrorMessage(cause, "请稍后在订单详情补传")}`);
         }
       }
-      if (uploadErrors.length) toast.error(`订单已保存，但有图片未上传成功：${uploadErrors.join("；")}`);
+      if (uploadErrors.length) toast.error(`订单已保存，但${uploadErrors.join("；")}`);
       else if (!initial) {
         const createdRef = "orderRef" in result && result.orderRef ? result.orderRef : "自动单号";
-        toast.success(`已登记成交（${createdRef} · ${form.customerLabel.trim()}），开单卡截图已留底，可继续登记收款`);
+        toast.success(`已登记成交（${createdRef} · ${form.customerLabel.trim()}），${photoCopy.shortName}已留底，可继续登记收款`);
       }
       onSaved(result.id);
     } catch (cause) {
@@ -322,23 +303,99 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
           const openingPrice = <Field label={i.kind==="service"?"服务费（¥）":"开单价（¥）"}><input required className="num-input" aria-label={`第 ${index+1} 件开单价`} inputMode="decimal" value={i.priceCny} onChange={e=>patchItem(index,{priceCny:e.target.value})}/></Field>;
           const fee = activeChannel!=="private"&&i.kind==="material"?<Field label="代购费（¥）"><input className="num-input" inputMode="decimal" aria-label={`第 ${index+1} 件代购费`} value={i.buyingFeeCny} onChange={e=>{setItems(items.map((x,n)=>n===index?{...x,buyingFeeCny:e.target.value,feeManual:true}:x));}}/>{i.feeManual&&previews[index]?.autoFee!=null&&<button type="button" className="text-action" onClick={()=>setItems(items.map((x,n)=>n===index?{...x,buyingFeeCny:buyingFeeRestored(x.priceCny,x.kind,activeChannel).feeCny,feeManual:false}:x))}>恢复按 10% 计算（{previews[index]?.autoFee}）</button>}</Field>:<Field label="代购费（¥）"><input className="num-input" readOnly tabIndex={-1} aria-label={`第 ${index+1} 件代购费`} value={previews[index]?.fee??""}/></Field>;
           const materialCost = <Field label="本价 / 白条价 (¥)"><input className="num-input" inputMode="decimal" aria-label={`第 ${index+1} 件本价`} value={i.materialCostCny} onChange={e=>setItems(items.map((x,n)=>n===index?{...x,materialCostCny:e.target.value}:x))}/></Field>;
-          const screenshot = <Field label={initial?"开单卡截图（补传可选）":"开单卡截图（必填）"}><span className="item-photo"><input aria-label={`第 ${index+1} 件开单卡截图`} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0]??null;e.currentTarget.value="";setItemPhoto(index,file);}}/>{photos[index]&&<><AttachmentThumbnail src={photos[index].preview} alt={`第 ${index+1} 件开单卡截图`}/><button type="button" className="text-action" onClick={()=>setItemPhoto(index,null)}>移除截图</button></>}</span></Field>;
+          const currencyField = <Field label="与客户约定的付款币种"><CurrencySelect value={form.customerCurrency} disabled={Boolean(depositTransfer)} onChange={v=>setForm({...form,customerCurrency:v})}/></Field>;
           return <fieldset className="commerce-item" key={index}><legend>{customerLayout?`商品与金额 · 第 ${index+1} 件`:`第 ${index+1} 件`}</legend>
             {initial&&i.kind==="service"&&<Field label="服务 / 加工项目名"><input required maxLength={128} value={i.label} onChange={e=>setItems(items.map((x,n)=>n===index?{...x,label:e.target.value}:x))}/></Field>}
             <div className="item-pair">{category}{materialRef}</div>
             <div className="item-pair">{openingPrice}{fee}</div>
-            {customerLayout && index===0 ? (
-              <div className="item-pair">{materialCost}<Field label="与客户约定的付款币种"><CurrencySelect value={form.customerCurrency} disabled={Boolean(depositTransfer)} onChange={v=>setForm({...form,customerCurrency:v})}/></Field></div>
-            ) : (
-              <div className="item-single">{materialCost}</div>
-            )}
-            <div className="item-photo-row">{screenshot}</div>
+            <div className="item-pair">{materialCost}{currencyField}</div>
             {items.length>1&&<div className="commerce-line"><button type="button" className="secondary" onClick={()=>removeItem(index)}>移除此件</button></div>}
           </fieldset>;
         })}
         <div className="cs-deal-add-wrap"><button type="button" className="secondary cs-deal-add-btn" disabled={items.length>=(depositTransfer?12:50)} onClick={()=>setItems([...items,freshItem()])}>＋ 再加一件</button></div>
+        {(() => {
+          const existingShots = initial ? existingCardShots.map((a, idx) => {
+            const src = a.url || `/api/order-records/${initial.order.id}/attachments/${a.id}`;
+            return { src, name: a.filename || `${photoCopy.shortName} ${idx + 1}`, href: src };
+          }) : [];
+          const activeShots = orderPhoto
+            ? [{ src: orderPhoto.preview, name: orderPhoto.file.name || photoCopy.shortName }]
+            : existingShots;
+          return (
+            <section className="cs-deal-photo-card" aria-label={photoCopy.shortName}>
+              <div className="cs-deal-photo-head">
+                <strong className="cs-deal-photo-title">{photoCopy.title}</strong>
+                <p className="cs-deal-photo-hint">{photoCopy.hint}</p>
+              </div>
+              {orderPhoto ? (
+                <div className="cs-deal-photo-preview">
+                  <button type="button" className="cs-deal-photo-thumb" onClick={() => setPhotoLightboxIndex(0)} aria-label={`预览${photoCopy.inputLabel}`}>
+                    <AttachmentThumbnail src={orderPhoto.preview} alt={photoCopy.shortName} />
+                  </button>
+                  <div className="cs-deal-photo-meta">
+                    <span className="cs-deal-photo-name" title={orderPhoto.file.name}>{orderPhoto.file.name}</span>
+                    <div className="cs-deal-photo-actions">
+                      <button type="button" className="secondary cs-deal-photo-btn" onClick={() => setPhotoLightboxIndex(0)}>预览</button>
+                      <label className="cs-deal-photo-btn cs-deal-photo-replace">
+                        更换
+                        <input
+                          type="file"
+                          aria-label={`更换${photoCopy.inputLabel}`}
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={busy}
+                          onChange={e => {
+                            const file = e.target.files?.[0] ?? null;
+                            e.currentTarget.value = "";
+                            if (file) void setSingleOrderPhoto(file);
+                          }}
+                        />
+                      </label>
+                      <button type="button" className="secondary cs-deal-photo-btn is-danger" disabled={busy} onClick={() => void setSingleOrderPhoto(null)}>删除</button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {initial && existingShots.length > 0 && (
+                    <div className="cs-deal-photo-existing" aria-label="已有原图">
+                      {existingShots.map((shot, idx) => (
+                        <button key={`${idx}-${shot.name}`} type="button" className="cs-deal-photo-thumb" onClick={() => setPhotoLightboxIndex(idx)} aria-label={`查看${photoCopy.inputLabel} ${idx + 1}`}>
+                          <AttachmentThumbnail src={shot.src} alt={shot.name} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <label className={initial && existingShots.length > 0 ? "cs-deal-photo-drop is-compact" : "cs-deal-photo-drop"}>
+                    <span className="cs-deal-photo-drop-title">{initial && existingShots.length > 0 ? "＋ 更换 / 补传图片" : "＋ 点击上传图片"}</span>
+                    <small className="cs-deal-photo-drop-sub">支持 JPEG / PNG / WebP，单张不超过 8MB</small>
+                    <input
+                      type="file"
+                      aria-label={photoCopy.inputLabel}
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={busy}
+                      onChange={e => {
+                        const file = e.target.files?.[0] ?? null;
+                        e.currentTarget.value = "";
+                        void setSingleOrderPhoto(file);
+                      }}
+                    />
+                  </label>
+                </>
+              )}
+              <ProofLightbox
+                open={photoLightboxIndex >= 0 && photoLightboxIndex < activeShots.length}
+                title={photoCopy.lightboxTitle}
+                subtitle={initial ? `${initial.order.order_ref} · ${initial.order.customer_label || "客户"}` : (customerLayout && customerName ? customerName : form.customerLabel || undefined)}
+                shots={activeShots}
+                index={photoLightboxIndex}
+                onIndex={setPhotoLightboxIndex}
+                onClose={() => setPhotoLightboxIndex(-1)}
+              />
+            </section>
+          );
+        })()}
         <div className="cs-deal-extra-wrap">
-          <div className="grid two">{!customerLayout&&<Field label="与客户约定的付款币种"><CurrencySelect value={form.customerCurrency} disabled={Boolean(depositTransfer)} onChange={v=>setForm({...form,customerCurrency:v})}/></Field>}{form.customerCurrency!=="CNY"&&<Field label={`约定总应收 · ${currencies[form.customerCurrency]}`}><input required className="num-input" inputMode="decimal" value={form.customerDue} onChange={e=>setForm({...form,customerDue:e.target.value})}/></Field>}</div>
+          {form.customerCurrency!=="CNY"&&<div className="grid two"><Field label={`约定总应收 · ${currencies[form.customerCurrency]}`}><input required className="num-input" inputMode="decimal" value={form.customerDue} onChange={e=>setForm({...form,customerDue:e.target.value})}/></Field></div>}
           {form.customerCurrency!=="CNY"&&<p className="notice order-fx-note">按约定外币计应收，不受结汇汇率影响</p>}
           <Field label="备注"><textarea maxLength={500} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></Field>
           {initial&&<><p className="notice">修改明细后，已有照片保留在整笔订单中。</p><Field label="修改原因"><input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></Field></>}
@@ -347,7 +404,7 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
       <div className="order-submit-bar">
         {error&&<p ref={errorRef} role="alert" className="error">{error}</p>}
         <div className="order-submit-row"><div className="order-submit-total"><span>成交总额</span><strong>{total==="—"?"—":yuan(total)}</strong></div>
-        {previewOnly?onPractice&&<button type="button" disabled={chooseTeam&&!performanceTeamId} onClick={event=>{if(customerLayout&&!event.currentTarget.form?.reportValidity())return;const materialSummary=summarizeMaterial(items);if("error" in materialSummary){setError(materialSummary.error);return;}const draft=practiceDraft();if(!draft){setError("请先填写每件商品的开单价");return;}const missingIdx=items.findIndex((_,idx)=>!photos[idx]);if(missingIdx!==-1){setError(`第 ${missingIdx+1} 件商品请先上传开单卡截图（含金额信息与翡翠料子照片）`);return;}try{onPractice(draft);setError("");}catch(cause){setError(toErrorMessage(cause));}}}>{practiceLabel}</button>:<button disabled={busy||(chooseTeam&&!performanceTeamId)}>{busy?"保存中…":initial?"保存成交更正":depositTransfer?"核对新单与抵扣":"确认登记成交"}</button>}
+        {previewOnly?onPractice&&<button type="button" disabled={chooseTeam&&!performanceTeamId} onClick={event=>{if(customerLayout&&!event.currentTarget.form?.reportValidity())return;const materialSummary=summarizeMaterial(items);if("error" in materialSummary){setError(materialSummary.error);return;}const draft=practiceDraft();if(!draft){setError("请先填写每件商品的开单价");return;}if(!orderPhoto){setError(photoCopy.missingError);toast.error(photoCopy.missingError);return;}try{onPractice(draft);setError("");}catch(cause){setError(toErrorMessage(cause));}}}>{practiceLabel}</button>:<button disabled={busy||(chooseTeam&&!performanceTeamId)}>{busy?"保存中…":initial?"保存成交更正":depositTransfer?"核对新单与抵扣":"确认登记成交"}</button>}
         </div>
       </div>
   </form>;
@@ -385,7 +442,6 @@ function OrderDetailView({id,today,canFill,canCancel,canDelete,canCorrectRoom,on
   const [resubmitProof,setResubmitProof]=useState<File|null>(null);
   const [payZoom,setPayZoom]=useState("");
   const [cardZoom,setCardZoom]=useState(-1);
-  const [itemId,setItemId]=useState("");
   const [correction,setCorrection]=useState<{path:string;label:string}|null>(null),[reason,setReason]=useState("");
   const [cancellationAction,setCancellationAction]=useState<{path:string;label:string}|null>(null),[cancellationReason,setCancellationReason]=useState('');
   const [deleteConfirm,setDeleteConfirm]=useState(false),[deleteReason,setDeleteReason]=useState('');
@@ -453,14 +509,28 @@ function OrderDetailView({id,today,canFill,canCancel,canDelete,canCorrectRoom,on
   />;
   const hasPay=!!data.payments?.some(p=>!p.voided_at),hasCharge=!!data.charges?.some(c=>!c.voided_at),canMarkCancel=!!d&&canCancel&&o.historical_team_access!==false&&!o.cancelled&&!['shipped','refunded'].includes(o.status)&&!hasPay&&!depositCredit&&!hasCharge,canDeleteOrder=canDelete&&!data.depositTransfers?.length&&!data.relatedOrders?.length&&o.historical_team_access!==false&&!['shipped','refunded'].includes(o.status)&&!d?.shippedOn&&!(data.payments?.length)&&!(data.expenses?.length)&&!(data.charges?.length),hasCancelExtra=Boolean((d&&(o.cancelled||data.cancellations?.length||cancellationAction))||deleteConfirm),statusHint=d&&!canMarkCancel&&!o.cancelled?(depositCredit?"已有转入定金，请按转单记录处理":hasCharge?"已有售后追加，不可直接登记跑单":['shipped','refunded'].includes(o.status)?"已发货或退款，不可直接登记跑单":""):"";
   const canChangeRoom=Boolean(canCorrectRoom&&d&&d.dealChannel!=="private"&&o.historical_team_access!==false&&!o.cancelled&&!d.shippedOn&&!["shipped","refunded"].includes(o.status)&&!depositCredit&&!data.payments?.length&&!data.expenses?.length&&!data.charges?.length);
-  const itemsBlock = <div hidden={tab!=="items"} className="fill-order-panel">
-    <section className="card"><div className="commerce-line"><h2>{perfMode ? "开单卡明细与原图" : "开单卡明细与原图"}</h2>{canFill&&!o.cancelled&&!depositCredit&&!data.charges?.length&&!data.payments?.some(p=>!p.voided_at)&&!["shipped","refunded"].includes(o.status)&&<button className="secondary" disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"收起修改":"更正成交"}</button>}</div>{editing&&<CreateOrder key={d?.version ?? 0} today={today} operator={d?.operatorName ?? ""} initial={data} onSaved={()=>{setEditing(false);void action(async()=>{try{const fresh=await load();setPayment(p=>({...p,currency:fresh.details!.customerCurrency,thirdParty:fresh.details!.customerCurrency!=="CNY"}));}catch{/* 更正已保存；刷新失败由 action 随后的刷新单独提示 */}},"成交已更正，已保留修改记录");}}/>}<div className="commerce-list order-items-list">{data.items?.map(i=><article key={i.id} className="commerce-record order-item-card"><div className="order-item-line"><strong>{i.label}{i.sourcing_no_settle&&<span className="order-ph-pill">接待 (PH)</span>}</strong><b>{i.kind==="service"?"服务费":isDemo?"开单价":"料价"} {groupedAmount(i.price_cny)}</b></div><div className="order-item-line order-item-sub"><small>{i.material_ref||"未填料号"} · {itemKindLabels[i.kind]??i.kind} · {isDemo?"代购费":"服务费"} {groupedAmount(i.buying_fee_cny)}</small>{canFill&&!o.cancelled&&i.kind!=="service"&&<button type="button" className="text-action" disabled={busy} onClick={()=>void action(()=>api.orderAction(id,`items/${i.id}/sourcing-status`,{sourcingNoSettle:!i.sourcing_no_settle}),i.sourcing_no_settle?`已取消「${i.label}」接待（PH）标记`:`已将「${i.label}」标为接待（PH）`)}>{i.sourcing_no_settle?"取消接待 (PH)":"标为接待 (PH)"}</button>}</div></article>)}</div>
+  const detailPhotoCopy = orderDetailPhotoCopy(d?.dealChannel, o.order_ref);
+  const cardShots = (data.attachments ?? []).filter(a => (a.kind ?? "card") === "card");
+  const itemsCard = <section className="card">
+    <div className="commerce-line">
+      <h2>{detailPhotoCopy.sectionTitle}</h2>
+      {canFill&&!o.cancelled&&!depositCredit&&!data.charges?.length&&!data.payments?.some(p=>!p.voided_at)&&!["shipped","refunded"].includes(o.status)&&<button className="secondary" disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"收起修改":"更正成交"}</button>}
+    </div>
+    {editing&&<CreateOrder key={d?.version ?? 0} today={today} operator={d?.operatorName ?? ""} initial={data} onSaved={()=>{setEditing(false);void action(async()=>{try{const fresh=await load();setPayment(p=>({...p,currency:fresh.details!.customerCurrency,thirdParty:fresh.details!.customerCurrency!=="CNY"}));}catch{/* 更正已保存；刷新失败由 action 随后的刷新单独提示 */}},"成交已更正，已保留修改记录");}}/>}
+    <div className="commerce-list order-items-list">{data.items?.map(i=><article key={i.id} className="commerce-record order-item-card"><div className="order-item-line"><strong>{i.label}{i.sourcing_no_settle&&<span className="order-ph-pill">接待 (PH)</span>}</strong><b>{i.kind==="service"?"服务费":isDemo?"开单价":"料价"} {groupedAmount(i.price_cny)}</b></div><div className="order-item-line order-item-sub"><small>{i.material_ref||"未填料号"} · {itemKindLabels[i.kind]??i.kind} · {isDemo?"代购费":"服务费"} {groupedAmount(i.buying_fee_cny)}</small>{canFill&&!o.cancelled&&i.kind!=="service"&&<button type="button" className="text-action" disabled={busy} onClick={()=>void action(()=>api.orderAction(id,`items/${i.id}/sourcing-status`,{sourcingNoSettle:!i.sourcing_no_settle}),i.sourcing_no_settle?`已取消「${i.label}」接待（PH）标记`:`已将「${i.label}」标为接待（PH）`)}>{i.sourcing_no_settle?"取消接待 (PH)":"标为接待 (PH)"}</button>}</div></article>)}</div>
     <div className="order-cost-bar" aria-label="料子本钱"><span>本价（白条价）{o.material_lot_no&&<small>料号 {o.material_lot_no}</small>}{o.cancelled&&!transferCancelled&&<small>已跑单，不计入本价成本</small>}</span><b>{o.material_cost_cny!=null?groupedAmount(o.material_cost_cny):"未登记"}</b></div>
     <div className="order-photo-divider" />
-    <div className="order-photo-grid">{(()=>{const cardShots=(data.attachments ?? []).filter(a => (a.kind ?? "card") === "card");return cardShots.map((a, idx) => <button key={a.id} type="button" className="cs-card-photo-btn" onClick={() => setCardZoom(idx)} title={a.filename} aria-label={`查看开单卡原图：${a.filename}`}><AttachmentThumbnail src={`/api/order-records/${id}/attachments/${a.id}`} alt={`订单留底：${a.filename}`}/></button>);})()}{canFill&&<label className="order-photo-add">＋ 上传原图<input disabled={busy} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;if(file.size>8*1024*1024){setError("每张照片最多8MB");toast.error(`${o.order_ref}：照片未上传，每张照片最多8MB`);return;}void action(()=>api.uploadOrderPhoto(id,file,itemId),"照片已留存");}}/></label>}</div>
-    <ProofLightbox open={cardZoom>=0} title="开单卡原图" subtitle={`${o.order_ref} · ${o.customer_label||"客户"}`} shots={(data.attachments ?? []).filter(a => (a.kind ?? "card") === "card").map(a => ({ src: `/api/order-records/${id}/attachments/${a.id}`, name: a.filename, href: `/api/order-records/${id}/attachments/${a.id}` }))} index={cardZoom} onIndex={setCardZoom} onClose={() => setCardZoom(-1)} />
-    {canFill&&<Field label="关联商品"><select className="order-charge-select" value={itemId} onChange={e=>setItemId(e.target.value)}><option value="">整笔订单</option>{data.items?.map(i=><option value={i.id} key={i.id}>{i.label} {i.material_ref}</option>)}</select></Field>}
-    </section>
+    <div className="order-photo-grid">
+      {cardShots.map((a, idx) => {
+        const src = a.url || `/api/order-records/${id}/attachments/${a.id}`;
+        return <button key={a.id} type="button" className="cs-card-photo-btn" onClick={() => setCardZoom(idx)} title={a.filename} aria-label={`查看${detailPhotoCopy.photoLabel}：${a.filename}`}><AttachmentThumbnail src={src} alt={`订单留底：${a.filename}`}/></button>;
+      })}
+      {canFill&&<label className="order-photo-add">＋ 上传原图<input disabled={busy} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;if(file.size>8*1024*1024){setError("每张照片最多8MB");toast.error(`${o.order_ref}：照片未上传，每张照片最多8MB`);return;}void action(()=>api.uploadOrderPhoto(id,file,""),"照片已留存");}}/></label>}
+    </div>
+    <ProofLightbox open={cardZoom>=0} title={detailPhotoCopy.photoLabel} subtitle={`${o.order_ref} · ${o.customer_label||"客户"}`} shots={cardShots.map(a => { const src = a.url || `/api/order-records/${id}/attachments/${a.id}`; return { src, name: a.filename, href: src }; })} index={cardZoom} onIndex={setCardZoom} onClose={() => setCardZoom(-1)} />
+  </section>;
+  const itemsBlock = <div hidden={tab!=="items"} className="fill-order-panel">
+    {itemsCard}
     {perfMode && customerLeadId && onOpenCustomer && (
       <button type="button" className="secondary cs-od-customer-btn" onClick={() => onOpenCustomer(customerLeadId)}>查看客户档案</button>
     )}
@@ -639,17 +709,9 @@ function OrderDetailView({id,today,canFill,canCancel,canDelete,canCorrectRoom,on
     <section className="card order-fund-card"><div className="order-fund-row"><div><small>订单合计</small><strong>{groupedAmount(d.customerDue, d.customerCurrency)}</strong></div><div><small>{depositCredit ? "已付及抵扣" : "客户已付"}</small><strong>{groupedAmount(data.paid, d.customerCurrency)}</strong></div><div><small>客户尾款</small><strong>{groupedAmount(o.cancelled ? "0.00" : data.balance, d.customerCurrency)}</strong></div></div></section>
     {transferBlock}
     <nav className="order-detail-tabs fill-pills" aria-label="订单详情">
-      {([["items","开单明细与原图"],["payment","收款与尾款登记"],["cost","售后费用与成本"]] as const).map(([key,label])=><button type="button" className="secondary" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}
+      {([["items","明细与原图"],["payment","收款与尾款登记"],["cost","售后费用与成本"]] as const).map(([key,label])=><button type="button" className="secondary" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}
     </nav>
-    <div hidden={tab!=="items"} className="fill-order-panel">
-    <section className="card"><div className="commerce-line"><h2>开单卡明细与原图</h2>{canFill&&!o.cancelled&&!depositCredit&&!data.charges?.length&&!data.payments?.some(p=>!p.voided_at)&&!["shipped","refunded"].includes(o.status)&&<button className="secondary" disabled={busy} onClick={()=>setEditing(!editing)}>{editing?"收起修改":"更正成交"}</button>}</div>{editing&&<CreateOrder key={d.version} today={today} operator={d.operatorName} initial={data} onSaved={()=>{setEditing(false);void action(async()=>{try{const fresh=await load();setPayment(p=>({...p,currency:fresh.details!.customerCurrency,thirdParty:fresh.details!.customerCurrency!=="CNY"}));}catch{/* 更正已保存；刷新失败由 action 随后的刷新单独提示 */}},"成交已更正，已保留修改记录");}}/>}<div className="commerce-list order-items-list">{data.items?.map(i=><article key={i.id} className="commerce-record order-item-card"><div className="order-item-line"><strong>{i.label}{i.sourcing_no_settle&&<span className="order-ph-pill">接待 (PH)</span>}</strong><b>{i.kind==="service"?"服务费":isDemo?"开单价":"料价"} {groupedAmount(i.price_cny)}</b></div><div className="order-item-line order-item-sub"><small>{i.material_ref||"未填料号"} · {itemKindLabels[i.kind]??i.kind} · {isDemo?"代购费":"服务费"} {groupedAmount(i.buying_fee_cny)}</small>{canFill&&!o.cancelled&&i.kind!=="service"&&<button type="button" className="text-action" disabled={busy} onClick={()=>void action(()=>api.orderAction(id,`items/${i.id}/sourcing-status`,{sourcingNoSettle:!i.sourcing_no_settle}),i.sourcing_no_settle?`已取消「${i.label}」接待（PH）标记`:`已将「${i.label}」标为接待（PH）`)}>{i.sourcing_no_settle?"取消接待 (PH)":"标为接待 (PH)"}</button>}</div></article>)}</div>
-    <div className="order-cost-bar" aria-label="料子本钱"><span>本价（白条价）{o.material_lot_no&&<small>料号 {o.material_lot_no}</small>}{o.cancelled&&!transferCancelled&&<small>已跑单，不计入本价成本</small>}</span><b>{o.material_cost_cny!=null?groupedAmount(o.material_cost_cny):"未登记"}</b></div>
-    <div className="order-photo-divider" />
-    <div className="order-photo-grid">{(()=>{const cardShots=(data.attachments ?? []).filter(a => (a.kind ?? "card") === "card");return cardShots.map((a, idx) => <button key={a.id} type="button" className="cs-card-photo-btn" onClick={() => setCardZoom(idx)} title={a.filename} aria-label={`查看开单卡原图：${a.filename}`}><AttachmentThumbnail src={`/api/order-records/${id}/attachments/${a.id}`} alt={`订单留底：${a.filename}`}/></button>);})()}{canFill&&<label className="order-photo-add">＋ 上传原图<input disabled={busy} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;if(file.size>8*1024*1024){setError("每张照片最多8MB");toast.error(`${o.order_ref}：照片未上传，每张照片最多8MB`);return;}void action(()=>api.uploadOrderPhoto(id,file,itemId),"照片已留存");}}/></label>}</div>
-    <ProofLightbox open={cardZoom>=0} title="开单卡原图" subtitle={`${o.order_ref} · ${o.customer_label||"客户"}`} shots={(data.attachments ?? []).filter(a => (a.kind ?? "card") === "card").map(a => ({ src: `/api/order-records/${id}/attachments/${a.id}`, name: a.filename, href: `/api/order-records/${id}/attachments/${a.id}` }))} index={cardZoom} onIndex={setCardZoom} onClose={() => setCardZoom(-1)} />
-    {canFill&&<Field label="关联商品"><select className="order-charge-select" value={itemId} onChange={e=>setItemId(e.target.value)}><option value="">整笔订单</option>{data.items?.map(i=><option value={i.id} key={i.id}>{i.label} {i.material_ref}</option>)}</select></Field>}
-    </section>
-    </div>
+    <div hidden={tab!=="items"} className="fill-order-panel">{itemsCard}</div>
     {paymentBlock}
     <div hidden={tab!=="cost"} className="fill-order-panel">
     <OrderAfterSales data={data} today={today} canFill={canFill&&!o.cancelled} busy={busy} action={action} />
