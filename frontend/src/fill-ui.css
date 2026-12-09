@@ -4107,13 +4107,20 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
 :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body :is(input, select, textarea) {
   border: 1px solid #d8e2de;
   border-radius: 10px;
-  background: #ffffff;
+  background-color: #ffffff;
   color: #0f172a;
-  font-size: 14px;
+  font-size: 16px;
   padding: 9px 11px;
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
+}
+
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body select {
+  padding-right: 30px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body :is(input, select, textarea):focus {
@@ -4123,9 +4130,11 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
 }
 
 :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body input.lead-locked-input,
-:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body input:disabled {
-  background: #f1f5f4;
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body input:disabled,
+:root main.customer-fill.cs-sec-v2 dialog.fill-drawer .fill-drawer-body select:disabled {
+  background-color: #f1f5f4;
   color: #64748b;
+  cursor: not-allowed;
 }
 
 :root main.customer-fill.cs-sec-v2 dialog.fill-drawer .cs-drawer-foot,

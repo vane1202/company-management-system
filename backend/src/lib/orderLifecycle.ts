@@ -16,10 +16,11 @@ export async function orderPaid(c: PoolClient, id: string) {
 }
 
 export function orderIdentity(b: Record<string, unknown>) {
+  const isPrivate = b.dealChannel === 'private';
   return {
     personaCode: textField(b.personaCode ?? '', '人设ID', 64, false),
-    liveRoomCode: textField(b.liveRoomCode ?? '', '直播间编号', 64, b.dealChannel !== 'private'),
-    hostName: textField(b.hostName ?? '', '主播姓名', 64, b.dealChannel !== 'private'),
+    liveRoomCode: isPrivate ? '' : textField(b.liveRoomCode ?? '', '直播间编号', 64, true),
+    hostName: isPrivate ? '' : textField(b.hostName ?? '', '主播姓名', 64, true),
     customerCode: textField(b.customerCode ?? '', '客户ID', 64, false)
   };
 }

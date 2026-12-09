@@ -17,7 +17,7 @@ import { toast } from "./Toast";
 import { labelOrderStatus } from "./labels";
 import { currencies, itemKindLabels, purposeLabels, itemPreview, money, cents, submissionKey, newRequestKey, defaultBuyingFee, buyingFeeAfterPriceChange, buyingFeeRestored } from "./commerceUi";
 
-export function Field({label,children}:{label:string;children:ReactNode}){return <label className="row">{label}{children}</label>;}
+export function Field({label,children,className}:{label:string;children:ReactNode;className?:string}){return <label className={className?`row ${className}`:"row"}>{label}{children}</label>;}
 function groupedAmount(value: string | number | null | undefined, currency = "CNY") {
   const num = Number(value);
   const text = Number.isFinite(num) ? num.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (value == null || value === "" ? "—" : String(value));
@@ -62,7 +62,7 @@ export function OrderWorkspace({today,user,selectedId,onSelectOrder,createOnMoun
 
 }
 
-export type OrderPracticeDraft = {channel:"live"|"private";businessDate:string;personaName?:string;note?:string;performanceTeamId?:string;performanceTeamName?:string;materialCny:string;feeCny:string;customerCurrency:Currency;customerDue:string;materialRef:string;materialCostCny?:string;cardPhoto?:string;items:{kind:string;materialRef:string;priceCny:string;buyingFeeCny:string}[]};
+export type OrderPracticeDraft = {channel:"live"|"private";businessDate:string;personaName?:string;liveRoomCode?:string;hostName?:string;note?:string;performanceTeamId?:string;performanceTeamName?:string;materialCny:string;feeCny:string;customerCurrency:Currency;customerDue:string;materialRef:string;materialCostCny?:string;cardPhoto?:string;items:{kind:string;channel?:"live"|"private";materialRef:string;priceCny:string;buyingFeeCny:string}[]};
 export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,registeredRoom,channel,onPractice,customerName,customerPersonaName,customerPersonaCode,practiceTeams,practiceLabel="确认登记成交",customerLeadId,customerLayout=false,depositTransfer}:{today:string;operator:string;onSaved:(id:string)=>void;initial?:OrderRecord;previewOnly?:boolean;registeredRoom?:{name:string;host:string};channel?:"live"|"private";onPractice?:(draft:OrderPracticeDraft)=>void;practiceLabel?:string;customerName?:string;customerPersonaName?:string;customerPersonaCode?:string;practiceTeams?:readonly Team[];customerLeadId?:string;customerLayout?:boolean;depositTransfer?:TransferOrderDraftProps}) {
   const [dealChannel,setDealChannel]=useState<"live"|"private">(initial?.details?.dealChannel??channel??"live");
   const activeChannel=channel??dealChannel;
@@ -108,7 +108,7 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [error]);
   const privateDeal=activeChannel==="private";const previews=items.map(i=>itemPreview(i.priceCny,i.kind,privateDeal?"0.00":i.feeManual?i.buyingFeeCny:undefined,activeChannel)),total=previews.every(p=>p!==null)?money(previews.reduce((n,p)=>n+(p?.total??0n),0n)):"—";
-  function practiceDraft(){if(chooseTeam&&!performanceTeamId)return null;let material=0n,fee=0n;if(!items.length)return null;for(const item of items){const price=cents(item.priceCny);const preview=itemPreview(item.priceCny,item.kind,privateDeal?"0.00":item.feeManual?item.buyingFeeCny:undefined,activeChannel);const feeCents=preview?cents(preview.fee):null;if(price===null||feeCents===null)return null;material+=price;fee+=feeCents;}const materialSummary=summarizeMaterial(items);return {channel:activeChannel,businessDate:form.businessDate,personaName:form.personaName.trim(),note:form.note.trim(),performanceTeamId,performanceTeamName:availableTeams.find(team=>team.id===performanceTeamId)?.name,materialCny:money(material),feeCny:money(fee),customerCurrency:form.customerCurrency,customerDue:form.customerDue,materialRef:(items[0]?.materialRef??"").trim().slice(0,64),materialCostCny:("materialCostCny" in materialSummary ? materialSummary.materialCostCny || undefined : undefined),cardPhoto:photos[0]?.preview||undefined,items:items.map(i=>({kind:i.kind,materialRef:i.materialRef,priceCny:i.priceCny,buyingFeeCny:privateDeal?'0.00':itemPreview(i.priceCny,i.kind,i.feeManual?i.buyingFeeCny:undefined,activeChannel)?.fee??'0.00'}))};}
+  function practiceDraft(){if(chooseTeam&&!performanceTeamId)return null;let material=0n,fee=0n;if(!items.length)return null;for(const item of items){const price=cents(item.priceCny);const preview=itemPreview(item.priceCny,item.kind,privateDeal?"0.00":item.feeManual?item.buyingFeeCny:undefined,activeChannel);const feeCents=preview?cents(preview.fee):null;if(price===null||feeCents===null)return null;material+=price;fee+=feeCents;}const materialSummary=summarizeMaterial(items);return {channel:activeChannel,businessDate:form.businessDate,personaName:form.personaName.trim(),liveRoomCode:privateDeal?"":form.liveRoomCode,hostName:privateDeal?"":form.hostName,note:form.note.trim(),performanceTeamId,performanceTeamName:availableTeams.find(team=>team.id===performanceTeamId)?.name,materialCny:money(material),feeCny:money(fee),customerCurrency:form.customerCurrency,customerDue:form.customerDue,materialRef:(items[0]?.materialRef??"").trim().slice(0,64),materialCostCny:("materialCostCny" in materialSummary ? materialSummary.materialCostCny || undefined : undefined),cardPhoto:photos[0]?.preview||undefined,items:items.map(i=>({kind:i.kind,channel:activeChannel,materialRef:i.materialRef,priceCny:i.priceCny,buyingFeeCny:privateDeal?'0.00':itemPreview(i.priceCny,i.kind,i.feeManual?i.buyingFeeCny:undefined,activeChannel)?.fee??'0.00'}))};}
   const [photos, setPhotos] = useState<({ file: File; preview: string } | null)[]>([]);
   const photoChecks = useRef<symbol[]>([]);
   useEffect(() => () => { photoChecks.current = []; }, []);
@@ -168,7 +168,7 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
     });
     setItems(current => current.filter((_, n) => n !== index));
   }
-  function switchChannel(nextChannel:"live"|"private"){setDealChannel(nextChannel);setItems(current=>current.map(item=>{const fee=buyingFeeAfterPriceChange(item.kind,item.priceCny,{feeCny:item.buyingFeeCny,manual:nextChannel==="live"?false:item.feeManual},nextChannel);return {...item,buyingFeeCny:fee.feeCny,feeManual:nextChannel==="private"?false:fee.manual};}));}
+  function switchChannel(nextChannel:"live"|"private"){setDealChannel(nextChannel);if(nextChannel==="private"){setForm(current=>({...current,liveRoomCode:"",hostName:"",source:""}));}setItems(current=>current.map(item=>{const fee=buyingFeeAfterPriceChange(item.kind,item.priceCny,{feeCny:item.buyingFeeCny,manual:nextChannel==="live"?false:item.feeManual},nextChannel);return {...item,buyingFeeCny:fee.feeCny,feeManual:nextChannel==="private"?false:fee.manual};}));}
   function patchItem(index:number,patch:Partial<(typeof items)[number]>){if(activeChannel==="private"){setItems(items.map((x,n)=>n===index?{...x,...patch,buyingFeeCny:"0.00",feeManual:false}:x));return;}setItems(items.map((x,n)=>{if(n!==index)return x;const next={...x,...patch};if(patch.kind&&patch.kind!=="material"){const fee=buyingFeeRestored(next.priceCny,patch.kind,activeChannel);return {...next,buyingFeeCny:fee.feeCny,feeManual:fee.manual};}if(patch.priceCny!=null||patch.kind!=null){const fee=buyingFeeAfterPriceChange(next.kind,next.priceCny,{feeCny:next.buyingFeeCny,manual:next.feeManual},activeChannel);return {...next,buyingFeeCny:fee.feeCny,feeManual:fee.manual};}return next;}));}
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -190,6 +190,7 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
     }
     const preparedItems = items.map(item => ({
       kind: item.kind,
+      dealChannel: activeChannel,
       label: item.label.trim() || (item.kind === "material" ? "原石" : item.kind === "finished" ? "成品" : "工费 / 镶嵌 / 服务"),
       materialRef: item.materialRef,
       priceCny: item.priceCny,
@@ -199,6 +200,9 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
     const hideCustomerPersona = customerLayout && !initial;
     const body = {
       ...form,
+      liveRoomCode: activeChannel === "private" ? "" : form.liveRoomCode,
+      hostName: activeChannel === "private" ? "" : form.hostName,
+      source: activeChannel === "private" ? "" : form.source,
       operatorName: !initial && operator ? operator : form.operatorName,
       personaName: hideCustomerPersona ? (form.personaName.trim() || (activeChannel === "live" ? "无" : "")) : form.personaName,
       materialLotNo: materialSummary.materialLotNo,
@@ -270,31 +274,45 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
       <button type="submit" disabled={busy}>{busy ? "正在上传并提交…" : "确认新建成交并转单"}</button>
     </div>
   </form>;
-  return <form className={customerLayout?"order-create-form cs-deal-form":"order-create-form"} onSubmit={submit}>
-    {!customerLayout&&!initial&&!channel&&<div className="order-channel" role="group" aria-label="成交渠道">
-      <button type="button" disabled={busy} aria-pressed={activeChannel==="live"} onClick={()=>{if(activeChannel!=="live")switchChannel("live");}}>直播间开单</button>
-      <button type="button" disabled={busy} aria-pressed={activeChannel==="private"} onClick={()=>{if(activeChannel!=="private")switchChannel("private");}}>私推成交</button>
-    </div>}
-    <div className={customerLayout ? "cs-form-section" : undefined}>
-      {customerLayout && <h3 className="cs-form-section-title">开单信息</h3>}
-      {DemoOrderBasicFields&&!depositTransfer?<Suspense fallback={<p role="status">正在打开开单信息…</p>}><DemoOrderBasicFields lockedCustomer={customerName} hidePersona={customerLayout&&!initial} channel={activeChannel} fields={form} registeredRoom={activeChannel==="live"?registeredRoom:undefined} personaOptions={personaOptions} personaLoading={personaLoading} today={today} editing={!!initial} onChange={patch=>setForm(current=>({...current,...patch}))}/></Suspense>:<div className="grid two">
-    {initial&&<Field label="销售方式"><select value={dealChannel} onChange={e=>switchChannel(e.target.value as "live"|"private")}><option value="live">直播间开单（原石默认 10% 代购费）</option><option value="private">客服私推（默认不收代购费）</option></select></Field>}
-    {([["businessDate","开单卡日期","date"],["orderRef","订单编号","text"],["personaName","人设 / 主页","select"],["liveRoomCode","直播间编号","select"],["operatorName","经办客服姓名","text"],["customerLabel","客户称呼","text"]] as const).map(([k,label,type])=>{if((k==="orderRef"&&!initial)||((k==="customerLabel"||k==="personaName")&&customerLayout&&!initial))return null;const optional=k==="orderRef"||(activeChannel==="private"&&k==="liveRoomCode");if(k==="personaName"){const current=form.personaName.trim();const names=personaOptions.filter(name=>name!=="无");const hasLegacy=Boolean(current&&current!=="无"&&!names.includes(current));return <Field key={k} label={label}><select aria-label="人设 / 主页" required={activeChannel!=="private"} value={activeChannel==="private"&&current==="无"?"":form.personaName} onChange={e=>setForm({...form,personaName:e.target.value,personaCode:""})}><option value="">{activeChannel==="private"?"无":personaLoading?"正在加载拍剪人设…":personaOptions.length?"请选择人设 / 主页":"暂无拍剪人设记录"}</option>{activeChannel==="live"&&<option value="无">无</option>}{names.map(p=><option key={p} value={p}>{p}</option>)}{hasLegacy&&<option value={current}>{current}（历史记录）</option>}</select></Field>;}if(k==="liveRoomCode"){const current=form.liveRoomCode.trim();const hasLegacy=Boolean(current&&!STANDARD_LIVE_ROOMS.some(r=>r.value===current));return <Field key={k} label={label}><select required={!optional} value={form.liveRoomCode} onChange={e=>{const nextRoom=e.target.value;const matched=STANDARD_LIVE_ROOMS.find(r=>r.value===nextRoom);const nextHost=matched?matched.host:nextRoom?(initial?.details?.hostName??form.hostName):"";setForm({...form,liveRoomCode:nextRoom,hostName:nextHost});}}><option value="">{activeChannel==="private"?"不选（私推可选）":"请选择直播间"}</option>{STANDARD_LIVE_ROOMS.map(r=><option key={r.value} value={r.value}>{r.label}</option>)}{hasLegacy&&<option value={current}>{current}{form.hostName?`（${form.hostName} · 历史记录）`:"（历史记录）"}</option>}</select></Field>;}if(k==="operatorName"){const locked=!initial&&Boolean(operator);return <Field key={k} label={label}><input required maxLength={128} disabled={locked} className={locked?"lead-locked-input":undefined} value={locked?operator:form.operatorName} onChange={e=>{if(!locked)setForm({...form,operatorName:e.target.value});}}/></Field>;}return <Field key={k} label={label}><input required={!optional} maxLength={k==="orderRef"||k==="customerLabel"?64:128} type={type} readOnly={k==="orderRef"||(k==="businessDate"&&Boolean(depositTransfer))} className={k==="orderRef"?"lead-locked-input":undefined} max={type==="date"?today:undefined} value={form[k]} onChange={e=>{if(k!=="orderRef")setForm({...form,[k]:e.target.value});}}/></Field>;})}
-    {chooseTeam&&<Field label="业绩归属小组">
-      <select required value={performanceTeamId??""} disabled={availableTeams.length<2||busy} onChange={e=>setSelectedTeam(e.target.value)}>
-        {availableTeams.length!==1&&<option value="">{availableTeams.length?"请选择小组":teamNotice}</option>}
-        {availableTeams.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
-      </select>
-      {!availableTeams.length&&<small>{teamNotice}</small>}
-    </Field>}
-  </div>}
-  {DemoOrderBasicFields&&chooseTeam&&<div className="grid two"><Field label="业绩归属小组">
-    <select required value={performanceTeamId??""} disabled={availableTeams.length<2||busy} onChange={e=>setSelectedTeam(e.target.value)}>
+  const teamFieldNode = chooseTeam ? <Field label="业绩归属小组">
+    <select aria-label="业绩归属小组" required value={performanceTeamId??""} disabled={availableTeams.length<2||busy} onChange={e=>setSelectedTeam(e.target.value)}>
       {availableTeams.length!==1&&<option value="">{availableTeams.length?"请选择小组":teamNotice}</option>}
       {availableTeams.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
     </select>
     {!availableTeams.length&&<small>{teamNotice}</small>}
-  </Field></div>}
+  </Field> : null;
+  const channelFieldNode = <Field label="成交渠道">
+    <select aria-label="成交渠道" value={activeChannel} disabled={busy||Boolean(channel)} onChange={event=>switchChannel(event.target.value as "live"|"private")}>
+      <option value="live">直播间开单</option>
+      <option value="private">客服私推</option>
+    </select>
+  </Field>;
+  return <form className={customerLayout?"order-create-form cs-deal-form":"order-create-form"} onSubmit={submit}>
+    <div className={customerLayout ? "cs-form-section" : undefined}>
+      {customerLayout && <h3 className="cs-form-section-title">开单信息</h3>}
+      {DemoOrderBasicFields&&!depositTransfer?<Suspense fallback={<p role="status">正在打开开单信息…</p>}><DemoOrderBasicFields lockedCustomer={customerName} hidePersona={customerLayout&&!initial} channel={activeChannel} fields={form} registeredRoom={activeChannel==="live"?registeredRoom:undefined} personaOptions={personaOptions} personaLoading={personaLoading} today={today} editing={!!initial} teamField={teamFieldNode} channelField={channelFieldNode} onChange={patch=>setForm(current=>({...current,...patch}))}/></Suspense>:<div className="grid two cs-deal-basic-grid">
+        <Field label="开单日期"><input aria-label="开单日期" required type="date" readOnly={Boolean(depositTransfer)} max={today} value={form.businessDate} onChange={e=>setForm({...form,businessDate:e.target.value})}/></Field>
+        {teamFieldNode ?? (initial ? <Field label="订单编号"><input aria-label="订单编号" readOnly className="lead-locked-input" maxLength={64} value={form.orderRef}/></Field> : null)}
+        {channelFieldNode}
+        {activeChannel==="private" ? (
+          <Field label="主播 / 直播间"><select aria-label="主播 / 直播间" disabled value=""><option value="">私推单无需选择</option></select></Field>
+        ) : (() => {
+          const current=form.liveRoomCode.trim();
+          const hasLegacy=Boolean(current&&!STANDARD_LIVE_ROOMS.some(r=>r.value===current));
+          return <Field label="主播 / 直播间"><select aria-label="主播 / 直播间" required value={form.liveRoomCode} onChange={e=>{const nextRoom=e.target.value;const matched=STANDARD_LIVE_ROOMS.find(r=>r.value===nextRoom);const nextHost=matched?matched.host:nextRoom?(initial?.details?.hostName??form.hostName):"";setForm({...form,liveRoomCode:nextRoom,hostName:nextHost});}}><option value="">请选择直播间</option>{STANDARD_LIVE_ROOMS.map(r=><option key={r.value} value={r.value}>{r.label}</option>)}{hasLegacy&&<option value={current}>{current}{form.hostName?`（${form.hostName} · 历史记录）`:"（历史记录）"}</option>}</select></Field>;
+        })()}
+        <Field label="客户名"><input aria-label="客户名" required maxLength={64} readOnly={customerLayout&&!initial&&Boolean(customerName)} className={customerLayout&&!initial&&Boolean(customerName)?"lead-locked-input":undefined} value={customerLayout&&!initial&&customerName?customerName:form.customerLabel} onChange={e=>{if(!(customerLayout&&!initial&&customerName))setForm({...form,customerLabel:e.target.value});}}/></Field>
+        {(() => {
+          const locked=!initial&&Boolean(operator);
+          return <Field label="经办客服姓名"><input aria-label="经办客服姓名" required maxLength={128} disabled={locked} className={locked?"lead-locked-input":undefined} value={locked?operator:form.operatorName} onChange={e=>{if(!locked)setForm({...form,operatorName:e.target.value});}}/></Field>;
+        })()}
+        {!(customerLayout&&!initial) && (() => {
+          const current=form.personaName.trim();
+          const names=personaOptions.filter(name=>name!=="无");
+          const hasLegacy=Boolean(current&&current!=="无"&&!names.includes(current));
+          return <Field label="人设 / 主页"><select aria-label="人设 / 主页" required={activeChannel!=="private"} value={activeChannel==="private"&&current==="无"?"":form.personaName} onChange={e=>setForm({...form,personaName:e.target.value,personaCode:""})}><option value="">{activeChannel==="private"?"无":personaLoading?"正在加载拍剪人设…":personaOptions.length?"请选择人设 / 主页":"暂无拍剪人设记录"}</option>{activeChannel==="live"&&<option value="无">无</option>}{names.map(p=><option key={p} value={p}>{p}</option>)}{hasLegacy&&<option value={current}>{current}（历史记录）</option>}</select></Field>;
+        })()}
+      </div>}
     </div>
 
         {!customerLayout&&<h3>商品明细</h3>}
@@ -307,16 +325,14 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
           const screenshot = <Field label={initial?"开单卡截图（补传可选）":"开单卡截图（必填）"}><span className="item-photo"><input aria-label={`第 ${index+1} 件开单卡截图`} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0]??null;e.currentTarget.value="";setItemPhoto(index,file);}}/>{photos[index]&&<><AttachmentThumbnail src={photos[index].preview} alt={`第 ${index+1} 件开单卡截图`}/><button type="button" className="text-action" onClick={()=>setItemPhoto(index,null)}>移除截图</button></>}</span></Field>;
           return <fieldset className="commerce-item" key={index}><legend>{customerLayout?`商品与金额 · 第 ${index+1} 件`:`第 ${index+1} 件`}</legend>
             {initial&&i.kind==="service"&&<Field label="服务 / 加工项目名"><input required maxLength={128} value={i.label} onChange={e=>setItems(items.map((x,n)=>n===index?{...x,label:e.target.value}:x))}/></Field>}
-            {customerLayout ? <>
-              {index===0 ? <div className="item-pair">{category}<Field label="成交渠道"><select value={activeChannel} disabled={busy} onChange={event=>switchChannel(event.target.value as "live"|"private")}><option value="live">直播间开单</option><option value="private">私推成交</option></select></Field></div> : category}
-              <div className="item-pair">{openingPrice}{fee}</div>
-              <div className="item-pair">{materialCost}{index===0&&<Field label="与客户约定的付款币种"><CurrencySelect value={form.customerCurrency} disabled={Boolean(depositTransfer)} onChange={v=>setForm({...form,customerCurrency:v})}/></Field>}</div>
-              <div className="item-pair">{materialRef}{screenshot}</div>
-            </> : <>
-              <div className="item-pair">{category}{materialRef}</div>
-              <div className="item-pair">{openingPrice}{fee}</div>
-              <div className="item-pair">{materialCost}{screenshot}</div>
-            </>}
+            <div className="item-pair">{category}{materialRef}</div>
+            <div className="item-pair">{openingPrice}{fee}</div>
+            {customerLayout && index===0 ? (
+              <div className="item-pair">{materialCost}<Field label="与客户约定的付款币种"><CurrencySelect value={form.customerCurrency} disabled={Boolean(depositTransfer)} onChange={v=>setForm({...form,customerCurrency:v})}/></Field></div>
+            ) : (
+              <div className="item-single">{materialCost}</div>
+            )}
+            <div className="item-photo-row">{screenshot}</div>
             {items.length>1&&<div className="commerce-line"><button type="button" className="secondary" onClick={()=>removeItem(index)}>移除此件</button></div>}
           </fieldset>;
         })}

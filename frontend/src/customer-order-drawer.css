@@ -60,9 +60,39 @@
   font-variant-numeric: tabular-nums;
 }
 
+:root .deal-drawer-root .fill-drawer-body select,
+:root .order-create-form select {
+  padding-right: 30px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commerce-item .item-single {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.commerce-item .item-single > .row {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.commerce-item .item-photo-row {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+
+.commerce-item .item-photo-row > .row {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
 :root .order-create-form input.lead-locked-input,
-:root .order-create-form input:disabled {
-  background: #f1f4f3;
+:root .order-create-form input:disabled,
+:root .order-create-form select:disabled {
+  background-color: #f1f4f3;
   color: #73827c;
   border-color: #dce3e0;
   cursor: not-allowed;
