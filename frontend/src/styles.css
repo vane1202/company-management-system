@@ -178,6 +178,71 @@ form ~ .daily-records-header { margin-top: 28px; padding-top: 22px; border-top: 
   .grid.two { grid-template-columns: 1fr 1fr; }
   .page { padding-bottom: 40px; }
 }
+:root .workspace-order-list .commerce-filters .grid.two.order-filters-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+:root .workspace-order-list .commerce-filters .grid.two.order-filters-grid > .row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+:root .workspace-order-list .commerce-filters .grid.two.order-filters-grid > .row:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+:root .workspace-order-list .commerce-filters .grid.two.order-filters-grid :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+:root .workspace-order-list .commerce-filters .grid.two.order-filters-grid input[type="date"] {
+  font-variant-numeric: tabular-nums;
+}
+:root .workspace-order-list .commerce-filters .grid.two.order-filters-grid select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .workspace-order-list .order-search-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+  margin-top: 2px;
+  margin-bottom: 14px;
+}
+:root .workspace-order-list .order-search-field input {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+@media (max-width: 640px) {
+  :root .workspace-order-list .commerce-filters .grid.two.order-filters-grid {
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  :root .workspace-order-list .commerce-filters .grid.two.order-filters-grid input[type="date"] {
+    padding: 9px 8px;
+    font-size: 16px;
+  }
+  :root .workspace-order-list .commerce-filters .grid.two.order-filters-grid select {
+    padding: 9px 30px 9px 10px;
+    font-size: 16px;
+  }
+  :root .workspace-order-list .order-search-field input {
+    font-size: 16px;
+  }
+}
 label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 input, select, textarea {
   width: 100%;
