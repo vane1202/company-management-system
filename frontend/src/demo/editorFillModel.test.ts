@@ -3,13 +3,65 @@ import {
   applyBaselineDrafts,
   blankEditorDraftLine,
   computeAutoInventory,
+  formatEditorDailyReport,
   groupProductionReportsByDate,
   restoreAutoInventory,
   updateDraftLine,
+  summarizeEditorOverview,
   type EditorDraftLine,
 } from "./editorFillModel";
 
 describe("editorFillModel", () => {
+  it("formats editor WeChat daily report cleanly for submitted, blank-note, null-count, and empty dates", () => {
+    expect(formatEditorDailyReport("2026-12-05", "  魏磊  ", null)).toBe(
+      "【拍剪日报】26.12.05\n拍剪师：魏磊\n汇总：当日暂未提交拍剪日报"
+    );
+
+    const submitted = {
+      id: "r1",
+      editorName: "魏磊",
+      businessDate: "2026-12-05",
+      sample: false,
+      updatedAt: "2026-12-05T10:00:00Z",
+      history: [],
+      lines: [
+        {
+          personaName: "演示人设 A",
+          shootCount: 3,
+          editCount: 2,
+          sentToOpsCount: 1,
+          inventorySnapshot: 6,
+          note: " 素材已核对 ",
+        },
+        {
+          personaName: "演示人设 B",
+          shootCount: 2,
+          editCount: null,
+          sentToOpsCount: 1,
+          inventorySnapshot: 5,
+          note: "   ",
+        },
+      ],
+    };
+
+    const text = formatEditorDailyReport("2026-12-05", "魏磊", submitted);
+    expect(text).toBe(
+      [
+        "【拍剪日报】26.12.05\n拍剪师：魏磊\n汇总：人设 2 个 · 拍摄 5 条 · 剪辑 2 条 · 交付 2 条 · 当前囤量 11 条",
+        "1.人设：演示人设 A\n拍摄：3 条\n剪辑：2 条\n交付运营：1 条\n视频囤量：6 条\n备注：素材已核对",
+        "2.人设：演示人设 B\n拍摄：2 条\n剪辑：—\n交付运营：1 条\n视频囤量：5 条",
+      ].join("\n\n")
+    );
+    expect(text).not.toContain("null");
+  });
+  it("uses the latest per-persona inventory without adding daily snapshots", () => {
+    const record=(businessDate:string,inventorySnapshot:number,personaName="A")=>({id:businessDate+personaName,editorName:"Editor",businessDate,sample:true,updatedAt:businessDate,history:[],lines:[{personaName,inventorySnapshot,shootCount:2,editCount:3,sentToOpsCount:1,note:""}]});
+    const records=[record("2026-12-01",10),record("2026-12-05",2),record("2026-11-01",4,"B"),record("2026-12-06",99)];
+    const summary=summarizeEditorOverview(records,"2026-12-05","month");
+    expect(summary).toMatchObject({totalInventory:6,shootTotal:4,editTotal:6,sentToOpsTotal:2,reportedDays:2,todaySubmittedCount:1,todaySubmitted:true});
+    expect(summary.personaStocks.find(item=>item.personaName==="A")).toMatchObject({inventorySnapshot:2,lowStock:true,submittedToday:true});
+    expect(summarizeEditorOverview([],"2026-12-05","7d")).toMatchObject({totalInventory:0,todaySubmitted:false,personaStocks:[]});
+  });
   const baselines: Record<string, number | undefined> = {
     "演示人设 A": 5,
     "演示人设 B": 2,

@@ -5,38 +5,96 @@ import { toast } from "./Toast";
 import "./cs-daily-report.css";
 
 type Props = {
-  kind: "fans" | "orders";
+  kind: "fans" | "orders" | "editor";
   today: string;
+  initialDate?: string;
+  buttonLabel?: string;
+  openRequestTick?: number;
   generate: (date: string, includeCosts: boolean) => string | Promise<string>;
 };
+
+const REPORT_LABELS: Record<Props["kind"], string> = {
+  fans: "加粉日报",
+  orders: "开单日报",
+  editor: "拍剪日报",
+};
+
+export async function copyReportText(
+  text: string,
+  fallbackField?: HTMLTextAreaElement | null
+): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    if (fallbackField?.isConnected) {
+      try {
+        fallbackField.focus();
+        fallbackField.select();
+        fallbackField.setSelectionRange(0, fallbackField.value.length);
+        return document.execCommand("copy");
+      } catch {
+        return false;
+      }
+    }
+    if (typeof document === "undefined" || !document.body) return false;
+    const temp = document.createElement("textarea");
+    temp.value = text;
+    temp.setAttribute("readonly", "true");
+    temp.style.position = "fixed";
+    temp.style.top = "-9999px";
+    temp.style.left = "-9999px";
+    temp.style.opacity = "0";
+    temp.style.fontSize = "16px";
+    document.body.appendChild(temp);
+    try {
+      temp.focus();
+      temp.select();
+      temp.setSelectionRange(0, text.length);
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      temp.remove();
+    }
+  }
+}
 
 export function CsDailyReportButton(props: Props) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const label = props.kind === "fans" ? "加粉日报" : "开单日报";
+  const label = REPORT_LABELS[props.kind];
+  const openTick = props.openRequestTick ?? 0;
+
+  useEffect(() => {
+    if (openTick > 0) setOpen(true);
+  }, [openTick]);
+
   return <>
     <button ref={trigger} type="button" className="secondary cs-daily-report-trigger"
       aria-label={`生成今日${label}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
       <DashboardIcon name="teamReimbursements" />
-      <span><span className="cs-daily-report-kind">{label.slice(0, 2)}</span>日报</span>
+      <span>{props.buttonLabel ?? <><span className="cs-daily-report-kind">{label.slice(0, 2)}</span>日报</>}</span>
     </button>
     {open && <ReportDialog {...props} onClose={() => { setOpen(false); trigger.current?.focus(); }} />}
   </>;
 }
 
-function ReportDialog({ kind, today, generate, onClose }: Props & { onClose: () => void }) {
+function ReportDialog({ kind, today, initialDate, generate, onClose }: Props & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const loader = useRef(generate);
   loader.current = generate;
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(initialDate && initialDate <= today ? initialDate : today);
   const [includeCosts, setIncludeCosts] = useState(true);
   const [revision, setRevision] = useState(0);
   const [report, setReport] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const title = kind === "fans" ? "加粉日报" : "开单日报";
+  const title = REPORT_LABELS[kind];
 
   useEffect(() => {
     const node = dialog.current;
@@ -64,22 +122,12 @@ function ReportDialog({ kind, today, generate, onClose }: Props & { onClose: () 
   }, [date, includeCosts, revision, today]);
 
   async function copy() {
-    const field = textarea.current;
-    try {
-      try {
-        if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
-        await navigator.clipboard.writeText(report);
-      } catch {
-        if (!field?.isConnected) return;
-        field.focus();
-        field.select();
-        field.setSelectionRange(0, field.value.length);
-        if (!document.execCommand("copy")) throw new Error("Copy unavailable");
-      }
+    const ok = await copyReportText(report, textarea.current);
+    if (ok) {
       toast.success("日报已复制，可粘贴到微信群");
       setCopied(true);
       setError("");
-    } catch {
+    } else {
       toast.error("自动复制未成功，请长按已选中的日报文字复制");
       setError("自动复制未成功，请长按已选中的日报文字复制。");
     }

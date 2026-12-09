@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
+import { CsDailyReportButton, copyReportText } from "../CsDailyReportDialog";
 import { InfoTip } from "../InfoTip";
 import { Field } from "../OrderWorkspace";
+import { DashboardIcon } from "../DashboardIcon";
+import { toast } from "../Toast";
 import { editorNames } from "../productionGroups";
 import {
   applyBaselineDrafts,
   blankEditorDraftLine,
   editorCountKeys,
+  formatEditorDailyReport,
   groupProductionReportsByDate,
   restoreAutoInventory,
   updateDraftLine,
+  summarizeEditorOverview,
   type EditorCountKey,
   type EditorDayRecord,
   type EditorDraftLine,
@@ -19,6 +24,7 @@ import {
 } from "./editorFillModel";
 import "./customer-fill.css";
 import "./editor-history.css";
+import "./editor-v2.css";
 
 const NEW_PERSONA_OPTION = "__new_persona__";
 const countLabels: Record<EditorCountKey, string> = {
@@ -72,14 +78,23 @@ export default function EditorHistoryWorkspace({
   today,
   production = false,
   editorName,
+  onLogout,
+  onChangePassword,
+  passwordPanel,
 }: {
   today: string;
   production?: boolean;
   editorName?: string;
+  onLogout?: () => void;
+  onChangePassword?: () => void;
+  passwordPanel?: ReactNode;
 }) {
   const [editor, setEditor] = useState(production ? editorName ?? "" : "");
   const [pendingEditor, setPendingEditor] = useState<string | null>(null);
-  const [view, setView] = useState<"fill" | "history">("fill");
+  const [view, setView] = useState<"overview" | "fill" | "history">("fill");
+  const accountSheet = useRef<HTMLDialogElement>(null);
+  const [overviewPeriod,setOverviewPeriod] = useState<"7d"|"month"|"all">("7d");
+  const [stockFilter,setStockFilter] = useState("all");
   const [businessDate, setBusinessDate] = useState(today);
   const [lines, setLines] = useState<EditorDraftLine[]>([blankEditorDraftLine()]);
   const [customPersonaRows, setCustomPersonaRows] = useState<Record<number, boolean>>({});
@@ -95,6 +110,35 @@ export default function EditorHistoryWorkspace({
   const [filters, setFilters] = useState({ from: "", to: "", persona: "" });
   const drawer = useRef<HTMLDialogElement>(null);
   const [draftEdit, setDraftEdit] = useState<EditorDraftLine[]>([]);
+  const [copiedDate, setCopiedDate] = useState("");
+  const [reportFallbackTick, setReportFallbackTick] = useState(0);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
+
+  function generateEditorReport(targetDate: string) {
+    const found = records.find((record) => record.businessDate === targetDate) ?? null;
+    return formatEditorDailyReport(targetDate, editor, found);
+  }
+
+  async function quickCopySubmitted(record: EditorDayRecord) {
+    const text = formatEditorDailyReport(record.businessDate, editor, record);
+    const ok = await copyReportText(text);
+    if (ok) {
+      toast.success("拍剪日报已复制，可粘贴到微信群");
+      setCopiedDate(record.businessDate);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedDate("");
+        copyTimerRef.current = null;
+      }, 2200);
+    } else {
+      toast.error("自动复制未成功，已打开日报正文请长按复制");
+      setReportFallbackTick((value) => value + 1);
+    }
+  }
 
   const dirty =
     !!editing ||
@@ -213,6 +257,7 @@ export default function EditorHistoryWorkspace({
         editor: next,
       });
       setEditor(next);
+      accountSheet.current?.close();
       if (data.personas?.length) setPersonaDict(data.personas);
       setPendingEditor(null);
       setNotice("");
@@ -231,7 +276,7 @@ export default function EditorHistoryWorkspace({
     else void selectEditor(next);
   }
 
-  function navigate(next: "fill" | "history") {
+  function navigate(next: "overview" | "fill" | "history") {
     setView(next);
   }
 
@@ -521,87 +566,18 @@ export default function EditorHistoryWorkspace({
   );
 
   return (
-    <div className="editor-fill ed-workspace">
-      <section className="editor-bar">
-        <div>
-          <h1>
-            翠管家 · 拍剪工作台{" "}
-            <InfoTip
-              label="库存口径"
-              text="库存快照按人设填写截至当日的总存量，不按天累加。"
-            />
-          </h1>
-          <span className="ed-badge">
-            {loading
-              ? "正在读取"
-              : submittedTodayCount
-                ? `今日已提交 ${submittedTodayCount} 个人设`
-                : "今日待填报"}
-          </span>
-        </div>
-        {production ? (
-          <strong>{editor || "—"}</strong>
-        ) : (
-          <Field label="当前拍剪师">
-            <select
-              aria-label="拍剪师"
-              disabled={busy}
-              value={editor}
-              onChange={(event) => choose(event.target.value)}
-            >
-              <option value="">请选择拍剪师</option>
-              {editorNames.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
+    <main className="customer-fill role-desk cs-home-v2 cs-sec-v2 ed-v2 editor-fill ed-workspace">
+      <header className="desk-heading cs-mobile-hide-head"><div><p>拍剪组 · 日常填报</p><h1>{view==="overview"?"首页概览":view==="fill"?"今日填报":"历史记录"}</h1></div></header>
+      <section className="card fill-account fill-account-bar">
+        <div className="fill-identity-summary"><div><span className="fill-avatar">{editor.slice(0,1)||"拍"}</span><span className="fill-identity-text"><strong>{editor||"请选择拍剪师"}</strong><span>{loading?"正在读取":submittedTodayCount?`今日已提交 ${submittedTodayCount} 个人设 · 历史 ${records.length} 天`:"今日待填报 · 拍剪组"}</span></span></div>
+        {production?<div className="actions"><button type="button" className="secondary" onClick={onChangePassword}>改密</button><button type="button" className="secondary" onClick={onLogout}>退出</button></div>:<button type="button" className="secondary" onClick={()=>accountSheet.current?.showModal()}>{editor?"切换拍剪师":"选择拍剪师"}</button>}</div>
       </section>
-
-      {pendingEditor !== null && (
-        <div className="card" role="alert">
-          <p>切换拍剪师会放弃尚未保存的填写。</p>
-          <div className="actions">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void selectEditor(pendingEditor)}
-            >
-              确认切换并清空
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setPendingEditor(null)}
-            >
-              保留当前拍剪师
-            </button>
-          </div>
-        </div>
-      )}
-
-      <nav className="ed-tabs" aria-label="拍剪工作台导航">
-        <button
-          type="button"
-          className="secondary"
-          aria-pressed={view === "fill"}
-          disabled={busy}
-          onClick={() => navigate("fill")}
-        >
-          今日填报
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          aria-pressed={view === "history"}
-          disabled={busy}
-          onClick={() => navigate("history")}
-        >
-          历史记录与修改 ({records.length} 天)
-        </button>
-      </nav>
+      {passwordPanel}
+      <dialog className="fill-drawer cs-account-sheet" ref={accountSheet} aria-label="选择拍剪师"><div className="fill-drawer-body"><header className="commerce-line"><h2>选择拍剪师</h2><button type="button" className="secondary" onClick={()=>{accountSheet.current?.close();setPendingEditor(null);}}>关闭</button></header>
+        <section className="cs-drawer-card cs-account-sheet-card"><div className="cs-account-options">{editorNames.map(name=><button type="button" className={`cs-account-option secondary${name===editor?" is-selected":""}`} key={name} disabled={busy} onClick={()=>choose(name)}><span className="fill-avatar">{name.slice(0,1)}</span><strong>{name}</strong>{name===editor?<span className="cs-account-badge">当前</span>:<span>进入 ›</span>}</button>)}</div></section>
+        {pendingEditor!==null&&<div className="cs-warn-box" role="alert"><p>切换拍剪师会放弃尚未保存的填报内容</p><div className="actions"><button type="button" disabled={busy} onClick={()=>void selectEditor(pendingEditor)}>确认切换并清空</button><button type="button" className="secondary" onClick={()=>setPendingEditor(null)}>取消</button></div></div>}
+      </div></dialog>
+      <nav className="fill-nav" aria-label="拍剪工作台导航">{([{id:"overview",name:"首页概览",short:"概览",icon:"home"},{id:"fill",name:"今日填报",short:"填报",icon:"editor"},{id:"history",name:"历史记录",short:"历史",icon:"reportHistory"}] as const).map(item=><button type="button" className="secondary" key={item.id} aria-pressed={view===item.id} disabled={busy} onClick={()=>navigate(item.id)}><span className="fill-nav-icon"><DashboardIcon name={item.icon}/></span><span className="fill-nav-full">{item.name}</span><span className="fill-nav-short">{item.short}</span></button>)}</nav>
 
       {error && !editing && (
         <p className="error" role="alert">
@@ -639,12 +615,30 @@ export default function EditorHistoryWorkspace({
         </section>
       ) : loading ? (
         <p role="status">正在读取本人填报历史…</p>
+      ) : view === "overview" ? (
+        <EditorOverviewCards records={records} today={today} period={overviewPeriod} setPeriod={setOverviewPeriod} stockFilter={stockFilter} setStockFilter={setStockFilter}
+          onFill={()=>{setView("fill");setBusinessDate(today);if(submittedTodayCount){const record=records.find(item=>item.businessDate===today);if(record)openRecord(record);}}}
+          onHistory={(persona="")=>{setFilters({from:"",to:"",persona});setView("history");}}/>
       ) : view === "history" ? (
         <section
           className="card editor-report-history"
           aria-label="本人拍剪填报历史"
         >
           <div className="ed-history-bar">
+            <div className="ed-history-head-row">
+              <h2>历史记录 <span className="ed-badge">共 {visible.length} 天 · {visibleRowCount} 条</span></h2>
+              <CsDailyReportButton
+                kind="editor"
+                today={today}
+                initialDate={visible[0]?.businessDate || today}
+                generate={(date) => generateEditorReport(date)}
+              />
+            </div>
+            <div className="ed-pills" aria-label="历史快捷周期">{["全部","近7天","近30天","本月"].map((label,index)=>{
+              const from=index===0?"":index===3?today.slice(0,7)+"-01":new Date(Date.parse(today+"T00:00:00Z")-(index===1?6:29)*86400000).toISOString().slice(0,10);
+              const to=index===0?"":today;
+              return <button type="button" key={label} className="secondary" aria-pressed={filters.from===from&&filters.to===to} onClick={()=>setFilters(current=>({...current,from,to}))}>{label}</button>;
+            })}</div>
             <div className="ed-date-range" role="group" aria-label="日期区间">
               <label className="ed-range-field">
                 <span>开始日期</span>
@@ -684,9 +678,6 @@ export default function EditorHistoryWorkspace({
                 </button>
               )}
             </div>
-            <span className="ed-history-meta">
-              共 <b>{visible.length}</b> 天 · <b>{visibleRowCount}</b> 条人设记录
-            </span>
           </div>
 
           <div className="ed-pills" role="group" aria-label="人设筛选">
@@ -703,6 +694,7 @@ export default function EditorHistoryWorkspace({
             ))}
           </div>
 
+          <div className="ed-mobile-history">{visible.flatMap(record=>record.lines.filter(line=>!filters.persona||line.personaName===filters.persona).map(line=><article className="card" key={record.id+line.personaName}><header className="commerce-line"><strong>{record.businessDate} · {line.personaName}</strong><button type="button" className="secondary" onClick={()=>openRecord(record)}>修改 ›</button></header><div className="ed-overview-stats">{editorCountKeys.map((key,index)=><div key={key}><small>{["拍摄","剪辑","交付","囤量"][index]}</small><b>{line[key]??"—"}</b></div>)}</div>{line.note&&<p>{line.note}</p>}</article>))}</div>
           <div className="ed-grid-table-wrap">
             <table className="ed-grid-table" aria-label="拍剪历史日报">
               <thead>
@@ -765,6 +757,19 @@ export default function EditorHistoryWorkspace({
         </section>
       ) : (
         <div className="editor-daily-wrap">
+          <div className="ed-toolbar">
+            <h2>今日填报 <span className="ed-badge">{submittedForDate?"已提交":"待填报"}</span></h2>
+            <div className="ed-head-actions">
+              <CsDailyReportButton
+                kind="editor"
+                today={today}
+                initialDate={businessDate}
+                openRequestTick={reportFallbackTick}
+                generate={(date) => generateEditorReport(date)}
+              />
+              <InfoTip label="库存口径" text="库存快照按人设填写截至当日的总存量，不按天累加。"/>
+            </div>
+          </div>
           <div className="card ed-toolbar ed-date-toolbar">
             <Field label="业务日">
               <input
@@ -912,7 +917,15 @@ export default function EditorHistoryWorkspace({
                 </button>
                 <button
                   type="button"
-                  className="secondary"
+                  className="secondary ed-copy-wechat-btn"
+                  disabled={busy}
+                  onClick={() => void quickCopySubmitted(submittedForDate)}
+                >
+                  {copiedDate === submittedForDate.businessDate ? "已复制 ✓" : "一键复制发微信"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary ed-submitted-history-btn"
                   disabled={busy}
                   onClick={() => navigate("history")}
                 >
@@ -1118,6 +1131,7 @@ export default function EditorHistoryWorkspace({
                 })}
               </fieldset>
 
+              <button type="button" className="secondary fill-add" disabled={busy||lines.length>=20} onClick={()=>{setLines([...lines,blankEditorDraftLine()]);setReviewed(false);}}>＋ 添加人设行</button>
               <div className="card ed-sticky-submit submit-bar">
                 <span className="ed-submit-summary">
                   合计拍摄 <b>{sum("shootCount") ?? "—"}</b> · 剪辑{" "}
@@ -1148,7 +1162,7 @@ export default function EditorHistoryWorkspace({
       )}
 
       <dialog
-        className="ed-drawer"
+        className="fill-drawer ed-drawer"
         ref={drawer}
         aria-label="修改历史日报"
         onClose={() => {
@@ -1160,14 +1174,14 @@ export default function EditorHistoryWorkspace({
         }}
       >
         {editing && (
-          <form
+          <div className="fill-drawer-body"><form
             onSubmit={(event) => {
               event.preventDefault();
               void saveCorrection();
             }}
           >
-            <header className="ed-toolbar">
-              <h2>修改历史日报</h2>
+            <header className="commerce-line">
+              <div className="cs-drawer-title-wrap"><h2>修改历史日报</h2><p className="cs-drawer-sub">{editing.businessDate}{editing.version!==undefined?` · 版本 v${editing.version}`:""}</p></div>
               <button
                 type="button"
                 className="secondary"
@@ -1177,13 +1191,9 @@ export default function EditorHistoryWorkspace({
                 关闭
               </button>
             </header>
-            <p className="ed-drawer-meta">
-              {editing.businessDate}
-              {editing.version !== undefined ? ` · 版本 v${editing.version}` : ""}
-            </p>
             {draftEdit.map((line, index) => (
               <fieldset
-                className="line-card"
+                className="cs-drawer-card"
                 key={line.personaName}
                 disabled={busy}
               >
@@ -1238,7 +1248,7 @@ export default function EditorHistoryWorkspace({
               </fieldset>
             ))}
             {(!production || editing.version !== undefined) && (
-              <Field label="修改原因">
+              <div className="cs-drawer-card"><Field label="修改原因">
                 <textarea
                   required
                   maxLength={300}
@@ -1246,24 +1256,16 @@ export default function EditorHistoryWorkspace({
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                 />
-              </Field>
+              </Field></div>
             )}
             {error && (
               <p className="error" role="alert">
                 {error}
               </p>
             )}
-            <button
-              type="submit"
-              disabled={
-                busy ||
-                ((!production || editing.version !== undefined) && !reason.trim())
-              }
-            >
-              {busy ? "保存中…" : "保存修改"}
-            </button>
+
             {!production && (
-              <details className="ed-history-audit">
+              <details className="cs-drawer-card ed-history-audit">
                 <summary>修改留痕 · {editing.history.length} 条</summary>
                 {editing.history.map((item, index) => (
                   <section key={index} className="editor-change">
@@ -1282,11 +1284,43 @@ export default function EditorHistoryWorkspace({
                 ))}
               </details>
             )}
-          </form>
+            <div className="cs-drawer-foot"><button type="button" className="secondary" disabled={busy} onClick={()=>drawer.current?.close()}>取消</button><button
+              type="submit"
+              disabled={
+                busy ||
+                ((!production || editing.version !== undefined) && !reason.trim())
+              }
+            >
+              {busy ? "保存中…" : "保存修改"}
+            </button></div>
+          </form></div>
         )}
       </dialog>
-    </div>
+    </main>
   );
+}
+
+function EditorOverviewCards({records,today,period,setPeriod,stockFilter,setStockFilter,onFill,onHistory}:{
+  records:EditorDayRecord[];today:string;period:"7d"|"month"|"all";setPeriod:(value:"7d"|"month"|"all")=>void;stockFilter:string;setStockFilter:(value:string)=>void;onFill:()=>void;onHistory:(persona?:string)=>void;
+}) {
+  const summary=summarizeEditorOverview(records,today,period);
+  const stocks=summary.personaStocks.filter(item=>stockFilter==="low"?item.lowStock:stockFilter==="today"?item.submittedToday:true);
+  const days=period==="7d"?7:period==="month"?Number(today.slice(-2)):Math.max(1,summary.reportedDays);
+  const percent=Math.min(100,Math.round(summary.reportedDays/days*100));
+  return <section className="ed-overview">
+    <div className="cs-clean-actions"><span>个人概览 · 拍剪产出与囤量</span><div className="actions"><button type="button" className="secondary" onClick={()=>onHistory()}>查看历史</button><button type="button" onClick={onFill}>{summary.todaySubmitted?"修改今日日报":"+ 填报今日日报"}</button></div></div>
+    <div className="ed-overview-grid"><div>
+      <article className="card"><div className="commerce-line"><h2>期间交付</h2><div className="ed-pills">{(["7d","month","all"] as const).map((key,index)=><button type="button" className="secondary" key={key} aria-pressed={period===key} onClick={()=>setPeriod(key)}>{["近7天","本月","全部"][index]}</button>)}</div></div>
+        <div className="ed-hero"><strong>{summary.sentToOpsTotal}<small> 条</small></strong><svg width="72" height="72" viewBox="0 0 72 72" role="img" aria-label={`填报天数占比 ${percent}%`}><circle cx="36" cy="36" r="28" fill="none" stroke="#EEF2F1" strokeWidth="5"/><circle cx="36" cy="36" r="28" fill="none" stroke="#0F766E" strokeWidth="5" strokeDasharray={`${percent*1.76} 176`} transform="rotate(-90 36 36)"/><text x="36" y="40" textAnchor="middle" fill="currentColor" fontSize="13">{percent}%</text></svg></div>
+        <span className="ed-badge">{summary.todaySubmitted?`今日已提交 ${summary.todaySubmittedCount} 个人设`:"今日待填报"}</span>
+        <div className="ed-overview-stats">{[["拍摄",summary.shootTotal],["剪辑",summary.editTotal],["交付运营",summary.sentToOpsTotal]].map(([label,count])=><div key={label}><small>{label}</small><b>{count}</b></div>)}</div>
+      </article>
+      <div className="cs-clean-kpi-pair ed-kpi-pair"><article className="card"><h2>当前总囤量</h2><strong className="ed-kpi-number">{summary.totalInventory} 条</strong><span className="ed-badge">覆盖 {summary.personaStocks.length} 个人设</span><p>按各人设末次快照合计</p></article><button type="button" className="card ed-status-card" onClick={onFill}><h2>今日填报状态</h2><strong>{summary.todaySubmitted?"已提交":"待填报"}</strong><p>{summary.todaySubmittedCount} 个人设 ›</p></button></div>
+    </div><article className="card cs-clean-followup-card"><h2>人设库存清单</h2><div className="ed-pills">{[["all","全部"],["low","低库存"],["today","今日已填"]].map(([key,label])=><button type="button" key={key} className="secondary" aria-pressed={stockFilter===key} onClick={()=>setStockFilter(key)}>{label}</button>)}</div>
+      {!stocks.length&&<p role="status">暂无符合条件的人设库存</p>}
+      {stocks.map(item=><button type="button" className="ed-stock-row secondary" key={item.personaName} onClick={()=>onHistory(item.personaName)}><span><strong>{item.personaName}</strong><small>{item.lastDate}</small></span><span><b>{item.inventorySnapshot} 条</b><em className="ed-badge" data-warning={item.lowStock}>{item.lowStock?"低库存":item.submittedToday?"今日已填":"末次快照"}</em> ›</span></button>)}
+    </article></div>
+  </section>;
 }
 
 function SnapshotBlock({

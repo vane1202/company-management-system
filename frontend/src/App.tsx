@@ -63,6 +63,7 @@ const DemoCustomerReview = lazy(() => import('./demo/CustomerInvalidReview'));
 const DemoCustomerFill = import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/CustomerFillWorkspace')) : null;
 const DemoSupervisorPerformance = lazy(() => import('./demo/SupervisorPerformance'));
 const DemoEditorFill = import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/EditorHistoryWorkspace')) : null;
+const EditorFillWorkspace = lazy(() => import('./demo/EditorHistoryWorkspace'));
 const DemoEditorOverview = lazy(() => import('./demo/EditorOverview'));
 const DemoStaffAssessment = lazy(() => import('./demo/StaffAssessment'));
 const DemoReportHistory = lazy(() => import('./demo/ReportHistory'));
@@ -225,6 +226,10 @@ export function App() {
     );
   }
   if (DemoEditorFill && user.role === "editor") return <Suspense fallback={<p role="status">正在打开拍剪填报…</p>}><DemoEditorFill today={today} /></Suspense>;
+  if (user.role === "editor") return <>
+    {modules === null || modules.editor === false ? <main className="customer-fill role-desk cs-home-v2 cs-sec-v2 ed-v2"><section className="card"><h2>{modules === null ? "正在读取拍剪模块…" : "拍剪模块已停用"}</h2><button type="button" onClick={logout}>退出</button></section></main>
+      : <Suspense fallback={<p role="status">正在打开拍剪填报…</p>}><EditorFillWorkspace today={today} production editorName={user.displayName} onLogout={logout} onChangePassword={()=>setPasswordOpen(true)} passwordPanel={passwordOpen?<SelfChangePasswordCard user={user} onClose={()=>setPasswordOpen(false)}/>:null}/></Suspense>}
+  </>;
   if (entry && !canUseFillEntry(user.role, entry)) {
     return <section className="page"><div className="card"><h2>{fillEntries[entry].title}</h2>
       <p>此入口用于客服本人填报。当前登录身份为{roleLabel[user.role]}，请使用相应的客服账号。</p>
@@ -236,7 +241,7 @@ export function App() {
   if (entry && modules?.[entry] === false) return <section className="page"><div className="card"><h2>{fillEntries[entry].title}已停用</h2><p>请联系管理员重新启用，历史数据仍保留。</p><a className="btn secondary" href="/">返回首页</a></div></section>;
 
   const managementRole = ["boss", "admin", "cs_supervisor", "finance", "warehouse", "ops"].includes(user.role);
-  const compactMobileShell = managementRole || user.role === "editor";
+  const compactMobileShell = managementRole;
   const isBoss = user.role === "boss";
   const linkedPages = isBoss ? bossLinkedPages() : [];
   const items = navItems(user.role).filter((item) => managementRole || !["fans", "orders", "ops", "editor"].includes(item.id) || modules?.[item.id] === true);
@@ -244,7 +249,7 @@ export function App() {
   const bottomItems = user.role === "cs_supervisor" && import.meta.env.MODE === "demo" ? sidebarItems : sidebarItems.slice(0, 5);
   const canChangePassword = !isServiceAccount(user.accountKind);
   const accountOnlyMobileNav = bottomItems.length >= sidebarItems.length;
-  const rootPage: Page = isBoss ? "dashboard" : user.role === "editor" ? "editor" : "home";
+  const rootPage: Page = isBoss ? "dashboard" : "home";
   const activePage = items.some((item) => item.id === page) || linkedPages.includes(page) ? page : rootPage;
   const navCurrent = linkedPages.includes(activePage) || (user.role === "cs_supervisor" && ["summary", "orders", "reportHistory"].includes(activePage)) ? rootPage : activePage;
   const bossBusiness=user.role==='boss'&&activePage==='orders';

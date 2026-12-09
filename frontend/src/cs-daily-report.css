@@ -1,6 +1,7 @@
 .cs-archive-action-pair { display: flex; align-items: center; gap: 8px; }
 :root main.customer-fill .cs-archive-shell .cs-split-actions button.cs-daily-report-trigger,
-:root main.customer-fill .cs-perf-head-actions button.cs-daily-report-trigger {
+:root main.customer-fill .cs-perf-head-actions button.cs-daily-report-trigger,
+:root main.customer-fill.ed-v2 button.cs-daily-report-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;

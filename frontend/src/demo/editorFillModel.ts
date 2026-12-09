@@ -1,5 +1,54 @@
 import type { editorFields } from "../dailyDetail";
 
+export function formatEditorDailyReport(
+  date: string,
+  editorName: string,
+  record: EditorDayRecord | null | undefined
+): string {
+  const clean = (value = "") => value.replace(/\s+/g, " ").trim();
+  const shortDate = date.length >= 10 ? date.slice(2, 10).replaceAll("-", ".") : date;
+  const editorLabel = clean(editorName) || "未选择";
+  const header = `【拍剪日报】${shortDate}\n拍剪师：${editorLabel}`;
+  if (!record || !record.lines.length) {
+    return `${header}\n汇总：当日暂未提交拍剪日报`;
+  }
+  const sum = (key: EditorCountKey) =>
+    record.lines.reduce((total, line) => total + (line[key] ?? 0), 0);
+  const countText = (value: number | null | undefined) =>
+    value == null || !Number.isFinite(value) ? "—" : `${value} 条`;
+  const summary = `汇总：人设 ${record.lines.length} 个 · 拍摄 ${sum("shootCount")} 条 · 剪辑 ${sum("editCount")} 条 · 交付 ${sum("sentToOpsCount")} 条 · 当前囤量 ${sum("inventorySnapshot")} 条`;
+  const blocks = record.lines.map((line, index) => {
+    const note = clean(line.note);
+    return [
+      `${index + 1}.人设：${clean(line.personaName) || "未命名"}`,
+      `拍摄：${countText(line.shootCount)}`,
+      `剪辑：${countText(line.editCount)}`,
+      `交付运营：${countText(line.sentToOpsCount)}`,
+      `视频囤量：${countText(line.inventorySnapshot)}`,
+      ...(note ? [`备注：${note}`] : []),
+    ].join("\n");
+  });
+  return [`${header}\n${summary}`, ...blocks].join("\n\n");
+}
+
+export function summarizeEditorOverview(records: EditorDayRecord[], today: string, period: "7d" | "month" | "all") {
+  const from = period === "month" ? today.slice(0, 7) + "-01" : period === "7d"
+    ? new Date(Date.parse(today + "T00:00:00Z") - 6 * 86400000).toISOString().slice(0, 10) : "";
+  const valid = records.filter(record => record.businessDate <= today);
+  const selected = valid.filter(record => record.businessDate >= from);
+  const latest = new Map<string, {personaName:string;inventorySnapshot:number;lastDate:string;submittedToday:boolean;lowStock:boolean}>();
+  for (const record of [...valid].sort((left,right)=>right.businessDate.localeCompare(left.businessDate)||right.updatedAt.localeCompare(left.updatedAt))) {
+    for (const line of record.lines) {
+      const name = line.personaName.trim();
+      if (!name || latest.has(name) || line.inventorySnapshot == null || !Number.isFinite(line.inventorySnapshot) || line.inventorySnapshot < 0) continue;
+      latest.set(name, {personaName:name,inventorySnapshot:line.inventorySnapshot,lastDate:record.businessDate,submittedToday:record.businessDate===today,lowStock:line.inventorySnapshot<=2});
+    }
+  }
+  const todaySubmittedCount = new Set(valid.filter(record=>record.businessDate===today).flatMap(record=>record.lines.map(line=>line.personaName.trim()).filter(Boolean))).size;
+  const total = (key: "shootCount" | "editCount" | "sentToOpsCount") => selected.reduce((sum,record)=>sum+record.lines.reduce((count,line)=>count+(line[key]??0),0),0);
+  return {shootTotal:total("shootCount"),editTotal:total("editCount"),sentToOpsTotal:total("sentToOpsCount"),reportedDays:new Set(selected.map(record=>record.businessDate)).size,todaySubmittedCount,todaySubmitted:todaySubmittedCount>0,personaStocks:[...latest.values()],totalInventory:[...latest.values()].reduce((sum,item)=>sum+item.inventorySnapshot,0)};
+}
+
 export type EditorCountKey = keyof typeof editorFields;
 export const editorCountKeys: readonly EditorCountKey[] = [
   "shootCount",
