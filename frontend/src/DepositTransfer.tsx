@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { api, type Currency, type DepositTransferOptions, type DepositTransferReceipt, type DepositTransferRecord, type OrderRecord } from "./api";
 import { cents, money, submissionKey } from "./commerceUi";
 import { toErrorMessage } from "./errors";
@@ -20,6 +21,7 @@ type Props = {
   refresh: () => void;
   openOrder: (id: string) => void;
   renderOrderForm: (props: TransferOrderDraftProps) => ReactNode;
+  actionTarget?: HTMLElement | null;
 };
 
 const numeric = (value?: string) => cents(value ?? "") ?? 0n;
@@ -84,7 +86,7 @@ function TransferRelationship({ record, openOrder }: Pick<Props, "record" | "ope
   </div>;
 }
 
-export function DepositTransfer({ record, canStart, disabled, refresh, openOrder, renderOrderForm }: Props) {
+export function DepositTransfer({ record, canStart, disabled, refresh, openOrder, renderOrderForm, actionTarget }: Props) {
   const [options, setOptions] = useState<DepositTransferOptions | null>(null);
   const [targetId, setTargetId] = useState("");
   const [relatedId, setRelatedId] = useState("");
@@ -218,10 +220,13 @@ export function DepositTransfer({ record, canStart, disabled, refresh, openOrder
   }
 
   return <div className="deposit-transfer">
-    {canStart && <button type="button" className="secondary" disabled={disabled} onClick={() => {
+    {canStart && (actionTarget === undefined ? <button type="button" className="secondary" disabled={disabled} onClick={() => {
       modal.current?.showModal();
       void load();
-    }}>定金转单</button>}
+    }}>定金转单</button> : actionTarget && createPortal(<button type="button" className="secondary cs-od-action-sm" disabled={disabled} onClick={() => {
+      modal.current?.showModal();
+      void load();
+    }}>定金转单</button>, actionTarget))}
 
     {history.map(entry => {
       const outgoing = entry.sourceId === order.id;

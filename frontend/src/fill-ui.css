@@ -5425,7 +5425,7 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -5434,6 +5434,37 @@ main.customer-fill .order-history-card .commerce-amount { max-width: none; flex-
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-summary-statuses {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px;
+}
+
+:root main.customer-fill.cs-perf-v2 .cs-od-summary-actions > button.secondary {
+  width: auto;
+  height: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid #b3d8cc;
+  background: #f2faf7;
+  color: #0e2c27;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (min-width: 700px) {
+  :root main.customer-fill.cs-perf-v2 .cs-od-summary-actions { flex-direction: row; }
 }
 
 :root main.customer-fill.cs-perf-v2 .cs-od-action-sm {

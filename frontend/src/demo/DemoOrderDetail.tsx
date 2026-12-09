@@ -302,8 +302,10 @@ export default function DemoOrderDetail({
       )}
       <section className="card cs-od-summary-card">
         <div className="cs-od-summary-top">
-          <OrderStatusTags facts={facts} />
-          {batch && <span className="order-pill is-muted">合并发货{batch.primaryOrderId === order.id ? "·主单" : "·从单"}</span>}
+          <div className="cs-od-summary-statuses">
+            <OrderStatusTags facts={facts} />
+            {batch && <span className="order-pill is-muted">合并发货{batch.primaryOrderId === order.id ? "·主单" : "·从单"}</span>}
+          </div>
           <div className="cs-od-summary-actions">
             {state && actor.role === "cs" && !order.cancelled && <DemoDepositTransfer
               state={state}

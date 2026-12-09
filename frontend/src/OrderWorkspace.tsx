@@ -357,6 +357,7 @@ export function OrderDetail(props: OrderDetailProps) {
 
 function OrderDetailView({id,today,canFill,canCancel,canDelete,canCorrectRoom,onBack,onDeleted,onRoomCorrected,initialPayment,initialAfterSales=false,backLabel="返回订单列表",perfMode=false,customerLeadId,onOpenCustomer,onChanged,openRelatedOrder}:OrderDetailProps&{openRelatedOrder:(id:string)=>void}) {
   const [data,setData]=useState<OrderRecord|null>(null),[error,setError]=useState("");
+  const [summaryActionTarget, setSummaryActionTarget] = useState<HTMLDivElement | null>(null);
   const [busy,setBusy]=useState(false); const [editing,setEditing]=useState(false);
   const [payment,setPayment]=useState({paymentDate:today,amount:"",currency:"CNY" as Currency,creditAmount:"",receivedCny:"",allowOverpay:false,purpose:"deposit",channel:DEFAULT_PAYMENT_CHANNEL,thirdParty:false,reference:"",note:"",afterSaleChargeId:""});
   const [payProof,setPayProof]=useState<File|null>(null);
@@ -416,6 +417,7 @@ function OrderDetailView({id,today,canFill,canCancel,canDelete,canCorrectRoom,on
   const transferCancelled = Boolean(o.cancelled && d && !data.cancellations?.some(entry => !entry.voided_at));
   const depositCredit = (cents(data.depositCredit ?? "") ?? 0n) > 0n;
   const transferBlock = d && <DepositTransfer
+    actionTarget={perfMode ? summaryActionTarget : undefined}
     record={data}
     canStart={canFill && !o.cancelled && !data.legacy}
     disabled={busy}
@@ -514,8 +516,8 @@ function OrderDetailView({id,today,canFill,canCancel,canDelete,canCorrectRoom,on
           <>
             <section className="card cs-od-summary-card">
               <div className="cs-od-summary-top">
-                <OrderStatusTags facts={orderRecordFacts(data)} />
-                <div className="cs-od-summary-actions">
+                <div className="cs-od-summary-statuses"><OrderStatusTags facts={orderRecordFacts(data)} /></div>
+                <div className="cs-od-summary-actions" ref={setSummaryActionTarget}>
                   {canChangeRoom && (
                     <button type="button" className="secondary cs-od-action-sm" disabled={busy} onClick={() => { setDeleteConfirm(false); setCancellationAction(null); setRoomCorrection({ room: "", reason: "", version: d.version }); }}>更正直播间</button>
                   )}
