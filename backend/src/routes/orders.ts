@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from "pg";
 import { readableOrderTeamScope, textField, uuid, writeOrder } from "../lib/commerce.js";
 import { buildMergeFreightPlan, selectMergePrimaryOrder } from "../lib/businessClosures.js";
 import { depositCreditSql } from "../lib/orderLifecycle.js";
+import { insertOrderWithGeneratedRef } from "../lib/orderRef.js";
 import { bookingCancelledSql, depositPerformanceEventsSql } from "../lib/orderPerformance.js";
 import { writeAudit } from "../audit.js";
 import { query, queryOne, withTransaction } from "../db.js";
@@ -197,47 +198,60 @@ export function createOrderRouter(db: Pool, config: AppConfig): Router {
       const targetId = String(req.body?.userId ?? actor.id);
       if (targetId !== actor.id && !isBossOrAdmin(actor)) throw new HttpError(403, "只能录入本人订单");
       try {
-        const saved = await queryOne(
-          db,
-          `INSERT INTO orders (
-              user_id, business_date, order_ref, customer_label, amount, status, is_custom,
-              custom_product_cost, labor_cost, shipping_cost, note, last_submitted_by
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-           RETURNING *`,
-          [
-            targetId,
-            payload.businessDate,
-            payload.orderRef,
-            payload.customerLabel,
-            payload.amount,
-            payload.status,
-            payload.isCustom,
-            payload.customProductCost,
-            payload.laborCost,
-            payload.shippingCost,
-            payload.note,
-            actor.id
-          ]
-        );
-        await recordSubmission(db, {
-          table: "orders",
-          entityType: "order",
-          id: String(saved!.id),
-          actorId: actor.id,
-          changed: true,
-          isNew: true,
-          ip: req.ip
+        const result = await withTransaction(db, async (client) => {
+          const { orderRef, result: saved } = await insertOrderWithGeneratedRef(
+            client,
+            {
+              dealChannel: payload.dealChannel,
+              businessDate: payload.businessDate,
+              timezone: config.businessTimezone,
+              explicitOrderRef: payload.orderRef
+            },
+            async (allocatedRef) =>
+              queryOne(
+                client,
+                `INSERT INTO orders (
+                    user_id, business_date, order_ref, customer_label, amount, status, is_custom,
+                    custom_product_cost, labor_cost, shipping_cost, note, last_submitted_by
+                 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+                 RETURNING *`,
+                [
+                  targetId,
+                  payload.businessDate,
+                  allocatedRef,
+                  payload.customerLabel,
+                  payload.amount,
+                  payload.status,
+                  payload.isCustom,
+                  payload.customProductCost,
+                  payload.laborCost,
+                  payload.shippingCost,
+                  payload.note,
+                  actor.id
+                ]
+              )
+          );
+          await recordSubmission(client, {
+            table: "orders",
+            entityType: "order",
+            id: String(saved!.id),
+            actorId: actor.id,
+            changed: true,
+            isNew: true,
+            ip: req.ip
+          });
+          await writeAudit(client, {
+            actorId: actor.id,
+            action: "order_create",
+            entityType: "order",
+            entityId: saved!.id,
+            after: { orderRef, amount: payload.amount, status: payload.status },
+            ip: req.ip
+          });
+          const fresh = await queryOne(client, "SELECT * FROM orders WHERE id = $1", [saved!.id]);
+          return serializeOrder(fresh ?? saved);
         });
-        await writeAudit(db, {
-          actorId: actor.id,
-          action: "order_create",
-          entityType: "order",
-          entityId: saved!.id,
-          after: { orderRef: payload.orderRef, amount: payload.amount, status: payload.status },
-          ip: req.ip
-        });
-        const fresh = await queryOne(db, "SELECT * FROM orders WHERE id = $1", [saved!.id]);
-        res.status(201).json({ order: serializeOrder(fresh) });
+        res.status(201).json({ order: result });
       } catch (error) {
         if (isUniqueViolation(error)) throw new HttpError(409, "订单标识已存在，不能重复录入");
         throw error;
@@ -561,10 +575,9 @@ export function createOrderRouter(db: Pool, config: AppConfig): Router {
       if (existing.user_id !== actor.id && !isBossOrAdmin(actor)) {
         throw new HttpError(403, "无权修改该订单");
       }
-      const payload = readOrderBody({ ...existingMapped(existing), ...req.body }, config, true);
+      const payload = readOrderBody({ ...existingMapped(existing), ...req.body, orderRef: existing.order_ref }, config, true);
       const unchanged =
         toDateOnly(existing.business_date) === payload.businessDate &&
-        String(existing.order_ref) === payload.orderRef &&
         (existing.customer_label ?? null) === payload.customerLabel &&
         Number(existing.amount) === Number(payload.amount) &&
         String(existing.status) === payload.status &&
@@ -583,14 +596,13 @@ export function createOrderRouter(db: Pool, config: AppConfig): Router {
         const saved = await queryOne(
           client,
           `UPDATE orders SET
-              business_date = $1, order_ref = $2, customer_label = $3, amount = $4, status = $5,
-              is_custom = $6, custom_product_cost = $7, labor_cost = $8, shipping_cost = $9, note = $10,
+              business_date = $1, customer_label = $2, amount = $3, status = $4,
+              is_custom = $5, custom_product_cost = $6, labor_cost = $7, shipping_cost = $8, note = $9,
               updated_at = now()
-            WHERE id = $11
+            WHERE id = $10
             RETURNING *`,
           [
             payload.businessDate,
-            payload.orderRef,
             payload.customerLabel,
             payload.amount,
             payload.status,
@@ -659,7 +671,8 @@ function readOrderBody(body: Record<string, unknown>, config: AppConfig, partial
   const businessDate = String(body.businessDate ?? body.business_date ?? today);
   if (!isIsoDate(businessDate) || businessDate > today) throw new HttpError(400, "业务日无效");
   const orderRef = String(body.orderRef ?? body.order_ref ?? "").trim();
-  if (!orderRef || orderRef.length > 64) throw new HttpError(400, "请填写不超过 64 字的订单标识");
+  if (orderRef.length > 64) throw new HttpError(400, "请填写不超过 64 字的订单标识");
+  const dealChannel = body.dealChannel ?? body.deal_channel;
   const customerLabelRaw = body.customerLabel ?? body.customer_label;
   const customerLabel = customerLabelRaw ? String(customerLabelRaw).trim().slice(0, 64) : null;
   const amount = parseMoney(body.amount ?? "0", "消费金额");
@@ -674,6 +687,7 @@ function readOrderBody(body: Record<string, unknown>, config: AppConfig, partial
   return {
     businessDate,
     orderRef,
+    dealChannel,
     customerLabel,
     amount,
     status,

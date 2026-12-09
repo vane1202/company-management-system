@@ -95,11 +95,11 @@ export const api = {
   orderPersonaOptions: () => requestInner<{personas:string[]}>("/api/order-records/persona-options").then(result=>result.personas),
   orderRecord: (id: string) => requestInner<OrderRecord>(`/api/order-records/${encodeURIComponent(id)}`),
   paidPerformance:()=>requestInner<{records:PaidPerformanceRecord[]}>('/api/finance/live-performance'),
-  createOrderRecord: (payload: Record<string, unknown>) => requestInner<{id:string;itemIds?:string[]}>("/api/order-records", {method:"POST",body:JSON.stringify(payload)}),
+  createOrderRecord: (payload: Record<string, unknown>) => requestInner<{id:string;orderRef?:string;itemIds?:string[]}>("/api/order-records", {method:"POST",body:JSON.stringify(payload)}),
   depositTransferOptions: (id: string) =>
     requestInner<DepositTransferOptions>(`/api/order-records/${encodeURIComponent(id)}/deposit-transfers/options`),
   depositTransfer: (id: string, payload: DepositTransferInput) =>
-    requestInner<{ id: string; transferId: string; itemIds?: string[] }>(`/api/order-records/${encodeURIComponent(id)}/deposit-transfers`, {
+    requestInner<{ id: string; orderRef?: string; transferId: string; itemIds?: string[] }>(`/api/order-records/${encodeURIComponent(id)}/deposit-transfers`, {
       method: "POST", body: JSON.stringify(payload)
     }),
   revokeDepositTransfer: (id: string, transferId: string, reason: string) =>

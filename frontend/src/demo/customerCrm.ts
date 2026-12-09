@@ -397,6 +397,44 @@ function nextId(state: CrmState, prefix: string): string {
   return prefix + number;
 }
 
+export type DemoOrderRefPrefix = "ZBJ" | "ST" | "ORD";
+
+export function resolveDemoOrderRefPrefix(channel: unknown): DemoOrderRefPrefix {
+  const normalized = typeof channel === "string" ? channel.trim().toLowerCase() : "";
+  if (normalized === "live") return "ZBJ";
+  if (normalized === "private") return "ST";
+  return "ORD";
+}
+
+export function nextDemoOrderRef(
+  state: Pick<CrmState, "orders">,
+  channel: unknown,
+  businessDate: string | undefined,
+  today: string
+): string {
+  const prefix = resolveDemoOrderRefPrefix(channel);
+  const dateIso = businessDate && datePattern.test(businessDate) ? businessDate : today;
+  const yyyymmdd = dateIso.replaceAll("-", "");
+  const head = `${prefix}-${yyyymmdd}-`;
+  let maxSeq = 0;
+  const used = new Set<string>();
+  for (const existing of state.orders) {
+    used.add(existing.id);
+    if (!existing.id.startsWith(head)) continue;
+    const suffix = existing.id.slice(head.length);
+    if (!/^\d{1,9}$/.test(suffix)) continue;
+    const num = Number.parseInt(suffix, 10);
+    if (Number.isSafeInteger(num) && num > maxSeq) maxSeq = num;
+  }
+  let nextSeq = maxSeq + 1;
+  let candidate = `${head}${String(nextSeq).padStart(3, "0")}`;
+  while (used.has(candidate)) {
+    nextSeq += 1;
+    candidate = `${head}${String(nextSeq).padStart(3, "0")}`;
+  }
+  return candidate;
+}
+
 function buildSamples(today: string, owner: DirectorySample, prefix: string): CrmState {
   const base = { channel: "ms" as const, teamId: owner.teamId, teamName: owner.teamName, employeeId: owner.personId, employeeName: owner.personName, accountId: owner.accountId, adAccountId: "", sample: true, spendTier: "" as SpendTier, source: "演练样本" };
   const customers: CrmCustomer[] = [
@@ -652,7 +690,7 @@ function addOrder(state: CrmState, action: Extract<CrmAction, { type: "addOrder"
   if (!['CNY', 'TWD', 'USD', 'SGD', 'HKD'].includes(currency)) throw Error('付款币种无效');
   const due = currency === 'CNY' ? material + fee : yuanToCents(action.customerDue ?? '');
   if (due === null || due <= 0) throw Error('请填写与客户约定的外币总应收');
-  const orderId = nextId(state, "order-");
+  const orderId = nextDemoOrderRef(state, action.channel, action.businessDate, today);
   const items = action.items?.map((item, idx) => ({
     ...item,
     id: item.id || `${orderId}-i${idx + 1}`,

@@ -27,7 +27,7 @@ import { applyNeedSummaryChange, applyStageChange, deriveInitialStage, finalizeF
 import { loadServiceDirectory, type FillAccount } from "./serviceDirectory";
 import { CsDailyReportButton } from "../CsDailyReportDialog";
 import { demoFanDailyReport, demoOrderDailyReport } from "./csDailyReportDemo";
-import { effectiveOrderCents, type CrmOrder, centsToYuan, customerPrepayBalanceMinor, customerStatus, customerTags, demoDepositAdjustments, invalidReasons, latestCustomerReview, resolveOrderShippedOn, validOrderCount, useCustomerCrm, type CrmActor, type CrmCustomer, type SpendTier } from "./customerCrm";
+import { effectiveOrderCents, type CrmOrder, centsToYuan, customerPrepayBalanceMinor, customerStatus, customerTags, demoDepositAdjustments, invalidReasons, latestCustomerReview, nextDemoOrderRef, resolveOrderShippedOn, validOrderCount, useCustomerCrm, type CrmActor, type CrmCustomer, type SpendTier } from "./customerCrm";
 import CrmOrderHistory from "./CrmOrderHistory";
 import { MergeShipDrawer } from "../MergeShipDrawer";
 import "./customer-fill.css";
@@ -408,8 +408,9 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
       room={selected?.registeredRoomName ? { name: selected.registeredRoomName, host: selected.registeredHostName || "" } : undefined}
       practiceTeams={demoPerformanceTeams}
       practice={(cid, values) => {
+        const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today);
         crm.dispatch({ type: "addOrder", actor, customerId: cid, ...values });
-        setNotice("已按开单卡记入本次演练业绩。正式收款仍由财务登记。");
+        setNotice(`已按开单卡记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。`);
       }}
     />}
     {actor && selected && <dialog className="fill-drawer cs-lead-create-drawer" ref={leadDrawer} aria-label="登记新客资" onClose={() => {
@@ -1010,7 +1011,7 @@ function CustomerDetail({ today, customer, actor, crm, account, backLabel = "客
         )}
       </div>
       <CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} onOpenOrder={onOpenOrder} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} state={crm.state} order={order} actor={actor} dispatch={crm.dispatch} onMessage={onMessage} /></details>}/>
-      <CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn,personaName:customer.source||""}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage("已按开单卡记入本次演练业绩。正式收款仍由财务登记。"); }} />
+      <CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn,personaName:customer.source||""}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today); crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage(`已按开单卡记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。`); }} />
       <MergeShipDrawer
         open={mergeOpen}
         customerName={customer.name}
@@ -1146,13 +1147,14 @@ function Performance({ today, actor, crm, account, customers, dailyReportEnabled
               room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined}
               practiceTeams={demoPerformanceTeams}
               practice={(customerId, values) => {
+                const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today);
                 crm.dispatch({ type: "addOrder", actor, customerId, ...values });
                 if (values.businessDate < range.from || values.businessDate > range.to) {
-                  setDealNotice("已登记成交（演练），新单日期不在当前统计区间内；当前筛选已保留，可切换日期查看。");
+                  setDealNotice(`已登记成交（${createdOrderNo}，演练），新单日期不在当前统计区间内；当前筛选已保留，可切换日期查看。`);
                 } else if (statusFilter !== "all" && statusFilter !== "unshipped") {
-                  setDealNotice("已登记成交（演练），新单当前为「待付款」未匹配当前状态筛选；筛选已保留，可点「查看全部」查看。");
+                  setDealNotice(`已登记成交（${createdOrderNo}，演练），新单当前为「待付款」未匹配当前状态筛选；筛选已保留，可点「查看全部」查看。`);
                 } else {
-                  setDealNotice("已登记成交（演练），业绩统计与订单记录已刷新。");
+                  setDealNotice(`已登记成交（${createdOrderNo}，演练），业绩统计与订单记录已刷新。`);
                 }
               }}
             />

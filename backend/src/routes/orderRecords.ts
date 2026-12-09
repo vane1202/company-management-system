@@ -12,6 +12,7 @@ import { addMoney, centsToMoney, formatMoney, moneyToCents } from "../lib/money.
 import { afterSaleCharge, amount, cancellationOrder, buyingFee, currency, dateField, hashPayload, replay, textField, uuid, visibleOrder, writeOrder, lockedOrder } from "../lib/commerce.js";
 import { checkPrepayReversalAllowed, computeOverpaySplit, computePrepayDeduction, convertCnyToOrderCurrencyCents, PREPAY_CONSUMED_BLOCK_MESSAGE } from "../lib/businessClosures.js";
 
+import { insertOrderWithGeneratedRef, isOrderRefUniqueViolation } from "../lib/orderRef.js";
 import { depositCreditSql, effectiveDue, orderIdentity, orderPaid } from "../lib/orderLifecycle.js";
 import { createOrderChargesRouter } from "./orderCharges.js";
 import { assertNoActiveTransferReceipt, assertNoTransferHistory, mountDepositTransferRoutes, readDepositTransferHistory } from "./orderDepositTransfers.js";
@@ -81,20 +82,26 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     const total=addMoney(items.flatMap(i=>[i.priceCny,i.buyingFeeCny]));
     amount(total,"成交合计",true);
     const cur=currency(b.customerCurrency);
-    const businessDate=dateField(b.businessDate,config.businessTimezone);
+    const rawBusinessDate=b.businessDate===undefined||b.businessDate===null||String(b.businessDate).trim()===""
+      ? businessToday(new Date(),config.businessTimezone)
+      : b.businessDate;
+    const businessDate=dateField(rawBusinessDate,config.businessTimezone);
     const rawRef=typeof b.orderRef==="string"?b.orderRef.trim():"";
-    const orderRef=rawRef?textField(rawRef,"订单号",64):`ORD-${businessDate.replace(/-/g,"")}-${key.slice(0,6).toUpperCase()}`;
+    const explicitOrderRef=rawRef?textField(rawRef,"订单号",64):"";
     const materialCostCny=optionalAmount(b.materialCostCny,"本价（白条价）");
     const materialLotNo=textField(b.materialLotNo??"","料号",64,false);
     const projectLine=textField(b.projectLine??"","项目线",64,false);
 
-    const body={owner:req.actor!.id,businessDate,orderRef,customerLabel:textField(b.customerLabel,"客户称呼",64),personaName:textField(b.personaName||(b.customerLeadId&&dealChannel!=="private"?"无":""),"人设",128,dealChannel!=="private"&&!b.customerLeadId),...orderIdentity(b),operatorName:textField(b.operatorName,"经办客服"),dealChannel,projectLine,materialCostCny,materialLotNo,source:textField(b.source??"","来源",128,false),note:textField(b.note??"","备注",500,false),customerCurrency:cur,customerDue:cur==="CNY"?total:amount(b.customerDue,"客户约定总应收",true),items};
+    const body={owner:req.actor!.id,businessDate,orderRef:explicitOrderRef,customerLabel:textField(b.customerLabel,"客户称呼",64),personaName:textField(b.personaName||(b.customerLeadId&&dealChannel!=="private"?"无":""),"人设",128,dealChannel!=="private"&&!b.customerLeadId),...orderIdentity(b),operatorName:textField(b.operatorName,"经办客服"),dealChannel,projectLine,materialCostCny,materialLotNo,source:textField(b.source??"","来源",128,false),note:textField(b.note??"","备注",500,false),customerCurrency:cur,customerDue:cur==="CNY"?total:amount(b.customerDue,"客户约定总应收",true),items};
     const requestedTeam = b.performanceTeamId ? uuid(b.performanceTeamId) : null;
     const customerLeadId=b.customerLeadId?uuid(b.customerLeadId):null;
 
     const hash=hashPayload({...body,...(requestedTeam?{performanceTeamId:requestedTeam}:{}),...(customerLeadId?{customerLeadId}:{})});
     const old=await replay(c,"order_details",key,hash);
-    if(old)return {id:old.order_id,replayed:true};
+    if(old){
+      const existingOrder=(await c.query<{order_ref:string}>("SELECT order_ref FROM orders WHERE id=$1",[old.order_id])).rows[0];
+      return {id:old.order_id,orderRef:existingOrder?.order_ref??"",replayed:true};
+    }
     const customer=customerLeadId?await ownedCustomer(c,body.owner,customerLeadId):null;
     const resolvedPersonaName=String(b.personaName??"").trim()||customer?.page_name?.trim()||(dealChannel!=="private"?"无":"");
     const resolvedPersonaCode=body.personaCode||customer?.persona_code?.trim()||"";
@@ -102,13 +109,36 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     if(!teams.length)throw new HttpError(409,"开单日没有可用的所属小组，请联系管理员分配");
     const team=requestedTeam ? teams.find(item=>item.id===requestedTeam) : teams.length===1 ? teams[0] : undefined;
     if(!team)throw new HttpError(400,requestedTeam?"请选择开单日所属的有效小组":"请选择这笔成交的业绩归属小组");
-    const o=(await c.query(`INSERT INTO orders(user_id,business_date,order_ref,customer_label,amount,status,is_custom,note,last_submitted_by,material_cost_cny,material_lot_no,performance_team_id,customer_lead_id) VALUES($1,$2,$3,$4,$5,'placed',FALSE,$6,$1,$7,$8,$9,$10) RETURNING id`,[body.owner,body.businessDate,body.orderRef,customer?.customer_label??body.customerLabel,total,body.note,body.materialCostCny,body.materialLotNo,team.id,customerLeadId])).rows[0];
+    const { orderRef, result: o } = await insertOrderWithGeneratedRef(
+      c,
+      {
+        dealChannel,
+        businessDate,
+        timezone: config.businessTimezone,
+        explicitOrderRef
+      },
+      async (allocatedRef) => {
+        try {
+          return (
+            await c.query<{ id: string }>(
+              `INSERT INTO orders(user_id,business_date,order_ref,customer_label,amount,status,is_custom,note,last_submitted_by,material_cost_cny,material_lot_no,performance_team_id,customer_lead_id) VALUES($1,$2,$3,$4,$5,'placed',FALSE,$6,$1,$7,$8,$9,$10) RETURNING id`,
+              [body.owner,body.businessDate,allocatedRef,customer?.customer_label??body.customerLabel,total,body.note,body.materialCostCny,body.materialLotNo,team.id,customerLeadId]
+            )
+          ).rows[0];
+        } catch (error) {
+          if (explicitOrderRef && isOrderRefUniqueViolation(error)) {
+            throw new HttpError(409, "订单标识已存在，不能重复录入");
+          }
+          throw error;
+        }
+      }
+    );
     await c.query(`INSERT INTO order_details(order_id,persona_name,operator_name,source,customer_currency,customer_due,request_key,payload_hash,deal_channel,project_line) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[o.id,resolvedPersonaName,body.operatorName,body.source,cur,body.customerDue,key,hash,body.dealChannel,body.projectLine]);
     await c.query("UPDATE order_details SET persona_code=$2,live_room_code=$3,host_name=$4,customer_code=$5 WHERE order_id=$1",[o.id,resolvedPersonaCode,body.liveRoomCode,body.hostName,body.customerCode]);
     const itemIds:string[]=[];
     for(const i of items){const ins=(await c.query("INSERT INTO order_items(order_id,label,material_ref,kind,price_cny,buying_fee_cny,sourcing_no_settle) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",[o.id,i.label,i.materialRef,i.kind,i.priceCny,i.buyingFeeCny,i.sourcingNoSettle])).rows[0];itemIds.push(ins.id);}
-    await audit(c,req,"order_record_create",o.id,{...body,personaName:resolvedPersonaName,personaCode:resolvedPersonaCode,customerLabel:customer?.customer_label??body.customerLabel,performanceTeamId:team.id,customerLeadId});
-    return {id:o.id,itemIds};
+    await audit(c,req,"order_record_create",o.id,{...body,orderRef,personaName:resolvedPersonaName,personaCode:resolvedPersonaCode,customerLabel:customer?.customer_label??body.customerLabel,performanceTeamId:team.id,customerLeadId});
+    return {id:o.id,orderRef,itemIds};
   }
   router.post("/",mutate((c,req)=>createOrder(c,req,req.body??{})));
   mountDepositTransferRoutes(router, db, config.businessTimezone, createOrder, touch);
@@ -314,14 +344,14 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     const materialCostCny=optionalAmount(b.materialCostCny,"本价（白条价）");
     const materialLotNo=textField(b.materialLotNo??"","料号",64,false);
     const projectLine=textField(b.projectLine??"","项目线",64,false);
-    const cur=currency(b.customerCurrency),body={reason:textField(b.reason,"修改原因",500),businessDate:dateField(b.businessDate,config.businessTimezone),orderRef:textField(b.orderRef,"订单号",64),customerLabel:textField(b.customerLabel,"客户称呼",64),personaName:textField(b.personaName,"人设",128,dealChannel!=="private"),...orderIdentity(b),operatorName:textField(b.operatorName,"经办客服"),dealChannel,projectLine,materialCostCny,materialLotNo,source:textField(b.source??"","来源",128,false),note:textField(b.note??"","备注",500,false),customerCurrency:cur,customerDue:cur==="CNY"?total:amount(b.customerDue,"客户约定总应收",true),items};
+    const cur=currency(b.customerCurrency),body={reason:textField(b.reason,"修改原因",500),businessDate:dateField(b.businessDate,config.businessTimezone),orderRef:String(order.order_ref),customerLabel:textField(b.customerLabel,"客户称呼",64),personaName:textField(b.personaName,"人设",128,dealChannel!=="private"),...orderIdentity(b),operatorName:textField(b.operatorName,"经办客服"),dealChannel,projectLine,materialCostCny,materialLotNo,source:textField(b.source??"","来源",128,false),note:textField(b.note??"","备注",500,false),customerCurrency:cur,customerDue:cur==="CNY"?total:amount(b.customerDue,"客户约定总应收",true),items};
     if(cur!==details.customer_currency&&(await c.query("SELECT 1 FROM customer_payments WHERE order_id=$1",[id])).rowCount)throw new HttpError(409,"已有付款记录（包括作废记录），不能变更约定币种，请保留原币种核对更正");
     const beforeItems=(await c.query("SELECT id,label,material_ref,kind,price_cny,buying_fee_cny,sourcing_no_settle FROM order_items WHERE order_id=$1 ORDER BY id",[id])).rows;
     // Removed item links retain the original order-level photo; never delete originals.
     await c.query("UPDATE order_attachments SET item_id=NULL WHERE order_id=$1",[id]);await c.query("DELETE FROM order_items WHERE order_id=$1",[id]);
     const itemIds:string[]=[];
     for(const i of items){const ins=(await c.query("INSERT INTO order_items(order_id,label,material_ref,kind,price_cny,buying_fee_cny,sourcing_no_settle) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",[id,i.label,i.materialRef,i.kind,i.priceCny,i.buyingFeeCny,i.sourcingNoSettle])).rows[0];itemIds.push(ins.id);}
-    await c.query("UPDATE orders SET business_date=$2,order_ref=$3,customer_label=$4,amount=$5,note=$6,material_cost_cny=$7,material_lot_no=$8 WHERE id=$1",[id,body.businessDate,body.orderRef,body.customerLabel,total,body.note,body.materialCostCny,body.materialLotNo]);
+    await c.query("UPDATE orders SET business_date=$2,customer_label=$3,amount=$4,note=$5,material_cost_cny=$6,material_lot_no=$7 WHERE id=$1",[id,body.businessDate,body.customerLabel,total,body.note,body.materialCostCny,body.materialLotNo]);
     await c.query("UPDATE order_details SET persona_name=$2,operator_name=$3,source=$4,customer_currency=$5,customer_due=$6,deal_channel=$7,project_line=$8 WHERE order_id=$1",[id,body.personaName,body.operatorName,body.source,cur,body.customerDue,body.dealChannel,body.projectLine]);await touch(c,id);
     await c.query("UPDATE order_details SET persona_code=$2,live_room_code=$3,host_name=$4,customer_code=$5 WHERE order_id=$1",[id,body.personaCode,body.liveRoomCode,body.hostName,body.customerCode]);
     await writeAudit(c,{actorId:req.actor!.id,action:"order_record_correct",entityType:"order",entityId:id,before:{order,details,items:beforeItems},after:body,ip:req.ip});return {id,itemIds};

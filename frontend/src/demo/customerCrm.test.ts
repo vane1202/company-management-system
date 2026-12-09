@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { centsToYuan, createSeed, customerStatus, customerTags, ensureTeamSamples, normalizeCrmState, officialInvalidCustomers, personalPerformance, reduceCrm, type CrmActor } from "./customerCrm";
+import { centsToYuan, createSeed, customerStatus, customerTags, ensureTeamSamples, nextDemoOrderRef, normalizeCrmState, officialInvalidCustomers, orderFunds, personalPerformance, reduceCrm, resolveDemoOrderRefPrefix, type CrmActor, type CrmOrder } from "./customerCrm";
+import { demoOrderDailyReport } from "./csDailyReportDemo";
 
 const today = "2026-11-14";
 const cs: CrmActor = { role: "cs", employeeId: "demo-cs-a", employeeName: "演示客服甲", teamIds: ["demo-team-a"] };
@@ -74,5 +75,74 @@ describe("下粉广告户ID", () => {
     const legacy = normalizeCrmState({ ...seed, customers: seed.customers.map(customer => { const { adAccountId: _removed, ...rest } = customer; return rest as typeof customer; }) });
     expect(legacy.customers[0].adAccountId).toBe("");
     expect(() => reduceCrm(seed, { type: "registerLeads", leads: [{ name: "坏编号", accountId: "demo-account-a", employeeId: "demo-cs-a", employeeName: "演示客服甲", teamId: "demo-team-a", teamName: "演示一组", source: "演示主页", adAccountId: "18.71", createdOn: today, need: "", contact: "", invalidReason: "", invalidNote: "" }] }, today)).toThrow(/数字/);
+  });
+});
+
+describe("新订单编号生成规则与历史单号兼容", () => {
+  const orderDay = "2026-12-08";
+
+  it("同日直播间与客服私推分别按 ZBJ-YYYYMMDD-001 / ST-YYYYMMDD-001 独立递增，超过999自动顺延", () => {
+    expect(resolveDemoOrderRefPrefix("live")).toBe("ZBJ");
+    expect(resolveDemoOrderRefPrefix("private")).toBe("ST");
+    expect(resolveDemoOrderRefPrefix("other")).toBe("ORD");
+
+    let state = createSeed(orderDay);
+    state = reduceCrm(state, {
+      type: "addOrder", actor: cs, customerId: "sample-valid", businessDate: orderDay,
+      channel: "live", materialCny: "1000", feeCny: "100"
+    }, orderDay);
+    expect(state.orders.at(-1)?.id).toBe("ZBJ-20261208-001");
+
+    state = reduceCrm(state, {
+      type: "addOrder", actor: cs, customerId: "sample-valid", businessDate: orderDay,
+      channel: "live", materialCny: "500", feeCny: "50"
+    }, orderDay);
+    expect(state.orders.at(-1)?.id).toBe("ZBJ-20261208-002");
+
+    state = reduceCrm(state, {
+      type: "addOrder", actor: cs, customerId: "sample-valid", businessDate: orderDay,
+      channel: "private", materialCny: "600", feeCny: "0"
+    }, orderDay);
+    expect(state.orders.at(-1)?.id).toBe("ST-20261208-001");
+
+    // 超过 999 自动顺延为 1000 不截断
+    const seeded999: CrmOrder = {
+      ...state.orders.at(-1)!,
+      id: "ZBJ-20261208-999",
+      channel: "live"
+    };
+    state = { ...state, orders: [...state.orders, seeded999] };
+    expect(nextDemoOrderRef(state, "live", orderDay, orderDay)).toBe("ZBJ-20261208-1000");
+    expect(nextDemoOrderRef(state, "unknown", orderDay, orderDay)).toBe("ORD-20261208-001");
+  });
+
+  it("定金转单新建目标订单同步按新规则生成，且历史 ORD-/IMP- 订单向后兼容", () => {
+    const seed = createSeed(orderDay);
+    const legacyOrd: CrmOrder = {
+      id: "ORD-20261101-001", customerId: "sample-dealt", employeeId: cs.employeeId, employeeName: cs.employeeName,
+      businessDate: "2026-11-01", channel: "live", materialCents: 120000, feeCents: 12000, cancelled: false,
+      receipts: [{ id: "leg-r1", date: "2026-11-01", amountMinor: 50000, purpose: "deposit", channel: "账户A", reference: "R1", reportedBy: cs.employeeName, verifyStatus: "confirmed", verifiedOn: "2026-11-01" }]
+    };
+    const legacyImp: CrmOrder = {
+      id: "IMP-20261102-003", customerId: "sample-dealt", employeeId: cs.employeeId, employeeName: cs.employeeName,
+      businessDate: "2026-11-02", channel: "private", materialCents: 80000, feeCents: 0, cancelled: false, receipts: []
+    };
+    let state = { ...seed, orders: [...seed.orders, legacyOrd, legacyImp] };
+    state = reduceCrm(state, {
+      type: "transferOrder",
+      actor: cs,
+      orderId: legacyOrd.id,
+      requestKey: "req-transfer-new-rule",
+      reason: "换购新直播间料子",
+      target: { draft: { businessDate: orderDay, channel: "live", materialCny: "1500", feeCny: "150" } }
+    }, orderDay);
+
+    const transferred = state.orders.at(-1)!;
+    expect(transferred.id).toBe("ZBJ-20261208-001");
+    expect(orderFunds(transferred).carried).toBe(50000);
+    expect(state.orders.some(o => o.id === "ORD-20261101-001")).toBe(true);
+    expect(state.orders.some(o => o.id === "IMP-20261102-003")).toBe(true);
+    expect(demoOrderDailyReport(orderDay, false, cs, state)).toContain("单号：ZBJ-20261208-001");
+    expect(demoOrderDailyReport("2026-11-01", false, cs, state)).toContain("单号：ORD-20261101-001");
   });
 });

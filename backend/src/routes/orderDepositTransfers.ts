@@ -11,7 +11,7 @@ import { depositCreditSql } from "../lib/orderLifecycle.js";
 import { HttpError, type PublicUser } from "../types.js";
 
 type LockedOrder = Awaited<ReturnType<typeof writeOrder>>;
-type CreateOrder = (client: PoolClient, req: Request, body: Record<string, unknown>) => Promise<{ id: string; itemIds?: string[] }>;
+type CreateOrder = (client: PoolClient, req: Request, body: Record<string, unknown>) => Promise<{ id: string; orderRef?: string; itemIds?: string[] }>;
 type TouchOrder = (client: PoolClient, id: string) => Promise<void>;
 
 const photoParser = express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "8mb" });
@@ -287,8 +287,8 @@ export function mountDepositTransferRoutes(router: Router, db: Pool, timezone: s
     if (previous) {
       if (previous.created_by !== actor.id || previous.payload_hash !== hash) throw new HttpError(409, "提交标识已用于其他转单");
       await visibleOrder(c, actor, previous.source_order_id);
-      await visibleOrder(c, actor, previous.target_order_id);
-      return { id: previous.target_order_id, transferId: previous.id, replayed: true };
+      const previousTarget = await visibleOrder(c, actor, previous.target_order_id);
+      return { id: previous.target_order_id, orderRef: String(previousTarget.order_ref ?? ""), transferId: previous.id, replayed: true };
     }
     const orders = await lockOrders(c, actor, [id, ...(targetId ? [targetId] : []), ...(parentId ? [parentId] : [])]);
     const source = orders.get(id)!;
@@ -328,7 +328,7 @@ export function mountDepositTransferRoutes(router: Router, db: Pool, timezone: s
     await touch(c, id);
     await touch(c, target.order.id);
     await audit(c, req, "order_deposit_transfer", id, { transferId: transfer.id, targetId: target.order.id, parentId, reason, date, ...plan });
-    return { id: target.order.id, transferId: transfer.id, itemIds: created?.itemIds };
+    return { id: target.order.id, orderRef: target.order.order_ref, transferId: transfer.id, itemIds: created?.itemIds };
   }));
 
   router.post("/:id/deposit-transfers/:transferId/revoke", mutate(async (c, req) => {
