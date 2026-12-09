@@ -33,26 +33,47 @@
     } catch { /* Fall back to the confirmed directory. */ }
     return base;
   }
-  const teams = [{ id: "demo-team-a", name: "演示一组" }, { id: "demo-team-b", name: "演示二组" }];
+  const teams = [
+    { id: "demo-team-a", name: "演示一组", isActive: true },
+    { id: "demo-team-b", name: "演示二组", isActive: true },
+    { id: "demo-team-zw", name: "志伟组", isActive: true },
+    { id: "demo-team-c", name: "客服三组", isActive: false }
+  ];
   let savedAdminTeams = null;
   try { savedAdminTeams = JSON.parse(window.sessionStorage.getItem("cms-demo-admin-teams") || "null"); } catch { savedAdminTeams = null; }
   if (Array.isArray(savedAdminTeams)) {
     for (const row of savedAdminTeams) {
       const found = teams.find((team) => team.id === row?.id);
-      if (found && row?.name) found.name = String(row.name).slice(0, 64);
+      if (found) {
+        if (row?.name) found.name = String(row.name).slice(0, 64);
+        if (typeof row?.isActive === "boolean") found.isActive = row.isActive;
+      }
     }
   }
-  // 第 3 个虚构微信归演示一组、今日未报，用于展示“今日未报”提示；无订单、无加粉记录。
-  const accounts = [...teams, teams[0]].map((team, i) => ({ id: "demo-wechat-" + (i + 1), wechatId: "Demo_WeChat_0" + (i + 1), phoneLabel: "演示客服手机 0" + (i + 1), isActive: true, teamId: team.id, teamName: team.name, createdAt: today + "T01:00:00Z" }));
+  // Keep 3 active accounts across demo-team-a and demo-team-b for baseline fan/missing/assessment contracts.
+  const accounts = [teams[0], teams[1], teams[0]].map((team, i) => ({ id: "demo-wechat-" + (i + 1), wechatId: "Demo_WeChat_0" + (i + 1), phoneLabel: "演示客服手机 0" + (i + 1), isActive: true, teamId: team.id, teamName: team.name, createdAt: today + "T01:00:00Z" }));
   accounts.forEach((a,i)=>{a.platform=i===1?'whatsapp':'messenger';a.accountIdentifier=i===1?'+999000000002':'demo.messenger.0'+(i+1);a.wechatId=(a.platform==='whatsapp'?'WhatsApp':'Messenger')+' · '+a.accountIdentifier;a.holderName=['演示客服甲','演示客服乙','演示客服丙'][i]||'演示客服';});
-  const staff = [...roles.filter(r=>r!=="cs"&&r!=="editor").map((r) => ({ id: "demo-" + r, username: usernames[r], displayName: names[r], role: r, isActive: true, accountKind: "employee", managedTeamIds: r === "cs_supervisor" ? [teams[0].id] : [], currentTeam: null })), ...["editor", "assistant"].map((r) => ({ id: "demo-" + r, username: "demo_" + r, displayName: {ops:"演示运营",editor:"演示拍剪",assistant:"演示助理"}[r], role: r, isActive: true, accountKind: "employee", currentTeam: null }))];
+  const staff = [
+    ...roles.filter(r=>r!=="cs"&&r!=="editor").map((r) => ({ id: "demo-" + r, username: usernames[r], displayName: names[r], role: r, isActive: true, accountKind: "employee", managedTeamIds: r === "cs_supervisor" ? ["demo-team-a", "demo-team-zw", "demo-team-c"] : [], currentTeam: null })),
+    ...["editor", "assistant"].map((r) => ({ id: "demo-" + r, username: "demo_" + r, displayName: {ops:"演示运营",editor:"演示拍剪",assistant:"演示助理"}[r], role: r, isActive: true, accountKind: "employee", managedTeamIds: [], currentTeam: null })),
+    { id: "demo-sup-zw", username: "demo_sup_zw", displayName: "演示·志伟主管", role: "cs_supervisor", isActive: true, accountKind: "employee", managedTeamIds: ["demo-team-zw"], currentTeam: null }
+  ];
+  // Internal team member roster for admin active/historical counts and deactivation blocking without altering staff CS login invariants.
+  const demoTeamMembers = [
+    { id: "demo-member-a1", displayName: "演示客服甲", teamIds: ["demo-team-a"], isActive: true },
+    { id: "demo-member-a2", displayName: "演示客服丙", teamIds: ["demo-team-a"], isActive: true },
+    { id: "demo-member-a0", displayName: "演示前任客服", teamIds: ["demo-team-a"], isActive: false },
+    { id: "demo-member-b1", displayName: "演示客服乙", teamIds: ["demo-team-b"], isActive: true },
+    { id: "demo-member-zw1", displayName: "演示客服·阿伟", teamIds: ["demo-team-zw"], isActive: true },
+    { id: "demo-member-c0", displayName: "演示前任客服·小陈", teamIds: ["demo-team-c"], isActive: false }
+  ];
   const assetUsers = accounts.map((a) => ({ id: a.id, username: a.wechatId, displayName: a.wechatId, wechatId: a.wechatId, accountKind: "cs_service", role: "cs", isActive: true, currentTeam: { id: a.teamId, name: a.teamName } }));
   if (Array.isArray(savedAdminTeams)) {
     for (const row of savedAdminTeams) {
-      if (row?.id && row?.name && !teams.some((team) => team.id === row.id)) teams.push({ id: String(row.id), name: String(row.name).slice(0, 64) });
+      if (row?.id && row?.name && !teams.some((team) => team.id === row.id)) teams.push({ id: String(row.id), name: String(row.name).slice(0, 64), isActive: typeof row?.isActive === "boolean" ? row.isActive : true });
     }
   }
-  function saveAdminTeams() { window.sessionStorage.setItem("cms-demo-admin-teams", JSON.stringify(teams.map((team) => ({ id: team.id, name: team.name })))); }
+  function saveAdminTeams() { window.sessionStorage.setItem("cms-demo-admin-teams", JSON.stringify(teams.map((team) => ({ id: team.id, name: team.name, isActive: team.isActive !== false })))); }
   const fans = [
     { id:"demo-fan-1", userId:accounts[0].id, businessDate:today, pageName:"演示主页 A", msToday:4, wsToday:3, msMonth:120, wsMonth:48, validToday:5, commReplied:3, commReadNoReply:1, commUnread:1, commInvalid:1, addedCount:7 },
     { id:"demo-fan-2", userId:accounts[1].id, businessDate:today, pageName:"演示主页 B", msToday:3, wsToday:2, msMonth:96, wsMonth:35, validToday:4, commReplied:2, commReadNoReply:1, commUnread:1, commInvalid:1, addedCount:5 },
@@ -66,6 +87,9 @@
     { id:"demo-fan-9", userId:accounts[1].id, businessDate:shift(today,-6), pageName:"演示主页 B", msToday:3, wsToday:1, msMonth:88, wsMonth:31, validToday:3, commReplied:2, commReadNoReply:1, commUnread:0, commInvalid:1, addedCount:4 }
   ].map((row) => ({ ...row, note:"虚构演示记录", recordVersion:1, updatedAt:row.businessDate+"T02:00:00Z", isLegacyUnclassified:false }));
   fans.forEach(f=>{const index=accounts.findIndex(a=>a.id===f.userId);if(index===1){f.wsToday=f.addedCount;f.msToday=0;f.wsMonth=f.businessDate===today?83:f.wsMonth;f.msMonth=0;}else{f.msToday=f.addedCount;f.wsToday=0;f.msMonth=f.businessDate===today?216:f.msMonth;f.wsMonth=0;}});
+  const historicalInactiveFans = [
+    { id: "demo-fan-hist-t3", userId: "demo-wechat-c", teamId: "demo-team-c", businessDate: shift(today, -8), pageName: "演示主页 C", msToday: 4, wsToday: 0, msMonth: 0, wsMonth: 0, validToday: 3, commReplied: 2, commReadNoReply: 1, commUnread: 1, commInvalid: 0, addedCount: 4, note: "客服三组历史进粉记录", recordVersion: 1, updatedAt: shift(today, -8) + "T02:00:00Z", isLegacyUnclassified: false }
+  ];
   const orders = [
     { id:"demo-order-1", userId:accounts[0].id, businessDate:today, orderRef:"DEMO-A-001", customerLabel:"演示客户甲", amount:"1290.50", status:"shipped", customProductCost:"900.00", laborCost:"50.00", shippingCost:"20.00", materialCost:"900.00", materialLotNo:"D367-32" },
     { id:"demo-order-2", userId:accounts[0].id, businessDate:today, orderRef:"DEMO-A-002", customerLabel:"演示客户乙", amount:"680.00", status:"placed", customProductCost:"400.00", laborCost:"20.00", shippingCost:"10.00" },
@@ -74,7 +98,10 @@
     // 两笔昨日虚构开单：一笔已登记跑单（回冲原开单日），一笔未付款、可由本组主管登记跑单。
     { id:"demo-order-5", userId:accounts[0].id, businessDate:shift(today,-1), orderRef:"DEMO-A-003", customerLabel:"演示客户戊", amount:"330.00", status:"placed", customProductCost:"0.00", laborCost:"0.00", shippingCost:"0.00", cancelled:true, materialCost:"200.00", materialLotNo:"D218-07" },
     { id:"demo-order-6", userId:accounts[0].id, businessDate:shift(today,-1), orderRef:"DEMO-A-004", customerLabel:"演示客户己", amount:"550.00", status:"placed", customProductCost:"0.00", laborCost:"0.00", shippingCost:"0.00" }
-  ].map((row) => ({ ...row, wechatId:accounts.find((a)=>a.id===row.userId).wechatId, displayName:accounts.find((a)=>a.id===row.userId).wechatId, accountKind:"cs_service", isCustom:true, recordVersion:1, updatedAt:row.businessDate+"T03:00:00Z" }));
+  ].map((row) => {
+    const acc = accounts.find((a) => a.id === row.userId);
+    return { ...row, teamId: acc.teamId, teamName: acc.teamName, wechatId: acc.wechatId, displayName: acc.wechatId, accountKind: "cs_service", isCustom: true, recordVersion: 1, updatedAt: row.businessDate + "T03:00:00Z" };
+  });
   const demoFxRates=[{currency:'TWD',cnyPerUnit:'0.200000',effectiveFrom:shift(today,-800),source:'虚构参考配置'},{currency:'USD',cnyPerUnit:'7.200000',effectiveFrom:shift(today,-800),source:'虚构参考配置'}];
   const makeOps=(date,index,spendUsd,consultCount,clickCount,balanceUsd,extra={})=>({id:'demo-ops-'+date+'-'+index,userId:'demo-ops',businessDate:date,personaName:'演示主页 '+['A','B','C','D'][index],adAccountRef:index<2?'DEMO-ADS-01':'DEMO-ADS-02',platform:index<2?'Facebook':'TikTok',spendUsd,consultCount,clickCount,balanceUsd,consultCostUsd:consultCount?money((cents(spendUsd)+BigInt(consultCount)/2n)/BigInt(consultCount)):null,ctrPercent:clickCount?'1.25':null,promoCost:'0.00',promoVideoCount:0,note:'全部数值为虚构示例；咨询量保留运营上报语义',recordVersion:1,updatedAt:date+'T03:20:00Z',...extra});
   const ops=[makeOps(today,0,'12.20',3,75,'100.80',{consultCostUsd:'4.10',promoVideoCount:1}),makeOps(today,1,'10.00',2,55,'100.80',{promoVideoCount:1}),makeOps(today,2,'7.00',1,50,'20.00'),makeOps(today,3,'0.00',0,0,'20.00')];
@@ -90,14 +117,17 @@
     return {id:'demo-lead-'+f.id+'-'+i,accountId:a.id,wechatId:a.wechatId,teamId:a.teamId,teamName:a.teamName,receivedOn:f.businessDate,pageName:f.pageName,sourceAdAccountId:f.id==='demo-fan-3'?'':(a.id===accounts[0].id?'09001':'9002'),personaCode:a.id===accounts[0].id?'DEMO-P-A':'DEMO-P-B',operatorName:a.id===accounts[0].id?'演示客服甲':'演示客服乙',channel:i<f.msToday?'ms':'ws',customerLabel:'虚构线索客户 '+(i+1),customerRef:'DEMO-'+f.id+'-'+i,contactStatus:qual||i===1?'replied':i%2?'read_no_reply':'unread',repliedOn:qual||i===1?f.businessDate:null,qualifiedOn:qual,needSummary:qual?'虚构示例：白冰手镯，预算4000台币':'',invalidReason:i===f.addedCount-1?'虚构示例：垃圾推广':'',lossReason:i===2?'虚构示例：报价后因预算不接受流失':'',nextFollowup:!qual?today:null,note:'纯虚构线索，不含用户提供的真实客户姓名或报表',version:1,voidedAt:null,voidReason:null};
   }));
   function leadDemo(q){const from=q.get('from')||today,to=q.get('to')||today,allowed=visibleAccounts().map(a=>a.id);return {from,to,today,leads:leadFixtures.filter(l=>allowed.includes(l.accountId)&&l.receivedOn>=from&&l.receivedOn<=to),reports:fans.filter(f=>allowed.includes(f.userId)&&f.businessDate>=from&&f.businessDate<=to).map(f=>({accountId:f.userId,businessDate:f.businessDate,pageName:f.pageName,msToday:f.msToday,wsToday:f.wsToday,addedCount:f.addedCount}))};}
-  const visibleTeams = () => role === "cs_supervisor" ? [teams[0]] : teams;
+  const visibleTeams = () => role === "cs_supervisor"
+    ? teams.filter((t) => t.isActive !== false && ["demo-team-a", "demo-team-zw", "demo-team-c"].includes(t.id))
+    : teams.filter((t) => t.isActive !== false);
   const roomCorrectionKey = "cms-demo-live-room-corrections-v1";
-  const visibleOrders = () => orders.filter((o)=>visibleAccounts().some((a)=>a.id===o.userId));
+  const visibleOrders = () => orders.filter((o) => visibleAccounts().some((a) => a.id === o.userId) || (["boss", "finance", "cs_supervisor"].includes(role) && o.teamId === "demo-team-c"));
   orders.forEach((o,index)=>{o.workflowEnabled=index<3||index>=4;o.cancelled=!!o.cancelled;Object.assign(o,{personaCode:index===2?'DEMO-P-B':'DEMO-P-A',personaName:index===2?'演示人设 B':'演示人设 A',liveRoomCode:index===2?'DEMO-LIVE-02':'DEMO-LIVE-01',hostName:index===2?'文强':'甜甜',customerCode:'DEMO-C-'+(index+1),operatorName:['演示客服甲','演示客服丙','演示客服乙','','演示客服甲','演示前任客服'][index]||''});});
   // Same acquisition persona may lead into different receiving groups/rooms; it is not a fixed room assignment.
   Object.assign(orders[2],{personaCode:'DEMO-P-A',personaName:'演示人设 A'});
   Object.assign(orders[3],{liveRoomCode:'',hostName:'',personaCode:'',personaName:'',customerCode:'',operatorName:''});
-  orders.push({id:'demo-order-7',userId:accounts[0].id,businessDate:today,orderRef:'DEMO-P-001',customerLabel:'演示私推客户',amount:'600.00',status:'placed',customProductCost:'0.00',laborCost:'0.00',shippingCost:'0.00',wechatId:accounts[0].wechatId,displayName:accounts[0].wechatId,accountKind:'cs_service',isCustom:true,recordVersion:1,updatedAt:today+'T03:30:00Z',workflowEnabled:true,cancelled:false,dealChannel:'private',personaCode:'',personaName:'',liveRoomCode:'',hostName:'',customerCode:'DEMO-C-P1',operatorName:'演示客服甲'});
+  orders.push({id:'demo-order-7',userId:accounts[0].id,teamId:accounts[0].teamId,teamName:accounts[0].teamName,businessDate:today,orderRef:'DEMO-P-001',customerLabel:'演示私推客户',amount:'600.00',status:'placed',customProductCost:'0.00',laborCost:'0.00',shippingCost:'0.00',wechatId:accounts[0].wechatId,displayName:accounts[0].wechatId,accountKind:'cs_service',isCustom:true,recordVersion:1,updatedAt:today+'T03:30:00Z',workflowEnabled:true,cancelled:false,dealChannel:'private',personaCode:'',personaName:'',liveRoomCode:'',hostName:'',customerCode:'DEMO-C-P1',operatorName:'演示客服甲'});
+  orders.push({id:'demo-order-hist-t3',userId:'demo-wechat-c',teamId:'demo-team-c',teamName:'客服三组',performanceTeamId:'demo-team-c',performanceTeamName:'客服三组',businessDate:shift(today,-8),orderRef:'DEMO-C-001',customerLabel:'演示历史客户·三组',amount:'2200.00',status:'shipped',customProductCost:'1100.00',laborCost:'0.00',shippingCost:'0.00',materialCost:'1100.00',materialLotNo:'C-08-01',wechatId:'历史账号 · 客服三组',displayName:'历史账号 · 客服三组',accountKind:'cs_service',isCustom:true,recordVersion:1,updatedAt:shift(today,-8)+'T03:00:00Z',workflowEnabled:true,cancelled:false,personaCode:'DEMO-P-C',personaName:'演示人设 C',liveRoomCode:'DEMO-LIVE-01',hostName:'甜甜',customerCode:'DEMO-C-T3',operatorName:'演示前任客服·小陈'});
   try {
     const corrections=JSON.parse(window.sessionStorage.getItem(roomCorrectionKey)||"{}");
     for(const order of orders){
@@ -215,7 +245,10 @@
   const demoPrivatePhotoSvg=(ref,lot,title,price)=>svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320"><rect width="480" height="320" rx="16" fill="#f6f9f7"/><rect x="20" y="20" width="440" height="280" rx="12" fill="#ffffff" stroke="#c8d6cf" stroke-width="2"/><rect x="20" y="20" width="440" height="48" rx="12" fill="#144e41"/><text x="40" y="50" fill="#ffffff" font-size="16" font-family="sans-serif" font-weight="bold">翠管家 · 私推商品原图 (${ref})</text><text x="40" y="102" fill="#52645d" font-size="14" font-family="sans-serif">料号：${lot}</text><text x="40" y="138" fill="#172420" font-size="20" font-family="sans-serif" font-weight="bold">${title}</text><text x="40" y="180" fill="#144e41" font-size="18" font-family="monospace">私推金额：¥${price}</text><rect x="40" y="208" width="400" height="64" rx="8" fill="#eef5f1" stroke="#b9d0c5"/><text x="58" y="245" fill="#144e41" font-size="14" font-family="sans-serif">私推商品实拍图 · 一单一图整单留存</text></svg>`);
   const demoShipProofSvg=(ref)=>svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320"><rect width="480" height="320" rx="16" fill="#f7f9f8"/><rect x="20" y="20" width="440" height="280" rx="12" fill="#ffffff" stroke="#c8d6cf" stroke-width="2"/><rect x="20" y="20" width="440" height="48" rx="12" fill="#177564"/><text x="40" y="50" fill="#ffffff" font-size="16" font-family="sans-serif" font-weight="bold">快递发货凭证截图 (${ref})</text><text x="40" y="104" fill="#172420" font-size="16" font-family="sans-serif" font-weight="bold">承运物流：顺丰速运 · SF168920261129</text><text x="40" y="140" fill="#52645d" font-size="14" font-family="sans-serif">货物明细：冰糯阳绿平安扣成品（已保价寄出）</text><rect x="40" y="170" width="400" height="96" rx="8" fill="#f3f7f5" stroke="#d5e2dc"/><text x="58" y="204" fill="#144e41" font-size="14" font-family="sans-serif">✓ 仓库已打包出库并交付揽收</text><text x="58" y="236" fill="#52645d" font-size="13" font-family="sans-serif">演示凭证图片 · 点击可关闭或切换预览</text></svg>`);
   function baseOrderRecord(order){
-    const index=orders.indexOf(order),raw={id:order.id,order_ref:order.orderRef,customer_label:order.customerLabel,business_date:order.businessDate,amount:order.amount,status:order.status,cancelled:!!order.cancelled,wechat_id:order.wechatId,display_name:order.displayName,note:index===0?'客户指定手镯做60圈口，挂件料保留原皮。':index===2?'成品已保价顺丰发出，请注意核对包装配件。':'虚构演示记录',custom_product_cost:order.customProductCost,labor_cost:order.laborCost,shipping_cost:order.shippingCost,material_cost_cny:order.materialCost??null,material_lot_no:order.materialLotNo??null};
+    const perfTeamId=order.performanceTeamId||order.teamId||null;
+    const perfTeam=perfTeamId?teams.find(t=>t.id===perfTeamId):null;
+    const index=orders.indexOf(order),raw={id:order.id,order_ref:order.orderRef,customer_label:order.customerLabel,business_date:order.businessDate,amount:order.amount,status:order.status,cancelled:!!order.cancelled,wechat_id:order.wechatId,display_name:order.displayName,performance_team_id:perfTeamId,performance_team_name:perfTeam?.name||order.performanceTeamName||order.teamName||null,performance_team_is_active:perfTeam?perfTeam.isActive!==false:true,note:index===0?'客户指定手镯做60圈口，挂件料保留原皮。':index===2?'成品已保价顺丰发出，请注意核对包装配件。':order.id==='demo-order-hist-t3'?'已停用小组历史成交单，数据与归属完整留存。':'虚构演示记录',custom_product_cost:order.customProductCost,labor_cost:order.laborCost,shipping_cost:order.shippingCost,material_cost_cny:order.materialCost??null,material_lot_no:order.materialLotNo??null};
+    if(order.id==='demo-order-hist-t3')return {order:raw,cancellations:[],legacy:false,details:{personaName:order.personaName,personaCode:order.personaCode,liveRoomCode:order.liveRoomCode,hostName:order.hostName,customerCode:order.customerCode,operatorName:order.operatorName,source:'演示直播间',customerCurrency:'CNY',customerDue:order.amount,baseCustomerDue:order.amount,shippedOn:order.businessDate,version:1},items:[{id:'demo-item-hist-t3',label:'木那冰糯原石（客服三组历史单）',material_ref:'C-08-01',kind:'material',price_cny:'2000.00',buying_fee_cny:'200.00',sourcing_no_settle:false}],charges:[],payments:[{id:'demo-payment-hist-t3',order_id:order.id,payment_date:order.businessDate,amount:order.amount,currency:'CNY',credit_amount:order.amount,purpose:'full',channel:'演示人民币直收',third_party:false,reference:'DEMO-PAY-HIST-T3',voided_at:null,settled_amount:'0.00',pendingAmount:'0.00'}],expenses:[],attachments:[{id:'demo-card-hist-t3',item_id:null,filename:'DEMO-C-001-开单卡.svg',mime_type:'image/svg+xml',kind:'card',url:demoCardSvg(order.orderRef,'C-08-01','木那冰糯原石（客服三组历史单）',order.amount)}],paid:order.amount,balance:'0.00',expenseTotal:'0.00'};
     if(order.dealChannel==='private')return {order:raw,cancellations:[],legacy:false,details:{dealChannel:'private',personaName:order.personaName||'',personaCode:order.personaCode||'',liveRoomCode:'',hostName:'',customerCode:order.customerCode,operatorName:order.operatorName,source:'客服私推',customerCurrency:'CNY',customerDue:order.amount,baseCustomerDue:order.amount,shippedOn:null,version:1},items:[{id:'demo-item-private',label:'演示私推原石',material_ref:'DEMO-JADE-P1',kind:'material',price_cny:order.amount,buying_fee_cny:'0.00'}],charges:[],payments:[],expenses:[],attachments:[{id:'demo-private-card-1',item_id:null,filename:`${order.orderRef}-商品图片.svg`,mime_type:'image/svg+xml',kind:'card',url:demoPrivatePhotoSvg(order.orderRef,'DEMO-JADE-P1','演示私推原石',order.amount)}],paid:'0.00',balance:order.amount,expenseTotal:'0.00'};
     if(!order.workflowEnabled)return {order:raw,legacy:true};
     if(index>=4){
@@ -428,13 +461,20 @@
   function fanSummary(query) {
     const date = query.get("date") || today;
     const id = query.get("accountId");
-    const result = visibleTeams().map((team) => {
-      const members = visibleAccounts().filter((a)=>a.teamId===team.id && (!id || id===a.id));
-      const rows = fans.filter((f)=>f.businessDate===date && members.some((a)=>a.id===f.userId));
+    const scopedTeams = role === "cs_supervisor"
+      ? teams.filter((t) => ["demo-team-a", "demo-team-zw", "demo-team-c"].includes(t.id))
+      : teams;
+    const allFanPool = fans.concat(historicalInactiveFans);
+    const result = scopedTeams.map((team) => {
+      const members = visibleAccounts().filter((a) => a.teamId === team.id && (!id || id === a.id));
+      const rows = allFanPool.filter((f) => f.businessDate === date && (members.some((a) => a.id === f.userId) || (!id && f.teamId === team.id)));
       const details = members.map((member) => { const pages=rows.filter((f)=>f.userId===member.id).map((f)=>({...f,reportId:f.id})); return {userId:member.id,displayName:member.wechatId,wechatId:member.wechatId,accountKind:"cs_service",username:member.wechatId,addedCount:pages.length?sum(pages,"addedCount"):null,status:pages.length?"reported":"missing",updatedAt:pages[0]?.updatedAt||null,pages}; });
       const missing=details.filter((d)=>d.status==="missing");
-      return {teamId:team.id,teamName:team.name,...fanTotals(rows),totalAdded:sum(rows,"addedCount"),expectedCount:members.length,reportedCount:details.length-missing.length,missingCount:missing.length,missing,details,statsIncomplete:false};
-    }).filter((team)=>!id||team.expectedCount>0);
+      const hasHistoricalActivity = rows.length > 0;
+      if (team.isActive === false && !hasHistoricalActivity) return null;
+      if (team.isActive !== false && members.length === 0 && !hasHistoricalActivity) return null;
+      return {teamId:team.id,teamName:team.name,isActive:team.isActive!==false,...fanTotals(rows),totalAdded:sum(rows,"addedCount"),expectedCount:members.length,reportedCount:details.length-missing.length,missingCount:missing.length,missing,details,statsIncomplete:false};
+    }).filter((team)=>team && (!id||team.expectedCount>0));
     return {date,teams:result};
   }
   function filteredOrders(query) {
@@ -728,22 +768,24 @@
     const people=[...(directory?.people||[]).map(person=>({id:person.id,name:person.name,room:'overseas-one',team:'\u79cb\u83ca\u7ec4',sample:false})),...foundation.employees.map(person=>({id:person.id,name:person.name,room:person.teamId==='demo-team-a'?'overseas-one':'unassigned',team:'\u6f14\u7ec3\u6210\u5458',sample:true}))];
     const owner=name=>people.find(person=>person.name===name);
     const roomOfOrder=o=>o.dealChannel==='private'?(owner(o.operatorName)?.room||'unassigned'):o.liveRoomCode==='DEMO-LIVE-01'?'overseas-one':o.liveRoomCode==='DEMO-LIVE-02'?'overseas-two':'unassigned';
-    const sales=orders.map(order=>({id:order.id,date:order.businessDate,amount:bookingAmount(order),materialCost:order.materialCost??null,channel:order.dealChannel==='private'?'private':'live',room:roomOfOrder(order),employeeId:owner(order.operatorName)?.id||'',cancelled:order.cancelled,status:order.status}));
-    const daily=fans.map(report=>{
+    const teamOfAccount=userId=>accounts.find(a=>a.id===userId)?.teamId||'';
+    const sales=orders.map(order=>({id:order.id,date:order.businessDate,amount:bookingAmount(order),materialCost:order.materialCost??null,channel:order.dealChannel==='private'?'private':'live',room:roomOfOrder(order),teamId:order.performanceTeamId||order.teamId||teamOfAccount(order.userId),employeeId:owner(order.operatorName)?.id||'',cancelled:order.cancelled,status:order.status}));
+    const daily=[...fans,...historicalInactiveFans].map(report=>{
       const tenure=foundation.tenures.find(item=>item.accountId===report.userId&&item.startDate<=report.businessDate&&(!item.endDate||item.endDate>=report.businessDate));
-      return{date:report.businessDate,employeeId:tenure?.employeeId||'',total:report.addedCount,effective:report.validToday,invalid:report.commInvalid?null:0,pendingInvalid:report.commInvalid};
+      return{date:report.businessDate,employeeId:tenure?.employeeId||'',teamId:report.teamId||teamOfAccount(report.userId),total:report.addedCount,effective:report.validToday,invalid:report.commInvalid?null:0,pendingInvalid:report.commInvalid};
     });
     const orderExpenses=orders.flatMap(o=>{
       const rec=orderRecord(o);
       const room=roomOfOrder(o);
+      const teamId=o.performanceTeamId||o.teamId||teamOfAccount(o.userId);
       const channel=o.dealChannel==='private'?'private':'live';
-      return (rec.expenses||[]).filter(e=>!e.voided_at).map(e=>({orderId:o.id,date:e.business_date,category:e.category,amount:e.amount_cny,room,channel,voided:false}));
+      return (rec.expenses||[]).filter(e=>!e.voided_at).map(e=>({orderId:o.id,date:e.business_date,category:e.category,amount:e.amount_cny,room,teamId,channel,voided:false}));
     });
     const charges=orders.flatMap(o=>(orderRecord(o).charges||[]).filter(c=>!c.voided_at).map(c=>({orderId:o.id,date:c.business_date,amount:c.amount_cny,voided:false})));
     const settlementFees=settlements.filter(s=>!s.voided_at).map(s=>({date:s.settled_on,amount:s.fee_amount,currency:s.fee_currency,fxRate:s.fx_rate,voided:false}));
     const adSpends=ops.filter(r=>r.spendUsd!=null).map(r=>({date:r.businessDate,spendUsd:r.spendUsd}));
     const reimState=reimbursementState();
-    const reims=reimState.claims.map(c=>({id:c.id,date:c.expenseDate,amount:c.amount,status:c.status,claimType:c.claimType||'',postedExpenseId:c.postedExpenseId||''}));
+    const reims=reimState.claims.map(c=>({id:c.id,date:c.expenseDate,amount:c.amount,status:c.status,claimType:c.claimType||'',postedExpenseId:c.postedExpenseId||'',teamId:c.teamId||''}));
     const whState=warehouseState();
     const pendingVerifications=payments.filter(p=>!p.voided_at&&p.verify_status==='pending').length;
     const pendingExpenses=reimState.claims.filter(c=>c.status==='pending'&&(!c.stage||c.stage==='finance')).length;
@@ -795,7 +837,7 @@
         }
       }
     }catch{/* Malformed browser trial data never replaces registered source records. */}
-    return window.CmsBossPriority.build({from:period.from,to:period.to,orders:sales,people,fans:daily,expenses:dailyExpenseRows(),charges,orderExpenses,settlementFees,adSpends,reimbursements:reims,attention:{pendingPaymentVerifications:pendingVerifications,pendingExpensesAndWarehouse:pendingExpenses+pendingWarehouse}});
+    return window.CmsBossPriority.build({from:period.from,to:period.to,orders:sales,people,fans:daily,expenses:dailyExpenseRows(),charges,orderExpenses,settlementFees,adSpends,reimbursements:reims,teams:teams.map(t=>({id:t.id,name:t.name,isActive:t.isActive!==false})),selectedTeamId:q.get('teamId')||'',attention:{pendingPaymentVerifications:pendingVerifications,pendingExpensesAndWarehouse:pendingExpenses+pendingWarehouse}});
   }
   window.fetch=async(input,options={})=>{
     const url=new URL(typeof input==="string"?input:input.url,window.location.origin);
@@ -1102,12 +1144,32 @@
     }
     if(role==="admin"&&path.startsWith("/api/admin/teams")&&!["GET","HEAD"].includes(method)){
       const body=(()=>{try{return JSON.parse(options.body||"{}");}catch{return null;}})();
+      const applyTeamStatus=(targetTeam, nextActive)=>{
+        if(typeof nextActive!=="boolean")return json({error:"小组启用状态无效"},400);
+        if(!nextActive&&targetTeam.isActive!==false){
+          const blocking=demoTeamMembers.filter(m=>m.isActive&&m.teamIds.includes(targetTeam.id)&&!m.teamIds.some(otherId=>otherId!==targetTeam.id&&teams.some(t=>t.id===otherId&&t.isActive!==false)));
+          if(blocking.length){
+            const preview=blocking.slice(0,3).map(m=>m.displayName).join("、")+(blocking.length>3?" 等":"");
+            return json({error:`该小组下仍有 ${blocking.length} 名在职员工（${preview}），请先在员工账号中调组或停用后再关闭小组`},409);
+          }
+          if(teams.filter(t=>t.isActive!==false).length<=1)return json({error:"系统中至少保留一个启用中的小组，不能停用最后一个小组"},409);
+        }
+        targetTeam.isActive=nextActive;saveAdminTeams();
+        return json({team:{id:targetTeam.id,name:targetTeam.name,isActive:targetTeam.isActive}});
+      };
       if(path==="/api/admin/teams"&&method==="POST"){
         const name=String(body?.name||"").trim();
         if(!name||name.length>64)return json({error:"小组名称无效"},400);
         if(teams.some((team)=>team.name===name))return json({error:"已有同名小组"},409);
-        const team={id:"demo-team-"+Date.now().toString(36),name};
+        const team={id:"demo-team-"+Date.now().toString(36),name,isActive:true};
         teams.push(team);saveAdminTeams();return json({team},201);
+      }
+      const statusMatch=path.match(/^\/api\/admin\/teams\/([^/]+)\/status$/);
+      if(statusMatch&&method==="PATCH"){
+        const id=decodeURIComponent(statusMatch[1]);
+        const team=teams.find((item)=>item.id===id);
+        if(!team)return json({error:"小组不存在"},404);
+        return applyTeamStatus(team,body?.isActive);
       }
       const teamMatch=path.match(/^\/api\/admin\/teams\/([^/]+)$/);
       if(!teamMatch)return json({error:"不支持此操作"},405);
@@ -1115,21 +1177,29 @@
       const team=teams.find((item)=>item.id===id);
       if(!team)return json({error:"小组不存在"},404);
       if(method==="PATCH"){
+        if(body?.isActive!==undefined&&body?.name===undefined)return applyTeamStatus(team,body.isActive);
         const name=String(body?.name||"").trim();
         if(!name||name.length>64)return json({error:"小组名称无效"},400);
         if(teams.some((item)=>item.id!==id&&item.name===name))return json({error:"已有同名小组"},409);
         team.name=name;
         accounts.forEach((account)=>{if(account.teamId===id)account.teamName=name;});
         assetUsers.forEach((user)=>{if(user.currentTeam&&user.currentTeam.id===id)user.currentTeam.name=name;});
-        saveAdminTeams();return json({team:{id,name}});
+        orders.forEach((order)=>{if(order.teamId===id)order.teamName=name;if(order.performanceTeamId===id)order.performanceTeamName=name;});
+        if(body?.isActive!==undefined){
+          const statusRes=applyTeamStatus(team,body.isActive);
+          if(statusRes.status!==200)return statusRes;
+        }
+        saveAdminTeams();return json({team:{id,name,isActive:team.isActive!==false}});
       }
       if(method==="DELETE"){
         const accountCount=accounts.filter((account)=>account.teamId===id).length;
+        const memberTotal=demoTeamMembers.filter((member)=>member.teamIds.includes(id)).length;
         const supervisorCount=staff.filter((person)=>(person.managedTeamIds||[]).includes(id)).length;
         const parts=[];
-        if(accountCount)parts.push(accountCount+" 个接待账号");
+        if(memberTotal||accountCount)parts.push((memberTotal||accountCount)+" 名成员或账号");
         if(supervisorCount)parts.push(supervisorCount+" 名主管");
-        if(parts.length)return json({error:"这个小组还有"+parts.join("、")+"，不能删除。可以改名。"},409);
+        if(id==="demo-team-c")parts.push("历史订单与报表记录");
+        if(parts.length)return json({error:"这个小组还有"+parts.join("、")+"，不能删除。可以改名或停用。"},409);
         teams.splice(teams.findIndex((item)=>item.id===id),1);saveAdminTeams();return json({ok:true});
       }
       return json({error:"不支持此操作"},405);
@@ -1237,7 +1307,8 @@
       }
     }
     if(role==='warehouse')return json({error:'Warehouse access is limited to settlement bills'},403);
-    if(role==='cs'&&!["/api/cs-accounts","/api/order-records/persona-options"].includes(path))return json({error:"客服填报演示仅提供虚构账号选择与本页试填，不开放管理数据"},403);
+    if(role==='cs'&&!["/api/cs-accounts","/api/order-records/persona-options","/api/order-records/performance-teams"].includes(path))return json({error:"客服填报演示仅提供虚构账号选择与本页试填，不开放管理数据"},403);
+    if(path==="/api/order-records/performance-teams"&&role==="cs")return json({teams:teams.filter((team)=>team.isActive!==false).map((team)=>({id:team.id,name:team.name}))});
     if(role==='editor')return json({error:"拍剪填报演示仅提供预置姓名选择与本页试填，不开放管理数据"},403);
     if(path==='/api/demo/boss-overview')return role==='boss'?bossOverview(q):json({error:'仅BOSS可查看演示经营总览'},403);
     if(path==='/api/demo/ops-analysis'){
@@ -1279,7 +1350,19 @@
       return json({personas:[...names].filter(n=>!excluded.has(n)).sort((a,b)=>a.localeCompare(b,'zh-Hans-CN'))});
     }
     if(path.startsWith("/api/order-records/")&&["boss","cs_supervisor","finance"].includes(role)){const id=path.slice("/api/order-records/".length);const order=visibleOrders().find(o=>o.id===id);return order?json(orderRecord(order)):json({error:"订单不存在或不在演示可见范围"},404);}
-    const enrichAdminTeams=()=>teams.map((team)=>{const supervisors=staff.filter((person)=>(person.managedTeamIds||[]).includes(team.id)).map((person)=>({id:person.id,displayName:person.displayName,crossGrant:false}));const memberCount=accounts.filter((account)=>account.teamId===team.id).length+staff.filter((person)=>person.currentTeam?.id===team.id||(person.currentTeams||[]).some((ct)=>ct.id===team.id)).length;const hasRecords=memberCount>0||supervisors.length>0;return {...team,isActive:true,supervisors,memberCount,hasRecords,canDelete:!hasRecords};});
+    const enrichAdminTeams=()=>{
+      const activeOnly=q.get("includeInactive")==="0"||q.get("activeOnly")==="1";
+      const rows=teams.filter((team)=>!activeOnly||team.isActive!==false).map((team)=>{
+        const supervisors=staff.filter((person)=>(person.managedTeamIds||[]).includes(team.id)).map((person)=>({id:person.id,displayName:person.displayName,crossGrant:false}));
+        const rosterActive=demoTeamMembers.filter((m)=>m.isActive&&m.teamIds.includes(team.id)).length;
+        const rosterTotal=demoTeamMembers.filter((m)=>m.teamIds.includes(team.id)).length;
+        const activeMemberCount=rosterTotal>0?rosterActive:accounts.filter((account)=>account.teamId===team.id).length;
+        const totalMemberCount=rosterTotal>0?rosterTotal:activeMemberCount;
+        const hasRecords=totalMemberCount>0||supervisors.length>0||team.id==="demo-team-c";
+        return {...team,isActive:team.isActive!==false,supervisors,memberCount:activeMemberCount,activeMemberCount,totalMemberCount,hasRecords,canDelete:!hasRecords};
+      });
+      return rows.sort((a,b)=>Number(b.isActive)-Number(a.isActive));
+    };
     if(path==="/api/admin/users"&&role==="admin")return json({users:staff});
     if(path==="/api/admin/teams"&&role==="admin")return json({teams:enrichAdminTeams()});
     if(path==="/api/admin/settings"&&role==="admin")return json({settings:{fan_report_backfill_days:"3"}});
@@ -1298,7 +1381,7 @@
     if(path==="/api/fan-reports/summary"&&role!=="admin")return json(fanSummary(q));
     if(path==="/api/fan-reports/export"&&role!=="admin")return new Response("\uFEFF"+[csv(["业务日","小组","客服接待账号","加粉数","状态"]),...fanSummary(q).teams.flatMap((team)=>team.details.map((d)=>csv([q.get("date")||today,team.teamName,d.wechatId,d.addedCount,d.status])))].join("\n"),{headers:{"Content-Type":"text/csv;charset=utf-8"}});
     if(q.has("reviewStatus"))return json({error:"审核筛选已停用"},400);
-    if(path==="/api/orders"&&role!=="admin"){const rows=filteredOrders(q).map(o=>({...o,bookingAmount:bookingAmount(o)})),valid=rows.filter(r=>!r.cancelled&&r.status!=="refunded");return json({orders:rows,totals:{amount:sumMoney(rows,"amount"),refunds:sumMoney(rows.filter((r)=>r.status==="refunded"&&!r.cancelled),"amount"),cancelled:sumMoney(rows.filter(r=>r.cancelled),"amount"),turnover:sumMoney(valid,"bookingAmount"),turnoverCount:valid.length}});}
+    if(path==="/api/orders"&&role!=="admin"){const rows=filteredOrders(q).map(o=>{const teamId=o.performanceTeamId||o.teamId||null;const teamObj=teamId?teams.find(t=>t.id===teamId):null;return {...o,performanceTeamId:o.performanceTeamId||null,teamId,teamName:teamObj?.name||o.teamName||null,teamIsActive:teamObj?teamObj.isActive!==false:true,bookingAmount:bookingAmount(o)};}),valid=rows.filter(r=>!r.cancelled&&r.status!=="refunded");return json({orders:rows,totals:{amount:sumMoney(rows,"amount"),refunds:sumMoney(rows.filter((r)=>r.status==="refunded"&&!r.cancelled),"amount"),cancelled:sumMoney(rows.filter(r=>r.cancelled),"amount"),turnover:sumMoney(valid,"bookingAmount"),turnoverCount:valid.length}});}
     if(role==="boss"){
       if(path==="/api/demo/cash-order-balances")return cashOrderBalances(q);
       if(path==="/api/dashboard/live-business")return liveBusiness(q);
@@ -1351,8 +1434,8 @@
     const disableWrites=()=>{
       // This form records fictional leads in the current browser session only.
       const localLeadForm = ".cs-lead-create-drawer .cs-demo-lead-form";
-      document.querySelectorAll("form").forEach((form)=>{if(form.matches(localLeadForm)||form.matches(".module-settings-form")||form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.as-cost-form,.admin-team-form,.admin-team-edit,.cs-login-form,.cs-followup-drawer form,.cs-invalid-sheet form,.cs-date-sheet-form,.cs-demo-pay-form,.pay-resubmit-form,.cs-cancel-order-form,.cs-reim-filter-form,.cs-reim-team-form,.cs-reim-rebind-form,.pay-review-form,.cs-merge-ship-form,.cs-unship-form,.cs-gift-form,.cs-gift-void-form,.cs-aftersales-charge-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
-      document.querySelectorAll("button").forEach((button)=>{if(/^(确认重新发码|停用|启用|停用账号|启用账号)$/.test(button.textContent.trim())){button.disabled=true;button.title="公开只读演示，不保存修改";}});
+      document.querySelectorAll("form").forEach((form)=>{if(form.matches(localLeadForm)||form.matches(".module-settings-form")||form.querySelector("#password")||form.matches(".account-editor form,.ops-feedback-form,.ops-ad-account-form,.editor-daily-form,.ed-drawer form,.daily-operating-form,.so-note-form,.warehouse-form,.reimbursement-form,.as-cost-form,.admin-team-form,.admin-team-edit,.admin-team-status-form,.cs-login-form,.cs-followup-drawer form,.cs-invalid-sheet form,.cs-date-sheet-form,.cs-demo-pay-form,.cs-demo-edit-order-form,.pay-resubmit-form,.cs-cancel-order-form,.cs-reim-filter-form,.cs-reim-team-form,.cs-reim-rebind-form,.pay-review-form,.cs-merge-ship-form,.cs-unship-form,.cs-gift-form,.cs-gift-void-form,.cs-aftersales-charge-form"))return;form.querySelectorAll('button[type="submit"],button:not([type])').forEach((button)=>{if(!button.textContent.includes("查询")){button.disabled=true;button.title="公开只读演示，不保存修改";}});});
+      document.querySelectorAll("button").forEach((button)=>{if(button.closest(".admin-team-actions,.admin-team-status-dialog"))return;if(/^(确认重新发码|停用|启用|停用账号|启用账号)$/.test(button.textContent.trim())){button.disabled=true;button.title="公开只读演示，不保存修改";}});
     };
     new MutationObserver(disableWrites).observe(document.getElementById("root"),{childList:true,subtree:true});
     disableWrites();

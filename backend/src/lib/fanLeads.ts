@@ -10,7 +10,7 @@ export type InvalidReasonCode = '' | keyof typeof INVALID_REASON_PRESETS | 'cust
 export type InvalidReviewStatus = '' | 'pending' | 'approved' | 'rejected' | 'restored';
 
 export type Lead = {
-  id:string; accountId:string; wechatId:string; teamId:string; teamName:string;
+  id:string; accountId:string; wechatId:string; teamId:string; teamName:string; teamIsActive?:boolean;
   receivedOn:string; pageName:string; personaCode:string; operatorName:string; channel:'ms'|'ws';
   customerLabel:string; customerRef:string; contactStatus:'unread'|'read_no_reply'|'replied';
   repliedOn:string|null; qualifiedOn:string|null; needSummary:string; invalidReason:string; lossReason:string;

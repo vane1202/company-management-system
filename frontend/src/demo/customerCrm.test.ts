@@ -37,11 +37,11 @@ describe("客资标签与无效复核", () => {
   it("个人业绩按经办客服保留，私推只计料价，跑单回冲", () => {
     const seed = createSeed(today);
     const result = personalPerformance(seed, "demo-cs-a");
-    expect(centsToYuan(result.liveCents)).toBe("5478.00");
-    expect(result.liveCount).toBe(5);
+    expect(centsToYuan(result.liveCents)).toBe("7238.00");
+    expect(result.liveCount).toBe(6);
     expect(centsToYuan(result.privateCents)).toBe("600.00");
     expect(result.privateCount).toBe(1);
-    expect(centsToYuan(result.totalCents)).toBe("6078.00");
+    expect(centsToYuan(result.totalCents)).toBe("7838.00");
     const moved = { ...seed, customers: seed.customers.map(customer => customer.id === "sample-private" ? { ...customer, employeeId: "other", employeeName: "后来的客服" } : customer) };
     expect(personalPerformance(moved, "demo-cs-a").privateCount).toBe(1);
     expect(personalPerformance(moved, "other").privateCount).toBe(0);

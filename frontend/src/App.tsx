@@ -27,6 +27,7 @@ import { DashboardIcon } from "./DashboardIcon";
 import { IdentityName, useIdentityPrivacy } from "./IdentityName";
 import { InfoTip } from "./InfoTip";
 import { CsAccountsPage } from "./CsAccountsPage";
+import { buildPerformanceTeamOptions, formatTeamDisplayName } from "./teamLifecycle";
 import { fillEntries, fillEntryFromPath, canUseFillEntry } from "./fillEntries";
 import { type FormEvent, type ReactNode, lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { canQueryByDate, isIsoDate } from "./dates";
@@ -649,7 +650,7 @@ function FanSummaryPage({ today, onError, supervisor = false, onNavigate }: { to
       </div>}
       {!empty && teams.map((team) => (
         <div key={team.teamId} className="card">
-          <h3>{team.teamName}</h3>
+          <h3>{team.teamName}{team.isActive === false && <> <span className="admin-status-badge is-inactive">已停用</span></>}</h3>
           <div className="metrics">
             <div className="metric"><b>{team.totalAdded}</b><span>加粉总数</span></div>
             <div className="metric"><b>{team.validToday ?? "—"}</b><span>今日有效</span></div>
@@ -718,6 +719,9 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
   const [teamBusyId, setTeamBusyId] = useState("");
   const [teamRowError, setTeamRowError] = useState("");
   const [teamMessageId, setTeamMessageId] = useState("");
+  const [showInactiveTeams, setShowInactiveTeams] = useState(false);
+  const [teamStatusConfirm, setTeamStatusConfirm] = useState<Team | null>(null);
+  const [teamStatusError, setTeamStatusError] = useState("");
   const [userPending, setUserPending] = useState(false);
   const [userError, setUserError] = useState("");
   const [scopeUser, setScopeUser] = useState<AdminUser | null>(null);
@@ -756,6 +760,32 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
       [item.displayName, item.username, item.currentTeam?.name, ...(item.currentTeams ?? []).map(team => team.name), ...groups].join(" ").toLowerCase().includes(search.trim().toLowerCase());
   });
   const inactiveCount = users.filter((item) => !item.isActive).length;
+  const activeTeams = teams.filter((team) => team.isActive !== false);
+  const inactiveTeams = teams.filter((team) => team.isActive === false);
+  async function handleTeamStatusChange(team: Team, nextActive: boolean) {
+    if (teamBusyId) return;
+    setTeamBusyId(team.id);
+    setTeamRowError("");
+    setTeamMessageId("");
+    setTeamStatusError("");
+    try {
+      await api.setTeamStatus(team.id, nextActive);
+      setTeamStatusConfirm(null);
+      if (!nextActive) setShowInactiveTeams(true);
+      onError("");
+      toast.success(nextActive ? `已恢复启用小组「${team.name}」` : `已停用小组「${team.name}」`);
+      await refreshAfterSave();
+    } catch (err) {
+      if (nextActive) {
+        setTeamMessageId(team.id);
+        fail("恢复启用失败", err, setTeamRowError);
+      } else {
+        fail("停用小组失败", err, setTeamStatusError);
+      }
+    } finally {
+      setTeamBusyId("");
+    }
+  }
   const rolePills = Object.entries(roleLabel).filter(
     ([role]) => role !== "assistant" || users.some((item) => item.role === "assistant")
   );
@@ -863,11 +893,32 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
     <section className="admin-people">
       <nav className="admin-pills" aria-label="账号与小组">
         <button type="button" aria-pressed={tab === "users"} onClick={() => setTab("users")}>员工账号与权限 ({users.length})</button>
-        <button type="button" aria-pressed={tab === "teams"} onClick={() => setTab("teams")}>客服小组管理 ({teams.length})</button>
+        <button type="button" aria-pressed={tab === "teams"} onClick={() => setTab("teams")}>客服小组管理 ({activeTeams.length}{inactiveTeams.length ? ` / 停用 ${inactiveTeams.length}` : ""})</button>
       </nav>
       {tab === "teams" && <div className="card">
         <div className="commerce-line"><h2>小组</h2><button type="button" className="secondary" onClick={() => refresh().then(() => onError("")).catch((err) => onError(toErrorMessage(err)))}>刷新</button></div>
-        <button type="button" onClick={() => setCreate("team")}>＋ 新增小组</button>
+        <div className="admin-team-toolbar">
+          <button type="button" onClick={() => setCreate("team")}>＋ 新增小组</button>
+          {inactiveTeams.length > 0 && (
+            <button type="button" className="secondary" aria-expanded={showInactiveTeams} onClick={() => setShowInactiveTeams((v) => !v)}>
+              {showInactiveTeams ? `隐藏已停用小组 (${inactiveTeams.length})` : `显示已停用小组 (${inactiveTeams.length})`}
+            </button>
+          )}
+        </div>
+        {teamStatusConfirm && (
+          <AdminDialog title={`停用小组「${teamStatusConfirm.name}」`} busy={!!teamBusyId} close={() => { setTeamStatusConfirm(null); setTeamStatusError(""); }}>
+            <div className="admin-team-status-dialog">
+              <p>停用后新业务与日常看板将隐藏该小组，历史订单与统计数据不受影响，可随时恢复启用。</p>
+              {teamStatusError && <p className="action-error" role="alert">{teamStatusError}</p>}
+              <div className="actions">
+                <button type="button" className="danger admin-team-status-confirm-btn" disabled={!!teamBusyId} onClick={() => void handleTeamStatusChange(teamStatusConfirm, false)}>
+                  {teamBusyId === teamStatusConfirm.id ? "处理中…" : "确认停用"}
+                </button>
+                <button type="button" className="secondary" disabled={!!teamBusyId} onClick={() => { setTeamStatusConfirm(null); setTeamStatusError(""); }}>取消</button>
+              </div>
+            </div>
+          </AdminDialog>
+        )}
         {create === "team" && <AdminDialog title="新增小组" busy={teamPending} close={() => setCreate(null)}><form className="admin-team-form"
           onSubmit={async (event) => {
             event.preventDefault();
@@ -893,22 +944,32 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
           {teamError && <p className="action-error" role="alert">{teamError}</p>}
         </form></AdminDialog>}
         {loaded && !teams.length && <div className="empty-state"><strong>还没有小组</strong><p>先新增一个小组，再开通主管和登记微信。</p></div>}
-        <p className="notice">已有员工或业务记录的小组可以改名，不能删除。</p>
-        <ul className="admin-team-list">
-          {teams.map((team) => {
+        <p className="notice">已有员工或业务记录的小组可改名或停用，不能物理删除；停用前须先将仅归属该组的在职员工调组或停用。</p>
+        {(() => {
+          const renderTeamRow = (team: Team) => {
             const editing = editingTeamId === team.id;
             const busy = teamBusyId === team.id;
+            const isInactive = team.isActive === false;
             const supervisorNames = Array.isArray(team.supervisors)
               ? team.supervisors.map((supervisor) => supervisor.displayName).filter(Boolean)
               : users
                   .filter((person) => person.role === "cs_supervisor" && person.managedTeamIds?.includes(team.id))
                   .map((person) => person.displayName);
-            const memberCount = typeof team.memberCount === "number"
-              ? team.memberCount
-              : users.filter((person) => person.currentTeam?.id === team.id || person.currentTeams?.some((ct) => ct.id === team.id)).length;
-            const cannotDelete = team.canDelete === false || team.hasRecords === true || memberCount > 0 || supervisorNames.length > 0;
+            const fallbackActive = users.filter((person) => person.isActive && (person.currentTeam?.id === team.id || person.currentTeams?.some((ct) => ct.id === team.id))).length;
+            const activeCount = typeof team.activeMemberCount === "number"
+              ? team.activeMemberCount
+              : typeof team.memberCount === "number"
+                ? team.memberCount
+                : fallbackActive;
+            const totalCount = typeof team.totalMemberCount === "number"
+              ? Math.max(team.totalMemberCount, activeCount)
+              : activeCount;
+            const memberLabel = totalCount > activeCount
+              ? `在职 ${activeCount} 人 / 历史共 ${totalCount} 人`
+              : `在职 ${activeCount} 人`;
+            const cannotDelete = team.canDelete === false || team.hasRecords === true || activeCount > 0 || totalCount > 0 || supervisorNames.length > 0;
             return (
-              <li className="admin-team-row" key={team.id}>
+              <li className={`admin-team-row${isInactive ? " is-inactive" : ""}`} key={team.id}>
                 {editing ? (
                   <AdminDialog title="小组改名" busy={busy} close={() => setEditingTeamId("")}><form className="admin-team-edit" onSubmit={async (event) => {
                     event.preventDefault();
@@ -938,20 +999,32 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
                 ) : (
                   <div className="admin-team-card-body">
                     <div className="admin-team-info">
-                      <strong>{team.name}</strong>
+                      <div className="admin-team-title-row">
+                        <strong>{team.name}</strong>
+                        {isInactive && <span className="admin-status-badge is-inactive">已停用</span>}
+                      </div>
                       <div className="admin-team-meta">
                         {supervisorNames.length > 0 ? (
                           <span className="admin-team-pill">负责主管：{supervisorNames.join("、")}</span>
                         ) : (
                           <span className="admin-team-pill is-warning">待分配主管</span>
                         )}
-                        <span className="admin-team-pill is-count">成员 {memberCount} 人</span>
+                        <span className="admin-team-pill is-count">{memberLabel}</span>
                       </div>
                     </div>
                     <div className="admin-team-actions">
                       <button type="button" className="secondary" disabled={!!teamBusyId} onClick={() => { setEditingTeamId(team.id); setEditingTeamName(team.name); setTeamRowError(""); setTeamMessageId(""); }}>修改</button>
+                      {isInactive ? (
+                        <button type="button" className="secondary admin-team-status-btn is-enable" disabled={!!teamBusyId} onClick={() => void handleTeamStatusChange(team, true)}>
+                          {busy ? "处理中…" : "恢复启用"}
+                        </button>
+                      ) : (
+                        <button type="button" className="secondary admin-team-status-btn" disabled={!!teamBusyId} onClick={() => { setTeamStatusError(""); setTeamStatusConfirm(team); }}>
+                          停用
+                        </button>
+                      )}
                       {cannotDelete ? (
-                        <button type="button" className="secondary admin-delete-disabled" disabled title="该小组已有成员或业务记录，不能删除，可改名">已有成员不可删</button>
+                        <button type="button" className="secondary admin-delete-disabled" disabled title="该小组已有成员或业务记录，不能删除，可改名或停用">已有成员不可删</button>
                       ) : (
                         <button type="button" className="danger" disabled={!!teamBusyId} onClick={async () => {
                           if (teamBusyId) return;
@@ -974,8 +1047,23 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
                 {teamMessageId === team.id && teamRowError ? <p className="action-error" role="alert">{teamRowError}</p> : null}
               </li>
             );
-          })}
-        </ul>
+          };
+          return (
+            <>
+              <ul className="admin-team-list">
+                {activeTeams.map(renderTeamRow)}
+              </ul>
+              {showInactiveTeams && inactiveTeams.length > 0 && (
+                <section className="admin-inactive-section" aria-label="已停用小组">
+                  <h3 className="admin-inactive-title">已停用小组（{inactiveTeams.length}）</h3>
+                  <ul className="admin-team-list admin-inactive-list">
+                    {inactiveTeams.map(renderTeamRow)}
+                  </ul>
+                </section>
+              )}
+            </>
+          );
+        })()}
       </div>}
       {tab === "users" && <div className="card">
         <div className="commerce-line">
@@ -985,7 +1073,7 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
           </div>
           <button type="button" onClick={() => setCreate("user")}>＋ 开通员工账号</button>
         </div>
-        {scopeUser && <AdminDialog title="分配负责小组" busy={!!savingUser} close={() => setScopeUser(null)}><form className="review-card" onSubmit={async (e) => { e.preventDefault(); if (savingUser) return; const target = scopeUser; setSavingUser(target.id); try { await api.setSupervisorTeams(target.id, scopeIds); setScopeUser(null); onError(""); toast.success(`已保存 ${target.displayName} 的负责小组（${scopeIds.length} 个）`); await refreshAfterSave(); } catch (err) { fail(`${target.displayName} 负责小组未保存`, err); } finally { setSavingUser(""); } }}><h3>设置 {scopeUser.displayName} 的负责小组</h3><p className="notice">未勾选任何小组时，主管不能查看业务数据或登记客服接待账号。</p>{teams.map((team) => <label className="row" key={team.id}><input type="checkbox" checked={scopeIds.includes(team.id)} disabled={!!savingUser} onChange={(e) => setScopeIds(e.target.checked ? [...scopeIds,team.id] : scopeIds.filter((id) => id !== team.id))} />{team.name}</label>)}<div className="actions"><button disabled={!!savingUser}>{savingUser ? "保存中…" : "保存负责小组"}</button><button type="button" className="secondary" disabled={!!savingUser} onClick={() => setScopeUser(null)}>取消</button></div></form></AdminDialog>}
+        {scopeUser && <AdminDialog title="分配负责小组" busy={!!savingUser} close={() => setScopeUser(null)}><form className="review-card" onSubmit={async (e) => { e.preventDefault(); if (savingUser) return; const target = scopeUser; setSavingUser(target.id); try { await api.setSupervisorTeams(target.id, scopeIds); setScopeUser(null); onError(""); toast.success(`已保存 ${target.displayName} 的负责小组（${scopeIds.length} 个）`); await refreshAfterSave(); } catch (err) { fail(`${target.displayName} 负责小组未保存`, err); } finally { setSavingUser(""); } }}><h3>设置 {scopeUser.displayName} 的负责小组</h3><p className="notice">未勾选任何小组时，主管不能查看业务数据或登记客服接待账号。</p>{teams.filter((team) => team.isActive !== false || (scopeUser.managedTeamIds ?? []).includes(team.id)).map((team) => <label className="row" key={team.id}><input type="checkbox" checked={scopeIds.includes(team.id)} disabled={!!savingUser} onChange={(e) => setScopeIds(e.target.checked ? [...scopeIds,team.id] : scopeIds.filter((id) => id !== team.id))} />{formatTeamDisplayName(team.name, team.isActive)}</label>)}<div className="actions"><button disabled={!!savingUser}>{savingUser ? "保存中…" : "保存负责小组"}</button><button type="button" className="secondary" disabled={!!savingUser} onClick={() => setScopeUser(null)}>取消</button></div></form></AdminDialog>}
 
         {create === "user" && <AdminDialog title="开通员工账号" busy={userPending} close={() => setCreate(null)}><form
           onSubmit={async (event) => {
@@ -1027,7 +1115,7 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
           <div className="field-label">
             <span>所属/负责小组（可多选，不勾选则暂不分配）</span>
             <div className="actions" style={{ marginTop: 6, flexWrap: "wrap" }}>
-              {teams.map((team) => (
+              {activeTeams.map((team) => (
                 <label className="row" key={team.id} style={{ width: "auto", marginRight: 12 }}>
                   <input
                     type="checkbox"
@@ -1095,22 +1183,28 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
             <>
               <div className="field-label">
                 <span>所属小组（可多选，支持同时归属多个小组）</span>
-                {teams.map(team => (
-                  <label className="row" key={team.id}>
-                    <input
-                      type="checkbox"
-                      checked={editingUser.teamIds.includes(team.id)}
-                      disabled={!!savingUser}
-                      onChange={event => setEditingUser({
-                        ...editingUser,
-                        teamIds: event.target.checked
-                          ? [...editingUser.teamIds, team.id]
-                          : editingUser.teamIds.filter(id => id !== team.id)
-                      })}
-                    />
-                    {team.name}
-                  </label>
-                ))}
+                {buildPerformanceTeamOptions(
+                  activeTeams,
+                  null
+                ).length === 0 && !editingUser.initialTeamIds.length && <p className="notice">暂无启用中的小组</p>}
+                {teams
+                  .filter((team) => team.isActive !== false || editingUser.initialTeamIds.includes(team.id))
+                  .map((team) => (
+                    <label className="row" key={team.id}>
+                      <input
+                        type="checkbox"
+                        checked={editingUser.teamIds.includes(team.id)}
+                        disabled={!!savingUser}
+                        onChange={event => setEditingUser({
+                          ...editingUser,
+                          teamIds: event.target.checked
+                            ? [...editingUser.teamIds, team.id]
+                            : editingUser.teamIds.filter(id => id !== team.id)
+                        })}
+                      />
+                      {formatTeamDisplayName(team.name, team.isActive)}
+                    </label>
+                  ))}
               </div>
               {JSON.stringify([...new Set(editingUser.teamIds)].sort()) !== JSON.stringify(editingUser.initialTeamIds) && (
                 <label className="row field-label">{editingUser.teamIds.length ? "小组生效日期" : "移出小组生效日期"}<input type="date" required value={editingUser.effectiveDate} disabled={!!savingUser} onChange={event => setEditingUser({ ...editingUser, effectiveDate: event.target.value })} /></label>
@@ -1175,7 +1269,7 @@ function PeoplePage({ today, currentUserId, onError }: { today: string; currentU
                   <td data-label="姓名">{item.displayName}</td>
                   <td data-label="登录名" className="tabular-cell">{item.username}</td>
                   <td data-label="角色"><select aria-label={`${item.username}角色`} disabled={!!savingUser} value={pendingRoleChange?.user.id === item.id ? pendingRoleChange.toRole : item.role} onChange={(e) => { const nextRole = e.target.value as Role; if (nextRole !== item.role) setPendingRoleChange({ user: item, fromRole: item.role, toRole: nextRole }); }}>{Object.entries(roleLabel).filter(([key]) => key !== "assistant" || item.role === "assistant").map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></td>
-                  <td data-label="小组 / 管理范围">{item.role === "cs_supervisor" ? <div className="admin-scope-cell"><p>{(item.managedTeamIds ?? []).map((id) => teams.find((team) => team.id === id)?.name || id).join("、") || <span className="admin-warning-badge">待分配负责小组</span>}</p><button className="secondary" type="button" disabled={!!savingUser} onClick={() => openScopePanel(item)}>设置负责小组</button></div> : <div className="admin-scope-cell"><p>{(item.currentTeams?.length ? item.currentTeams.map((t) => t.name).join("、") : item.currentTeam?.name) || "未分配"}</p><button className="secondary" type="button" disabled={!!savingUser} onClick={() => openEditPanel(item)}>调整小组</button></div>}</td>
+                  <td data-label="小组 / 管理范围">{item.role === "cs_supervisor" ? <div className="admin-scope-cell"><p>{(item.managedTeamIds ?? []).map((id) => { const found = teams.find((team) => team.id === id); return found ? formatTeamDisplayName(found.name, found.isActive) : id; }).join("、") || <span className="admin-warning-badge">待分配负责小组</span>}</p><button className="secondary" type="button" disabled={!!savingUser} onClick={() => openScopePanel(item)}>设置负责小组</button></div> : <div className="admin-scope-cell"><p>{(item.currentTeams?.length ? item.currentTeams.map((t) => { const found = teams.find((team) => team.id === t.id); return formatTeamDisplayName(t.name, found?.isActive); }).join("、") : item.currentTeam?.name ? formatTeamDisplayName(item.currentTeam.name, teams.find((team) => team.id === item.currentTeam?.id)?.isActive) : "") || "未分配"}</p><button className="secondary" type="button" disabled={!!savingUser} onClick={() => openEditPanel(item)}>调整小组</button></div>}</td>
                   <td data-label="状态"><span className={item.isActive ? "admin-status-badge is-active" : "admin-status-badge is-inactive"}>{item.isActive ? "启用中" : "已停用"}</span></td>
                   <td data-label="操作"><div className="actions admin-row-actions">
                     <button className="secondary" type="button" disabled={!!savingUser} onClick={() => openEditPanel(item)}>修改信息</button>

@@ -31,9 +31,19 @@
     return out;
   }
 
-  function build({from,to,orders=[],people=[],fans=[],expenses=[],charges=[],orderExpenses=[],settlementFees=[],adSpends=[],reimbursements=[],payroll=null,attention=null,fxUsdRate=7.24}){
+  function build({from,to,orders=[],people=[],fans=[],expenses=[],charges=[],orderExpenses=[],settlementFees=[],adSpends=[],reimbursements=[],teams=[],selectedTeamId='',payroll=null,attention=null,fxUsdRate=7.24}){
     const inside=date=>date>=from&&date<=to;
     const trendFrom=from===to?shift(to,-6):from;
+    const rawOrders=orders,rawFans=fans,rawOrderExpenses=orderExpenses,rawCharges=charges,rawReimbursements=reimbursements;
+    const orderTeamById=new Map(rawOrders.map(o=>[o.id,o.teamId||'']));
+    const teamFilter=selectedTeamId||'';
+    if(teamFilter){
+      orders=rawOrders.filter(o=>o.teamId===teamFilter);
+      fans=rawFans.filter(f=>f.teamId===teamFilter);
+      orderExpenses=rawOrderExpenses.filter(e=>(e.teamId||orderTeamById.get(e.orderId))===teamFilter);
+      charges=rawCharges.filter(c=>orderTeamById.get(c.orderId)===teamFilter);
+      reimbursements=rawReimbursements.filter(r=>r.teamId===teamFilter);
+    }
     const validWindow=orders.filter(row=>row.date>=trendFrom&&row.date<=to&&!row.cancelled&&row.status!=='refunded');
     const valid=validWindow.filter(row=>inside(row.date));
     const amount=rows=>rows.reduce((n,row)=>n+cents(row.amount),0n);
@@ -104,6 +114,48 @@
     const hasEffective=periodFans.some(f=>f.effective!=null);
     const effectiveFansCount=periodFans.reduce((s,f)=>s+(f.effective||0),0);
     const costPerEffectiveFanCny=hasEffective&&effectiveFansCount>0?money(adSpendCnyCents/BigInt(effectiveFansCount)):null;
+
+    // Comparative team breakdown across ALL teams for the selected period
+    const rawOrderMatMap=new Map();
+    for(const exp of rawOrderExpenses){
+      if(!exp||exp.voided||!MATERIAL_CATEGORIES.has(exp.category))continue;
+      rawOrderMatMap.set(exp.orderId,(rawOrderMatMap.get(exp.orderId)||0n)+cents(exp.amount));
+    }
+    const rawValidOrderIds=new Set(rawOrders.filter(r=>!r.cancelled&&r.status!=='refunded').map(r=>r.id));
+    const teamBreakdown=teams.map(team=>{
+      const tValid=rawOrders.filter(o=>inside(o.date)&&!o.cancelled&&o.status!=='refunded'&&o.teamId===team.id);
+      let liveCents=0n,privateCents=0n,matCents=0n;
+      for(const o of tValid){
+        const amt=cents(o.amount);
+        if(o.channel==='private')privateCents+=amt;
+        else liveCents+=amt;
+        if(o.materialCost!=null&&o.materialCost!=='')matCents+=cents(o.materialCost);
+        else matCents+=rawOrderMatMap.get(o.id)||0n;
+      }
+      const afterSaleCents=rawOrderExpenses
+        .filter(e=>e&&!e.voided&&!MATERIAL_CATEGORIES.has(e.category)&&inside(e.date)&&(!e.orderId||rawValidOrderIds.has(e.orderId))&&(e.teamId||orderTeamById.get(e.orderId))===team.id)
+        .reduce((s,e)=>s+cents(e.amount),0n);
+      const reimCents=rawReimbursements
+        .filter(r=>r&&r.status==='approved'&&!r.postedExpenseId&&r.claimType!=='gift_purchase'&&inside(r.date)&&r.teamId===team.id)
+        .reduce((s,r)=>s+cents(r.amount),0n);
+      const fansCount=rawFans.filter(f=>inside(f.date)&&f.teamId===team.id).reduce((s,f)=>s+(f.total||0),0);
+      const turnoverCents=liveCents+privateCents;
+      const spendCents=matCents+afterSaleCents+reimCents;
+      const gpCents=turnoverCents-spendCents;
+      return{
+        id:team.id,
+        name:team.name,
+        isActive:team.isActive!==false,
+        orderCount:tValid.length,
+        liveTurnover:money(liveCents),
+        privateTurnover:money(privateCents),
+        turnover:money(turnoverCents),
+        fans:fansCount,
+        spendCny:money(spendCents),
+        grossProfit:money(gpCents),
+        _keep:team.isActive!==false||tValid.length>0||fansCount>0||spendCents>0n
+      };
+    }).filter(row=>row._keep).map(({_keep,...row})=>row);
 
     // Channel profits
     const orderById=new Map(valid.map(o=>[o.id,o]));
@@ -187,6 +239,8 @@
     return {
       version:'boss-priority/v1',
       period:{from,to},
+      teams:teams.map(t=>({id:t.id,name:t.name,isActive:t.isActive!==false})),
+      teamBreakdown,
       performance:{...perfStats,afterSales:money(afterSalesCents),avgOrder:money(avgOrderCents)},
       grossProfit:{
         amount:money(grossProfitCents),

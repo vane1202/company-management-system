@@ -345,16 +345,27 @@ export function createOrderRecordsRouter(db: Pool, config: AppConfig) {
     const materialLotNo=textField(b.materialLotNo??"","料号",64,false);
     const projectLine=textField(b.projectLine??"","项目线",64,false);
     const cur=currency(b.customerCurrency),body={reason:textField(b.reason,"修改原因",500),businessDate:dateField(b.businessDate,config.businessTimezone),orderRef:String(order.order_ref),customerLabel:textField(b.customerLabel,"客户称呼",64),personaName:textField(b.personaName,"人设",128,dealChannel!=="private"),...orderIdentity(b),operatorName:textField(b.operatorName,"经办客服"),dealChannel,projectLine,materialCostCny,materialLotNo,source:textField(b.source??"","来源",128,false),note:textField(b.note??"","备注",500,false),customerCurrency:cur,customerDue:cur==="CNY"?total:amount(b.customerDue,"客户约定总应收",true),items};
+    let nextPerformanceTeamId = order.performance_team_id ? String(order.performance_team_id) : null;
+    if (b.performanceTeamId !== undefined && b.performanceTeamId !== null && String(b.performanceTeamId).trim() !== "") {
+      const requestedTeamId = uuid(b.performanceTeamId);
+      if (requestedTeamId !== nextPerformanceTeamId) {
+        const selectable = await orderTeams(c, String(order.user_id), body.businessDate, true);
+        if (!selectable.some((team) => String(team.id) === requestedTeamId)) {
+          throw new HttpError(400, "所选业绩归属小组已停用或不在本人所属小组范围内");
+        }
+        nextPerformanceTeamId = requestedTeamId;
+      }
+    }
     if(cur!==details.customer_currency&&(await c.query("SELECT 1 FROM customer_payments WHERE order_id=$1",[id])).rowCount)throw new HttpError(409,"已有付款记录（包括作废记录），不能变更约定币种，请保留原币种核对更正");
     const beforeItems=(await c.query("SELECT id,label,material_ref,kind,price_cny,buying_fee_cny,sourcing_no_settle FROM order_items WHERE order_id=$1 ORDER BY id",[id])).rows;
     // Removed item links retain the original order-level photo; never delete originals.
     await c.query("UPDATE order_attachments SET item_id=NULL WHERE order_id=$1",[id]);await c.query("DELETE FROM order_items WHERE order_id=$1",[id]);
     const itemIds:string[]=[];
     for(const i of items){const ins=(await c.query("INSERT INTO order_items(order_id,label,material_ref,kind,price_cny,buying_fee_cny,sourcing_no_settle) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",[id,i.label,i.materialRef,i.kind,i.priceCny,i.buyingFeeCny,i.sourcingNoSettle])).rows[0];itemIds.push(ins.id);}
-    await c.query("UPDATE orders SET business_date=$2,customer_label=$3,amount=$4,note=$5,material_cost_cny=$6,material_lot_no=$7 WHERE id=$1",[id,body.businessDate,body.customerLabel,total,body.note,body.materialCostCny,body.materialLotNo]);
+    await c.query("UPDATE orders SET business_date=$2,customer_label=$3,amount=$4,note=$5,material_cost_cny=$6,material_lot_no=$7,performance_team_id=$8 WHERE id=$1",[id,body.businessDate,body.customerLabel,total,body.note,body.materialCostCny,body.materialLotNo,nextPerformanceTeamId]);
     await c.query("UPDATE order_details SET persona_name=$2,operator_name=$3,source=$4,customer_currency=$5,customer_due=$6,deal_channel=$7,project_line=$8 WHERE order_id=$1",[id,body.personaName,body.operatorName,body.source,cur,body.customerDue,body.dealChannel,body.projectLine]);await touch(c,id);
     await c.query("UPDATE order_details SET persona_code=$2,live_room_code=$3,host_name=$4,customer_code=$5 WHERE order_id=$1",[id,body.personaCode,body.liveRoomCode,body.hostName,body.customerCode]);
-    await writeAudit(c,{actorId:req.actor!.id,action:"order_record_correct",entityType:"order",entityId:id,before:{order,details,items:beforeItems},after:body,ip:req.ip});return {id,itemIds};
+    await writeAudit(c,{actorId:req.actor!.id,action:"order_record_correct",entityType:"order",entityId:id,before:{order,details,items:beforeItems},after:{...body,performanceTeamId:nextPerformanceTeamId},ip:req.ip});return {id,itemIds};
   }));
   router.post("/:id/payments",mutate(async(c,req)=>{
     const b=req.body??{},id=uuid(req.params.id),{details,order}=await writeOrder(c,req.actor!,id);

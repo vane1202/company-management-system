@@ -66,6 +66,7 @@ export default function BossEstimateBoard({
     }
   });
   const [custom, setCustom] = useState<{ from: string; to: string }>();
+  const [selectedTeamId, setSelectedTeamId] = useState("");
   const [live, setLive] = useState<LiveBusinessData | null>(null);
   const [finance, setFinance] = useState<FinanceData | null>(null);
   const [cashOrders, setCashOrders] = useState<CashOrderBalances>();
@@ -114,7 +115,7 @@ export default function BossEstimateBoard({
     }
   }
 
-  async function load(next = preset) {
+  async function load(next = preset, nextTeamId = selectedTeamId) {
     const ticket = gate.next();
     checked.current = Date.now();
     setLoading(true);
@@ -151,7 +152,9 @@ export default function BossEstimateBoard({
       setCashLoading(false);
     });
 
-    const priorityFetch = fetch(bossPriorityApi + "?" + new URLSearchParams({ from: range.from, to: range.to }), {
+    const priorityParams = new URLSearchParams({ from: range.from, to: range.to });
+    if (nextTeamId) priorityParams.set("teamId", nextTeamId);
+    const priorityFetch = fetch(bossPriorityApi + "?" + priorityParams.toString(), {
       cache: "no-store",
       credentials: "include"
     }).then(async (r) => {
@@ -203,12 +206,12 @@ export default function BossEstimateBoard({
   }, [live, legacy, priorityData, revision, fxClient]);
 
   useEffect(() => {
-    void load(preset);
+    void load(preset, selectedTeamId);
     const timer = window.setInterval(() => {
-      if (!document.hidden) void load(preset);
+      if (!document.hidden) void load(preset, selectedTeamId);
     }, FX_REFRESH_MS);
     const resume = () => {
-      if (!document.hidden && Date.now() - checked.current >= FX_REFRESH_MS) void load(preset);
+      if (!document.hidden && Date.now() - checked.current >= FX_REFRESH_MS) void load(preset, selectedTeamId);
     };
     document.addEventListener("visibilitychange", resume);
     return () => {
@@ -216,7 +219,7 @@ export default function BossEstimateBoard({
       document.removeEventListener("visibilitychange", resume);
       gate.next();
     };
-  }, [preset, custom?.from, custom?.to]);
+  }, [preset, custom?.from, custom?.to, selectedTeamId]);
 
   const pendingVerificationCount =
     priorityData?.attention?.pendingPaymentVerifications ??
@@ -229,6 +232,10 @@ export default function BossEstimateBoard({
   const positiveItems = structure?.items.filter((item) => Number(item.amount) > 0) ?? [];
   const barTotal = positiveItems.reduce((sum, item) => sum + Math.max(0, Number(item.amount)), 0);
   const channelProfits = priorityData?.channelProfits ?? [];
+  const activeBossTeams = (priorityData?.teams ?? []).filter((t) => t.isActive);
+  const selectedTeamName = activeBossTeams.find((t) => t.id === selectedTeamId)?.name ?? "";
+  const teamBreakdown = priorityData?.teamBreakdown ?? [];
+  const scopeLabel = selectedTeamName || "全公司";
 
   return (
     <section className="be-board" aria-label="经营总览" aria-busy={loading}>
@@ -250,10 +257,32 @@ export default function BossEstimateBoard({
         custom={custom}
         onPreset={pickPreset}
         onCustom={(next) => setCustom(next)}
-        caption={view ? `全公司 · ${view.period.from} 至 ${view.period.to} · 今日未结束` : `全公司 · ${period.from} 至 ${period.to}`}
+        caption={view ? `${scopeLabel} · ${view.period.from} 至 ${view.period.to} · 今日未结束` : `${scopeLabel} · ${period.from} 至 ${period.to}`}
         actions={<button type="button" className="secondary" onClick={() => load()}>刷新</button>}
         ariaLabel="经营总览日期筛选"
       />
+
+      {activeBossTeams.length > 1 && (
+        <div className="be-team-bar" role="group" aria-label="按客服小组筛选">
+          <span className="be-team-bar-label">客服小组</span>
+          <div className="be-team-pills">
+            <button type="button" className="secondary" aria-pressed={!selectedTeamId} onClick={() => setSelectedTeamId("")}>
+              全部小组
+            </button>
+            {activeBossTeams.map((team) => (
+              <button
+                type="button"
+                key={team.id}
+                className="secondary"
+                aria-pressed={selectedTeamId === team.id}
+                onClick={() => setSelectedTeamId(team.id)}
+              >
+                {team.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {hasAttention && (
         <section className="bh-attention" aria-label="经营待关注">
@@ -384,6 +413,50 @@ export default function BossEstimateBoard({
       )}
 
       {liveFailed && <p className="notice">开单、收款和售后费用暂不可用。</p>}
+
+      {teamBreakdown.length > 0 && (
+        <section className="bp-channel-card be-team-breakdown-card" aria-label="各客服小组经营对比">
+          <header>
+            <h2>
+              各客服小组经营对比
+              <InfoTip
+                label="小组汇总口径"
+                text="「全部小组」汇总计入已停用小组在所选时间段内的历史成交、进粉、成本与毛利；明细表中若已停用小组在当前所选时间段内成交、花费、进粉全为 0 则自动隐藏。"
+              />
+            </h2>
+            <span className="be-team-breakdown-note">「全部小组」含已停用小组历史数据；当期全为 0 自动隐藏</span>
+          </header>
+          <div className="bp-channel-table-wrap">
+            <table className="bp-channel-table be-team-table">
+              <thead>
+                <tr>
+                  <th>客服小组</th>
+                  <th>有效单数</th>
+                  <th>进粉数</th>
+                  <th>有效业绩</th>
+                  <th>料本+售后+报销</th>
+                  <th>小组毛利</th>
+                </tr>
+              </thead>
+              <tbody>
+                {teamBreakdown.map((row) => (
+                  <tr key={row.id}>
+                    <td>
+                      <strong>{row.name}</strong>
+                      {!row.isActive && <span className="admin-status-badge is-inactive be-team-inactive-badge">已停用</span>}
+                    </td>
+                    <td>{row.orderCount}</td>
+                    <td>{row.fans}</td>
+                    <td>{moneyText(row.turnover)}</td>
+                    <td>{moneyText(row.spendCny)}</td>
+                    <td className={Number(row.grossProfit) < 0 ? "is-neg" : "is-pos"}>{moneyText(row.grossProfit)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <div className="bp-bottom-grid">
         <BossHomeTrend today={today} from={period.from} to={period.to} tick={trendTick} live={live} priorityData={priorityData} />

@@ -28,6 +28,7 @@ import {
 } from "./customerCrm";
 import type { FillAccount } from "./serviceDirectory";
 import { readShippingEntry } from "./shippingProofStore";
+import { buildPerformanceTeamOptions, formatTeamDisplayName, type BasicTeam } from "../teamLifecycle";
 
 async function fileToDataUrl(file: File): Promise<string> {
   const upload = await compressImage(file);
@@ -52,6 +53,7 @@ export default function DemoOrderDetail({
   actor,
   dispatch,
   account,
+  activeTeams = [],
   backLabel = "返回个人业绩",
   onBack,
   onOpenCustomer,
@@ -66,6 +68,7 @@ export default function DemoOrderDetail({
   actor: CrmActor;
   dispatch: (action: CrmAction) => void;
   account?: FillAccount;
+  activeTeams?: BasicTeam[];
   backLabel?: string;
   onBack: () => void;
   onOpenCustomer?: (customerId: string) => void;
@@ -77,6 +80,12 @@ export default function DemoOrderDetail({
   const [cardZoom, setCardZoom] = useState(-1);
   const [payZoom, setPayZoom] = useState("");
   const [formError, setFormError] = useState("");
+  const [editingOrder, setEditingOrder] = useState(false);
+  const [editTeamId, setEditTeamId] = useState(order.performanceTeamId ?? "");
+  const [editPrice, setEditPrice] = useState(() => order.items?.[0]?.priceCny ?? centsToYuan(order.materialCents));
+  const [editFee, setEditFee] = useState(() => order.items?.[0]?.buyingFeeCny ?? centsToYuan(order.channel === "private" ? 0 : order.feeCents));
+  const [editNote, setEditNote] = useState(order.note ?? "");
+  const [editReason, setEditReason] = useState("");
   const [payForm, setPayForm] = useState({
     date: today,
     amount: "",
@@ -122,6 +131,11 @@ export default function DemoOrderDetail({
   const hasActiveReceipt = (order.receipts ?? []).some(r => !r.voidedAt && r.verifyStatus !== "rejected");
   const canMarkCancel = !order.cancelled && !hasActiveReceipt && !funds.carried;
   const canUndoCancel = Boolean(order.cancelled && !order.replacedById && !order.depositTransferOutId);
+  const canEditOrder = !order.cancelled && !effectiveShippedOn && !hasActiveReceipt && !funds.carried;
+  const teamSelectOptions = buildPerformanceTeamOptions(
+    activeTeams,
+    order.performanceTeamId ? { id: order.performanceTeamId, name: order.performanceTeamName, isActive: order.performanceTeamIsActive } : null
+  );
   const customerName = customer?.name || "客户";
 
   const itemsList =
@@ -257,6 +271,7 @@ export default function DemoOrderDetail({
         <h2>{order.legacy ? "历史订单" : "订单详情"}</h2>
         <p className="cs-od-sub">
           {customerName} · {order.id}
+          {order.performanceTeamName ? ` · 业绩归属 ${formatTeamDisplayName(order.performanceTeamName, order.performanceTeamIsActive)}` : ""}
         </p>
       </div>
     </>
@@ -402,8 +417,94 @@ export default function DemoOrderDetail({
         <section className="card">
           <div className="commerce-line">
             <h2>{detailPhotoCopy.sectionTitle}</h2>
-            <span className="cs-od-channel-chip">{detailPhotoCopy.isPrivate ? "客服私推" : "直播间开单"}</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              {order.performanceTeamName && (
+                <span className="cs-od-channel-chip">
+                  {order.performanceTeamName}
+                  {order.performanceTeamIsActive === false ? " · 已停用" : ""}
+                </span>
+              )}
+              <span className="cs-od-channel-chip">{detailPhotoCopy.isPrivate ? "客服私推" : "直播间开单"}</span>
+              {canEditOrder && (
+                <button
+                  type="button"
+                  className="secondary cs-od-edit-btn"
+                  onClick={() => {
+                    setEditTeamId(order.performanceTeamId ?? teamSelectOptions[0]?.id ?? "");
+                    setEditPrice(order.items?.[0]?.priceCny ?? centsToYuan(order.materialCents));
+                    setEditFee(order.items?.[0]?.buyingFeeCny ?? centsToYuan(order.channel === "private" ? 0 : order.feeCents));
+                    setEditNote(order.note ?? "");
+                    setEditReason("");
+                    setFormError("");
+                    setEditingOrder((v) => !v);
+                  }}
+                >
+                  {editingOrder ? "收起修改" : "更正成交"}
+                </button>
+              )}
+            </div>
           </div>
+          {editingOrder && canEditOrder && (
+            <form
+              className="cs-demo-edit-order-form"
+              style={{ marginBottom: 14, padding: 14, borderRadius: 12, border: "1px solid var(--line)", background: "#f7faf8", display: "grid", gap: 10 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                try {
+                  if (!editReason.trim()) throw Error("请填写修改原因");
+                  const chosenTeam = teamSelectOptions.find((t) => t.id === editTeamId);
+                  dispatch({
+                    type: "editOrder",
+                    actor,
+                    orderId: order.id,
+                    performanceTeamId: chosenTeam?.id ?? order.performanceTeamId,
+                    performanceTeamName: chosenTeam?.name ?? order.performanceTeamName,
+                    performanceTeamIsActive: chosenTeam ? chosenTeam.isActive : order.performanceTeamIsActive,
+                    priceCny: editPrice,
+                    buyingFeeCny: order.channel === "private" ? "0.00" : editFee,
+                    note: editNote,
+                    reason: editReason.trim(),
+                  });
+                  setEditingOrder(false);
+                  setFormError("");
+                  onMessage("已更正成交信息（演示暂存）。");
+                  toast.success("已更正成交信息");
+                } catch (cause) {
+                  setFormError(toErrorMessage(cause));
+                }
+              }}
+            >
+              <div className="grid two">
+                {teamSelectOptions.length > 0 && (
+                  <Field label="业绩归属小组">
+                    <select aria-label="业绩归属小组" value={editTeamId} onChange={(e) => setEditTeamId(e.target.value)}>
+                      {teamSelectOptions.map((t) => (
+                        <option key={t.id} value={t.id}>{t.label}</option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <Field label="开单价 (¥)">
+                  <input required inputMode="decimal" aria-label="开单价" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} />
+                </Field>
+                {order.channel !== "private" && (
+                  <Field label="代购费 (¥)">
+                    <input required inputMode="decimal" aria-label="代购费" value={editFee} onChange={(e) => setEditFee(e.target.value)} />
+                  </Field>
+                )}
+                <Field label="备注">
+                  <input maxLength={500} aria-label="备注" value={editNote} onChange={(e) => setEditNote(e.target.value)} />
+                </Field>
+                <Field label="修改原因">
+                  <input required maxLength={500} placeholder="例如：补充料号或调整金额" aria-label="修改原因" value={editReason} onChange={(e) => setEditReason(e.target.value)} />
+                </Field>
+              </div>
+              <div className="actions">
+                <button type="submit">保存成交更正</button>
+                <button type="button" className="secondary" onClick={() => setEditingOrder(false)}>取消</button>
+              </div>
+            </form>
+          )}
           <div className="commerce-list order-items-list">
             {itemsList.map((item, idx) => (
               <article key={idx} className="commerce-record order-item-card">

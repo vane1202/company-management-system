@@ -6,6 +6,8 @@ import { HttpError } from "../types.js";
 import { addDays, businessToday, isIsoDate, resolvePeriod } from "../lib/dates.js";
 import { centsToMoney, moneyToCents } from "../lib/money.js";
 import { bookingCancelledSql, depositCreditAtSql, depositPerformanceEventsSql, transferredAtSql } from "../lib/orderPerformance.js";
+import { shouldShowTeamInBreakdown } from "../lib/teamLifecycle.js";
+import { teamOrderSql } from "../lib/teamOrder.js";
 
 const EXPENSE_CATEGORIES = [
   { key: "rent", label: "房租" },
@@ -203,11 +205,21 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
       }
       const trendFrom = period.from === period.to ? addDays(period.to, -6) : period.from;
       const inPeriod = (date: string) => date >= period.from && date <= period.to;
+      const selectedTeamId = queryText(req.query.teamId, 64);
+      if (selectedTeamId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedTeamId)) {
+        throw new HttpError(400, "小组筛选参数无效");
+      }
 
       client = await db.connect();
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
 
-      const allOrders = (
+      const allTeams = (
+        await client.query<{ id: string; name: string; is_active: boolean }>(
+          `SELECT id::text AS id, name, is_active FROM teams ORDER BY is_active DESC, ${teamOrderSql()}`
+        )
+      ).rows;
+
+      const rawOrders = (
         await client.query<{
           id: string;
           business_date: string;
@@ -219,7 +231,9 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
           room_code: string;
           operator_name: string;
           user_id: string;
+          team_id: string | null;
           team_name: string | null;
+          team_is_active: boolean;
           adjustment: boolean;
         }>(
           `WITH bookings AS (
@@ -235,7 +249,9 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
                   COALESCE(NULLIF(trim(${liveRoomSql("d.live_room_code")}), ''), 'unassigned') AS room_code,
                   COALESCE(NULLIF(trim(d.operator_name), ''), u.display_name, '') AS operator_name,
                   o.user_id::text AS user_id,
-                  t.name AS team_name
+                  t.id::text AS team_id,
+                  t.name AS team_name,
+                  COALESCE(t.is_active, TRUE) AS team_is_active
              FROM orders o
              LEFT JOIN order_details d ON d.order_id = o.id
              LEFT JOIN users u ON u.id = o.user_id
@@ -253,21 +269,22 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
               SELECT 1 FROM (${depositPerformanceEventsSql}) event WHERE event.source_order_id=o.id AND event.business_date BETWEEN $1 AND $2)
            )
            SELECT b.id, b.business_date::text AS business_date, b.status, b.cancelled, b.booking_amount::text AS booking_amount,
-                  b.material_cost_cny, b.deal_channel, b.room_code, b.operator_name, b.user_id, b.team_name, false AS adjustment
+                  b.material_cost_cny, b.deal_channel, b.room_code, b.operator_name, b.user_id, b.team_id, b.team_name, b.team_is_active, false AS adjustment
            FROM bookings b WHERE b.business_date BETWEEN $1 AND $2
            UNION ALL
            SELECT event.id::text, event.business_date::text, 'placed'::order_status, false, event.amount_cny::text,
-                  NULL, b.deal_channel, b.room_code, b.operator_name, b.user_id, b.team_name, true
+                  NULL, b.deal_channel, b.room_code, b.operator_name, b.user_id, b.team_id, b.team_name, b.team_is_active, true
            FROM (${depositPerformanceEventsSql}) event JOIN bookings b ON b.id=event.source_order_id::text
            WHERE event.business_date BETWEEN $1 AND $2`,
           [trendFrom, period.to]
         )
       ).rows;
 
-      const fanRows = (
+      const rawFanRows = (
         await client.query<{
           user_id: string;
           display_name: string;
+          team_id: string | null;
           team_name: string | null;
           added_count: number;
           valid_today: number | null;
@@ -275,6 +292,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
         }>(
           `SELECT f.user_id::text AS user_id,
                   COALESCE(u.display_name, '') AS display_name,
+                  t.id::text AS team_id,
                   t.name AS team_name,
                   f.added_count,
                   f.valid_today,
@@ -305,14 +323,15 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
         )
       ).rows;
 
-      const approvedReimbursementRows = (
+      const rawApprovedReimbursementRows = (
         await client.query<{
           id: string;
           date: string;
           amount: string;
           claim_type: string;
+          team_id: string | null;
         }>(
-          `SELECT id::text AS id, expense_date::text AS date, amount_cny::text AS amount, claim_type
+          `SELECT id::text AS id, expense_date::text AS date, amount_cny::text AS amount, claim_type, team_id::text AS team_id
              FROM reimbursement_claims
             WHERE status = 'approved'
               AND posted_expense_id IS NULL
@@ -322,8 +341,8 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
         )
       ).rows;
 
-      const orderIdsInWindow = allOrders.filter(order => !order.adjustment).map(order => order.id);
-      const orderExpenseRows = (
+      const orderIdsInWindow = rawOrders.filter(order => !order.adjustment).map(order => order.id);
+      const rawOrderExpenseRows = (
         await client.query<{
           order_id: string;
           business_date: string;
@@ -333,6 +352,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
           order_status: string;
           deal_channel: string;
           room_code: string;
+          team_id: string | null;
         }>(
           `SELECT e.order_id::text AS order_id,
                   e.business_date::text AS business_date,
@@ -341,24 +361,46 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
                   ${bookingCancelledSql("o.id")} AS order_cancelled,
                   o.status AS order_status,
                   COALESCE(NULLIF(trim(d.deal_channel), ''), 'live') AS deal_channel,
-                  COALESCE(NULLIF(trim(${liveRoomSql("d.live_room_code")}), ''), 'unassigned') AS room_code
+                  COALESCE(NULLIF(trim(${liveRoomSql("d.live_room_code")}), ''), 'unassigned') AS room_code,
+                  COALESCE(o.performance_team_id, mem.team_id)::text AS team_id
              FROM order_expenses e
              JOIN orders o ON o.id = e.order_id
              LEFT JOIN order_details d ON d.order_id = o.id
+             LEFT JOIN LATERAL (
+               SELECT m.team_id
+                 FROM team_memberships m
+                WHERE m.user_id = o.user_id
+                  AND m.start_date <= o.business_date
+                  AND (m.end_date IS NULL OR m.end_date >= o.business_date)
+                ORDER BY m.start_date DESC
+                LIMIT 1
+             ) mem ON TRUE
             WHERE e.voided_at IS NULL
               AND (e.business_date BETWEEN $1 AND $2 OR e.order_id = ANY($3::uuid[]))`,
           [trendFrom, period.to, orderIdsInWindow]
         )
       ).rows;
 
-      const chargeRows = (
+      const rawChargeRows = (
         await client.query<{
           business_date: string;
           amount_cny: string;
+          team_id: string | null;
         }>(
-          `SELECT c.business_date::text AS business_date, c.amount_cny::text AS amount_cny
+          `SELECT c.business_date::text AS business_date,
+                  c.amount_cny::text AS amount_cny,
+                  COALESCE(o.performance_team_id, mem.team_id)::text AS team_id
              FROM order_charges c
              JOIN orders o ON o.id = c.order_id
+             LEFT JOIN LATERAL (
+               SELECT m.team_id
+                 FROM team_memberships m
+                WHERE m.user_id = o.user_id
+                  AND m.start_date <= o.business_date
+                  AND (m.end_date IS NULL OR m.end_date >= o.business_date)
+                ORDER BY m.start_date DESC
+                LIMIT 1
+             ) mem ON TRUE
             WHERE c.voided_at IS NULL
               AND o.status <> 'refunded'
               AND NOT ${bookingCancelledSql("o.id")}
@@ -366,6 +408,14 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
           [trendFrom, period.to]
         )
       ).rows;
+
+      const allOrders = selectedTeamId ? rawOrders.filter((r) => r.team_id === selectedTeamId) : rawOrders;
+      const fanRows = selectedTeamId ? rawFanRows.filter((r) => r.team_id === selectedTeamId) : rawFanRows;
+      const orderExpenseRows = selectedTeamId ? rawOrderExpenseRows.filter((r) => r.team_id === selectedTeamId) : rawOrderExpenseRows;
+      const chargeRows = selectedTeamId ? rawChargeRows.filter((r) => r.team_id === selectedTeamId) : rawChargeRows;
+      const approvedReimbursementRows = selectedTeamId
+        ? rawApprovedReimbursementRows.filter((r) => r.team_id === selectedTeamId)
+        : rawApprovedReimbursementRows;
 
       const settlementRows = (
         await client.query<{
@@ -694,9 +744,68 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
 
       const trend = daysBetween(trendFrom, period.to).map(buildDayRow);
 
+      // Comparative breakdown across ALL teams for the selected period (regardless of selectedTeamId filter)
+      const rawMaterialExpMap = new Map<string, bigint>();
+      for (const exp of rawOrderExpenseRows) {
+        if (!MATERIAL_EXPENSE_CATEGORIES.has(exp.category)) continue;
+        rawMaterialExpMap.set(exp.order_id, (rawMaterialExpMap.get(exp.order_id) ?? 0n) + moneyToCents(exp.amount_cny));
+      }
+      const teamBreakdown = allTeams
+        .map((team) => {
+          const tOrders = rawOrders.filter((r) => inPeriod(r.business_date) && !r.cancelled && r.status !== "refunded" && r.team_id === team.id);
+          let liveCents = 0n;
+          let privateCents = 0n;
+          let matCents = 0n;
+          let count = 0;
+          for (const o of tOrders) {
+            const amt = moneyToCents(o.booking_amount);
+            if (o.deal_channel === "private") privateCents += amt;
+            else liveCents += amt;
+            if (!o.adjustment) {
+              count += 1;
+              if (o.material_cost_cny != null) matCents += moneyToCents(o.material_cost_cny);
+              else matCents += rawMaterialExpMap.get(o.id) ?? 0n;
+            }
+          }
+          const afterSaleCents = rawOrderExpenseRows
+            .filter((e) => !MATERIAL_EXPENSE_CATEGORIES.has(e.category) && !e.order_cancelled && e.order_status !== "refunded" && inPeriod(e.business_date) && e.team_id === team.id)
+            .reduce((s, e) => s + moneyToCents(e.amount_cny), 0n);
+          const reimCents = rawApprovedReimbursementRows
+            .filter((r) => inPeriod(r.date) && r.team_id === team.id)
+            .reduce((s, r) => s + moneyToCents(r.amount), 0n);
+          const fans = rawFanRows.filter((f) => f.team_id === team.id).reduce((s, f) => s + (f.added_count || 0), 0);
+          const turnoverCents = liveCents + privateCents;
+          const spendCents = matCents + afterSaleCents + reimCents;
+          const grossProfitCents = turnoverCents - spendCents;
+          return {
+            id: team.id,
+            name: team.name,
+            isActive: Boolean(team.is_active),
+            orderCount: count,
+            liveTurnover: centsToMoney(liveCents),
+            privateTurnover: centsToMoney(privateCents),
+            turnover: centsToMoney(turnoverCents),
+            fans,
+            spendCny: centsToMoney(spendCents),
+            grossProfit: centsToMoney(grossProfitCents),
+            _spendCents: spendCents
+          };
+        })
+        .filter((row) =>
+          shouldShowTeamInBreakdown({
+            isActive: row.isActive,
+            orderCount: row.orderCount,
+            spendCents: row._spendCents,
+            fansCount: row.fans
+          })
+        )
+        .map(({ _spendCents, ...row }) => row);
+
       res.set("Cache-Control", "private, no-store").json({
         version: "boss-priority/v1",
         period,
+        teams: allTeams.map((t) => ({ id: t.id, name: t.name, isActive: Boolean(t.is_active) })),
+        teamBreakdown,
         performance: {
           ...periodPerf,
           transferAdjustment: centsToMoney(validOrders.filter(row => row.adjustment).reduce((sum, row) => sum + moneyToCents(row.booking_amount), 0n)),

@@ -288,6 +288,8 @@ async function reimbursementSnapshot(client: PoolClient, actor: Actor, scope: st
             c.workflow_stage AS stage,c.supervisor_note AS "supervisorNote", supervisor.display_name AS "forwardedBy",
             c.forwarded_at::text AS "forwardedAt",
             COALESCE(c.team_id::text, '') AS "teamId",
+            COALESCE(rt.name, '') AS "teamName",
+            COALESCE(rt.is_active, TRUE) AS "teamIsActive",
             COALESCE(c.order_id::text, '') AS "orderId",
             COALESCE(o.order_ref, '') AS "orderRef",
             COALESCE(o.customer_label, '') AS "customerLabel",
@@ -298,6 +300,7 @@ async function reimbursementSnapshot(client: PoolClient, actor: Actor, scope: st
        LEFT JOIN users reviewer ON c.reviewed_by=reviewer.id
        LEFT JOIN users supervisor ON c.forwarded_by=supervisor.id
        LEFT JOIN orders o ON c.order_id = o.id
+       LEFT JOIN teams rt ON rt.id = c.team_id
       WHERE ${where}
       ORDER BY c.created_at, c.id`, args
   )).rows;

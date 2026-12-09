@@ -477,7 +477,7 @@ test('public preview identities are fictional and business access follows the pr
  for(const path of ['/api/orders','/api/fan-reports/summary','/api/dashboard/summary','/api/salaries'])assert.equal((await admin.json(path)).status,403);
 });
 test('supervisor sees one fictional group and cannot query another fictional account',async()=>{
- const e=environment('cs_supervisor');const orders=await e.json('/api/orders');assert.equal(orders.body.orders.length,5);assert.ok(orders.body.orders.every(row=>row.userId==='demo-wechat-1'));assert.deepEqual(orders.body.totals,{amount:'3450.50',refunds:'0.00',cancelled:'330.00',turnover:'2920.50',turnoverCount:4});const pushed=orders.body.orders.find(row=>row.orderRef==='DEMO-P-001');assert.equal(pushed.dealChannel,'private');assert.equal(pushed.bookingAmount,'600.00');assert.equal(pushed.liveRoomCode,'');
+ const e=environment('cs_supervisor');const orders=await e.json('/api/orders');assert.equal(orders.body.orders.length,6);assert.ok(orders.body.orders.every(row=>row.userId==='demo-wechat-1'||row.teamId==='demo-team-c'));const histT3=orders.body.orders.find(row=>row.orderRef==='DEMO-C-001');assert.equal(histT3.teamIsActive,false);assert.deepEqual(orders.body.totals,{amount:'5650.50',refunds:'0.00',cancelled:'330.00',turnover:'5120.50',turnoverCount:5});const pushed=orders.body.orders.find(row=>row.orderRef==='DEMO-P-001');assert.equal(pushed.dealChannel,'private');assert.equal(pushed.bookingAmount,'600.00');assert.equal(pushed.liveRoomCode,'');
  assert.deepEqual((await e.json('/api/orders?userId=demo-wechat-2')).body.orders,[]);assert.equal((await e.json('/api/cs-accounts')).body.accounts.length,2);const fans=(await e.json('/api/fan-reports/summary')).body.teams;assert.equal(fans.length,1);assert.equal(fans[0].expectedCount,2);assert.equal(fans[0].reportedCount,1);assert.deepEqual(fans[0].missing.map(m=>m.displayName),['Messenger · demo.messenger.03']);assert.equal(fans[0].totalAdded,7);assert.equal((await e.json('/api/admin/users')).status,403);
 });
 test('BOSS filters dates/statuses and uses the latest monthly snapshot rather than summing snapshots',async()=>{
@@ -1010,4 +1010,71 @@ test('库房待核价多件商品自动兜底整单原图，兼容历史单件�
   assert.equal(stDetail.cardAttachments.length, 1);
   assert.equal(stDetail.cardAttachments[0].itemId, null);
   assert.equal(stDetail.cardAttachments[0].url, fakePhoto);
+});
+
+test('客服小组软停用/恢复启用、反向校验及 BOSS 经营对比历史兜底正确', async () => {
+  const store = new Map();
+  const admin = environment('admin', '', undefined, store);
+  const initialTeams = await admin.json('/api/admin/teams');
+  assert.equal(initialTeams.status, 200);
+  const t3 = initialTeams.body.teams.find(t => t.id === 'demo-team-c');
+  const zw = initialTeams.body.teams.find(t => t.id === 'demo-team-zw');
+  assert.ok(t3 && zw);
+  assert.equal(t3.isActive, false);
+  assert.equal(t3.activeMemberCount, 0);
+  assert.equal(t3.totalMemberCount, 1);
+  assert.equal(zw.isActive, true);
+  assert.equal(zw.activeMemberCount, 1);
+
+  // 反向校验 1：志伟组下仍有在职客服「演示客服·阿伟」，停用应返回 409 拦截
+  const blockedZw = await admin.json('/api/admin/teams/demo-team-zw/status', 'PATCH', { isActive: false });
+  assert.equal(blockedZw.status, 409);
+  assert.ok(blockedZw.body.error.includes('在职员工'));
+  assert.ok(blockedZw.body.error.includes('演示客服·阿伟'));
+
+  // 客服下单小组只返回启用中小组（隐藏客服三组）
+  const cs = environment('cs', '', undefined, store);
+  const perfBefore = await cs.json('/api/order-records/performance-teams?date=' + new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10));
+  assert.equal(perfBefore.status, 200);
+  assert.equal(perfBefore.body.teams.some(t => t.id === 'demo-team-c'), false);
+
+  // 恢复启用客服三组后可在客服开单小组中看到，再次停用应顺利通过
+  const enabledT3 = await admin.json('/api/admin/teams/demo-team-c/status', 'PATCH', { isActive: true });
+  assert.equal(enabledT3.status, 200);
+  assert.equal(enabledT3.body.team.isActive, true);
+  const csAfterEnable = environment('cs', '', undefined, store);
+  const perfAfterEnable = await csAfterEnable.json('/api/order-records/performance-teams?date=' + new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10));
+  assert.equal(perfAfterEnable.body.teams.some(t => t.id === 'demo-team-c'), true);
+
+  const disabledT3 = await admin.json('/api/admin/teams/demo-team-c/status', 'PATCH', { isActive: false });
+  assert.equal(disabledT3.status, 200);
+  assert.equal(disabledT3.body.team.isActive, false);
+
+  // 有 2 名在职员工的小组也同样拦截停用
+  const blockedA = await admin.json('/api/admin/teams/demo-team-a/status', 'PATCH', { isActive: false });
+  assert.equal(blockedA.status, 409);
+  assert.ok(blockedA.body.error.includes('2 名在职员工'));
+
+  // BOSS 看板：今日（0 数据）明细隐藏客服三组；历史区间（「全部小组」）完整计入 2200 元与 4 进粉并显示已停用行
+  const boss = environment('boss', '', undefined, store);
+  const todayStr = (await boss.json('/api/auth/me')).body.today;
+  const shiftIso = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+  const bossToday = await boss.json(`/api/demo/boss-priority?from=${todayStr}&to=${todayStr}`);
+  assert.equal(bossToday.status, 200);
+  assert.equal(bossToday.body.teamBreakdown.some(r => r.id === 'demo-team-c'), false);
+
+  const histFrom = shiftIso(todayStr, -10);
+  const bossHist = await boss.json(`/api/demo/boss-priority?from=${histFrom}&to=${todayStr}`);
+  assert.equal(bossHist.status, 200);
+  const histT3Row = bossHist.body.teamBreakdown.find(r => r.id === 'demo-team-c');
+  assert.ok(histT3Row);
+  assert.equal(histT3Row.isActive, false);
+  assert.equal(histT3Row.orderCount, 1);
+  assert.equal(histT3Row.turnover, '2200.00');
+  assert.equal(histT3Row.fans, 4);
+
+  const t3OrderDetail = await boss.json('/api/order-records/demo-order-hist-t3');
+  assert.equal(t3OrderDetail.status, 200);
+  assert.equal(t3OrderDetail.body.order.performance_team_name, '客服三组');
+  assert.equal(t3OrderDetail.body.order.performance_team_is_active, false);
 });

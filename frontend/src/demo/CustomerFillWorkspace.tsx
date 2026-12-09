@@ -84,6 +84,7 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
   const crm = useCustomerCrm(today);
   const [page, setPage] = useState<CsFillPage>(() => csFillPageFromPath(window.location.pathname));
   const [accounts, setAccounts] = useState<FillAccount[]>([]);
+  const [activeTeams, setActiveTeams] = useState<{ id: string; name: string }[]>(fallbackDemoPerformanceTeams);
   const [personId, setPersonId] = useState("");
   const [accountId, setAccountId] = useState("");
   const [draftAccountId, setDraftAccountId] = useState("");
@@ -106,8 +107,9 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
   const [notice, setNotice] = useState("");
   useEffect(() => {
     let live = true;
-    void Promise.all([api.csAccounts(), loadServiceDirectory()]).then(([data, directory]) => {
+    void Promise.all([api.csAccounts(), loadServiceDirectory(), api.orderPerformanceTeams(today).catch(() => fallbackDemoPerformanceTeams)]).then(([data, directory, teams]) => {
       if (!live) return;
+      if (Array.isArray(teams) && teams.length) setActiveTeams(teams);
       const rows: FillAccount[] = (directory.enabled ? directory.accounts : data.accounts).filter(item => item.isActive);
       setAccounts(rows);
       const firstPerson = rows[0] ? personKey(rows[0]) : "";
@@ -406,7 +408,7 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
       demoCustomers={homeSelectableCustomers}
       onCustomerBook={() => navigate("leads")}
       room={selected?.registeredRoomName ? { name: selected.registeredRoomName, host: selected.registeredHostName || "" } : undefined}
-      practiceTeams={demoPerformanceTeams}
+      practiceTeams={activeTeams}
       practice={(cid, values) => {
         const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today);
         crm.dispatch({ type: "addOrder", actor, customerId: cid, ...values });
@@ -491,10 +493,10 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
       </div>}
       <DemoCustomerRows plain people={mine.filter(row => !confirmed.has(row.id))} state={crm.state} employeeId={actor.employeeId} onOpen={id => openDemoCustomerDetail(id, "leads")} onRefresh={refreshArchive} onOpenUnlinkedOrder={() => navigate("performance")} />
     </section>}
-    {actor && page === "leads" && customer && <CustomerDetail key={customer.id} today={today} customer={customer} actor={actor} crm={crm} account={selected} backLabel={detailReturnRef.current?.page === "home" ? "首页" : detailReturnRef.current?.page === "performance" ? "个人业绩" : "客户档案"} onBack={closeDemoCustomerDetail} onMessage={setNotice} onOpenOrder={openPerfOrder} />}
+    {actor && page === "leads" && customer && <CustomerDetail key={customer.id} today={today} customer={customer} actor={actor} crm={crm} account={selected} activeTeams={activeTeams} backLabel={detailReturnRef.current?.page === "home" ? "首页" : detailReturnRef.current?.page === "performance" ? "个人业绩" : "客户档案"} onBack={closeDemoCustomerDetail} onMessage={setNotice} onOpenOrder={openPerfOrder} />}
     {actor && page === "invalid" && <DemoCustomerRows people={mine.filter(row => confirmed.has(row.id))} state={crm.state} today={today} onRefresh={refreshInvalid} invalid />}
     {page === "reimbursements" && <ReimbursementWorkspace today={today} mode="staff" />}
-    {actor && page === "performance" && <Performance today={today} actor={actor} crm={crm} account={selected} customers={mine} dailyReportEnabled={dailyReportEnabled} shippingTick={shippingTick} onCustomerBook={() => navigate("leads")} onOpenOrder={openPerfOrder} onRefresh={refreshPerformance} />}
+    {actor && page === "performance" && <Performance today={today} actor={actor} crm={crm} account={selected} customers={mine} activeTeams={activeTeams} dailyReportEnabled={dailyReportEnabled} shippingTick={shippingTick} onCustomerBook={() => navigate("leads")} onOpenOrder={openPerfOrder} onRefresh={refreshPerformance} />}
     {actor && perfOrder && (
       <div className="cs-perf-detail-layer">
         <div className="cs-perf-detail-backdrop" aria-hidden="true" onClick={closePerfOrder} />
@@ -508,6 +510,7 @@ export default function CustomerFillWorkspace({ today, dailyReportEnabled }: { t
             actor={actor}
             dispatch={crm.dispatch}
             account={selected}
+            activeTeams={activeTeams}
             backLabel={page === "leads" ? "返回客户档案" : "返回个人业绩"}
             onBack={closePerfOrder}
             onOpenOrder={setPerfOrderId}
@@ -780,7 +783,7 @@ function DemoCustomerRows({people,state,today="",employeeId,onOpen,onRefresh,onO
   </div>;
 }
 
-function CustomerDetail({ today, customer, actor, crm, account, backLabel = "客户档案", onBack, onMessage, onOpenOrder }: { today: string; customer: CrmCustomer; actor: CrmActor; crm: ReturnType<typeof useCustomerCrm>; account?: FillAccount; backLabel?: string; onBack: () => void; onMessage: (value: string) => void; onOpenOrder: (id: string) => void }) {
+function CustomerDetail({ today, customer, actor, crm, account, activeTeams = [], backLabel = "客户档案", onBack, onMessage, onOpenOrder }: { today: string; customer: CrmCustomer; actor: CrmActor; crm: ReturnType<typeof useCustomerCrm>; account?: FillAccount; activeTeams?: { id: string; name: string }[]; backLabel?: string; onBack: () => void; onMessage: (value: string) => void; onOpenOrder: (id: string) => void }) {
   const tags = customerTags(crm.state, customer);
   const pending = crm.state.reviews.some(review => review.customerId === customer.id && review.status === "pending");
   const prepayMinor = customerPrepayBalanceMinor(crm.state, customer.id);
@@ -1013,7 +1016,7 @@ function CustomerDetail({ today, customer, actor, crm, account, backLabel = "客
         )}
       </div>
       <CrmOrderHistory state={crm.state} customerId={customer.id} today={today} actor={actor} dispatch={crm.dispatch} onOpenOrder={onOpenOrder} onMessage={onMessage} onAfterSales={order=><details className="as-fold"><summary>办理售后</summary><OrderAfterSalesFill today={today} operator={actor.employeeName} customerName={customer.name} customerCode={customer.customerRef||customer.id} orderRef={order.id} orderDate={order.businessDate} currency={order.customerCurrency||"CNY"} room={account?.registeredRoomName?{name:account.registeredRoomName,host:account.registeredHostName||""}:undefined} state={crm.state} order={order} actor={actor} dispatch={crm.dispatch} onMessage={onMessage} /></details>}/>
-      <CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn,personaName:customer.source||""}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={demoPerformanceTeams} practice={(id,values) => { const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today); crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage(values.channel === "private" ? `已按私推商品记录记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。` : `已按开单卡记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。`); }} />
+      <CustomerOrderDrawer customer={{id:customer.id,name:customer.name,date:customer.createdOn,personaName:customer.source||""}} today={today} operator={actor.employeeName} room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined} practiceTeams={activeTeams} practice={(id,values) => { const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today); crm.dispatch({ type: "addOrder", actor, customerId: id, ...values }); onMessage(values.channel === "private" ? `已按私推商品记录记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。` : `已按开单卡记入本次演练业绩（${createdOrderNo}）。正式收款仍由财务登记。`); }} />
       <MergeShipDrawer
         open={mergeOpen}
         customerName={customer.name}
@@ -1045,9 +1048,10 @@ function CustomerDetail({ today, customer, actor, crm, account, backLabel = "客
   </div>;
 }
 
-const demoPerformanceTeams = [
-  {id:"practice-team-2", name:"客服二组"},
-  {id:"practice-team-zw", name:"志伟组"}
+const fallbackDemoPerformanceTeams = [
+  { id: "demo-team-a", name: "演示一组" },
+  { id: "demo-team-b", name: "演示二组" },
+  { id: "demo-team-zw", name: "志伟组" }
 ];
 
 function InvalidRequest({ hasDeal, onSubmit }: { hasDeal: boolean; onSubmit: (reason: keyof typeof invalidReasons, note: string) => void }) {
@@ -1083,7 +1087,7 @@ function InvalidRequest({ hasDeal, onSubmit }: { hasDeal: boolean; onSubmit: (re
   </>;
 }
 
-function Performance({ today, actor, crm, account, customers, dailyReportEnabled, shippingTick = 0, onCustomerBook, onOpenOrder, onRefresh }: { today: string; actor: CrmActor; crm: ReturnType<typeof useCustomerCrm>; account?: FillAccount; customers: CrmCustomer[]; dailyReportEnabled: boolean; shippingTick?: number; onCustomerBook: () => void; onOpenOrder: (orderId: string) => void; onRefresh?: () => Promise<void> }) {
+function Performance({ today, actor, crm, account, customers, activeTeams, dailyReportEnabled, shippingTick = 0, onCustomerBook, onOpenOrder, onRefresh }: { today: string; actor: CrmActor; crm: ReturnType<typeof useCustomerCrm>; account?: FillAccount; customers: CrmCustomer[]; activeTeams: { id: string; name: string }[]; dailyReportEnabled: boolean; shippingTick?: number; onCustomerBook: () => void; onOpenOrder: (orderId: string) => void; onRefresh?: () => Promise<void> }) {
   const { state } = crm;
   const employeeId = actor.employeeId;
   const selectable = customers
@@ -1147,7 +1151,7 @@ function Performance({ today, actor, crm, account, customers, dailyReportEnabled
               demoCustomers={selectable}
               onCustomerBook={onCustomerBook}
               room={account?.registeredRoomName ? { name: account.registeredRoomName, host: account.registeredHostName || "" } : undefined}
-              practiceTeams={demoPerformanceTeams}
+              practiceTeams={activeTeams}
               practice={(customerId, values) => {
                 const createdOrderNo = nextDemoOrderRef(crm.state, values.channel, values.businessDate, today);
                 crm.dispatch({ type: "addOrder", actor, customerId, ...values });
@@ -1287,7 +1291,7 @@ function Performance({ today, actor, crm, account, customers, dailyReportEnabled
                     <span className="cs-perf-meta">
                       {dateParts.yearPrefix && <span className="cs-perf-year">{dateParts.yearPrefix}</span>}
                       {dateParts.rest} · {order.id} · {order.channel === "private" ? "客服私推" : "直播间开单"}
-                      {order.performanceTeamName ? " · " + order.performanceTeamName : ""}
+                      {order.performanceTeamName ? ` · ${order.performanceTeamName}${order.performanceTeamIsActive === false ? "（已停用）" : ""}` : ""}
                     </span>
                   </span>
                   <span className="cs-perf-status-cell">

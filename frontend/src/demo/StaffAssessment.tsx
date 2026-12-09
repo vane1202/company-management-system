@@ -105,7 +105,7 @@ export default function StaffAssessment({ today, scope }: { today: string; scope
       onPreset={(key) => { setPreset(key); setCustomRange(null); setSelected(today); }}
       onCustom={(next) => { setCustomRange(next); setSelected(next.to); }}
       filters={<>
-        {teams.length > 1 && <select aria-label="考核小组筛选" value={team} onChange={event => { setTeam(event.target.value); setPerson(""); }}><option value="">全部小组</option>{teams.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
+        {teams.filter(item => (item as { isActive?: boolean }).isActive !== false).length > 1 && <select aria-label="考核小组筛选" value={team} onChange={event => { setTeam(event.target.value); setPerson(""); }}><option value="">全部小组</option>{teams.filter(item => (item as { isActive?: boolean }).isActive !== false).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
         <select aria-label="考核人员范围" value={employment} onChange={event => { setEmployment(event.target.value as typeof employment); setPerson(""); }}><option value="active">在职客服</option><option value="left">历史人员（已离任）</option></select>
         <select aria-label="考核客服筛选" value={person} onChange={(event) => setPerson(event.target.value)}><option value="">{employment === "active" ? "全部在职客服" : "全部离任人员"}</option>{employees.map((item) => <option key={item.id} value={item.id}>{labelOf(item, item.id)}</option>)}</select>
       </>}

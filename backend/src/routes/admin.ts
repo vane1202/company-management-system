@@ -5,6 +5,7 @@ import { query, queryOne, withTransaction } from "../db.js";
 import { isIsoDate } from "../lib/dates.js";
 import { generateTemporaryPassword, hashPassword, validatePassword } from "../lib/password.js";
 import { teamOrderSql } from "../lib/teamOrder.js";
+import { validateTeamDeactivation } from "../lib/teamLifecycle.js";
 import { HttpError, type UserRole } from "../types.js";
 import { isBossOrAdmin, normalizeUsername, setUserTeamMembership, setUserTeamMemberships } from "../users.js";
 
@@ -22,8 +23,9 @@ export function createAdminRouter(db: Pool): Router {
     next();
   });
 
-  router.get("/teams", async (_req, res, next) => {
+  router.get("/teams", async (req, res, next) => {
     try {
+      const activeOnly = req.query.includeInactive === "0" || req.query.activeOnly === "1";
       const teams = await query(
         db,
         `SELECT t.id, t.name, t.wechat_group_note, t.is_active, t.created_at,
@@ -38,6 +40,13 @@ export function createAdminRouter(db: Pool): Router {
                      AND u.employee_removed_at IS NULL
                      AND NOT u.payroll_only
                 ) AS member_count,
+                (
+                  SELECT count(DISTINCT tm.user_id)::int
+                    FROM team_memberships tm
+                    JOIN users u ON u.id = tm.user_id
+                   WHERE tm.team_id = t.id
+                     AND u.account_kind = 'employee'
+                ) AS total_member_count,
                 (
                   EXISTS(SELECT 1 FROM team_memberships WHERE team_id = t.id)
                   OR EXISTS(SELECT 1 FROM supervisor_scopes WHERE team_id = t.id)
@@ -55,20 +64,28 @@ export function createAdminRouter(db: Pool): Router {
                JOIN users u ON u.id = ss.supervisor_id
               WHERE ss.team_id = t.id AND u.employee_removed_at IS NULL
            ) s ON TRUE
-          ORDER BY ${teamOrderSql("t")}`
+          WHERE ($1::boolean = FALSE OR t.is_active = TRUE)
+          ORDER BY t.is_active DESC, ${teamOrderSql("t")}`,
+        [activeOnly]
       );
       res.json({
-        teams: teams.map((team) => ({
-          id: team.id,
-          name: team.name,
-          wechatGroupNote: team.wechat_group_note,
-          isActive: team.is_active,
-          createdAt: team.created_at,
-          supervisors: team.supervisors,
-          memberCount: Number(team.member_count ?? 0),
-          hasRecords: Boolean(team.has_records),
-          canDelete: !team.has_records
-        }))
+        teams: teams.map((team) => {
+          const activeMemberCount = Number(team.member_count ?? 0);
+          const totalMemberCount = Math.max(Number(team.total_member_count ?? 0), activeMemberCount);
+          return {
+            id: team.id,
+            name: team.name,
+            wechatGroupNote: team.wechat_group_note,
+            isActive: team.is_active,
+            createdAt: team.created_at,
+            supervisors: team.supervisors,
+            memberCount: activeMemberCount,
+            activeMemberCount,
+            totalMemberCount,
+            hasRecords: Boolean(team.has_records),
+            canDelete: !team.has_records
+          };
+        })
       });
     } catch (error) {
       next(error);
@@ -108,13 +125,105 @@ export function createAdminRouter(db: Pool): Router {
   });
 
   
+  async function setTeamActiveStatus(
+    id: string,
+    nextActive: boolean,
+    actorId: string,
+    ip: string | undefined
+  ) {
+    return withTransaction(db, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('admin_teams_status', 0))");
+      const target = await queryOne<{ id: string; name: string; is_active: boolean }>(
+        client,
+        "SELECT id, name, is_active FROM teams WHERE id = $1 FOR UPDATE",
+        [id]
+      );
+      if (!target) throw new HttpError(404, "小组不存在");
+      if (!nextActive) {
+        const countRow = await queryOne<{ n: number }>(
+          client,
+          "SELECT count(*)::int AS n FROM teams WHERE is_active = TRUE"
+        );
+        const blockingEmployees = await query<{ id: string; displayName: string }>(
+          client,
+          `SELECT DISTINCT u.id, u.display_name AS "displayName"
+             FROM team_memberships tm
+             JOIN users u ON u.id = tm.user_id
+            WHERE tm.team_id = $1
+              AND tm.end_date IS NULL
+              AND u.role = 'cs'
+              AND u.account_kind = 'employee'
+              AND u.is_active = TRUE
+              AND u.employee_removed_at IS NULL
+              AND NOT u.payroll_only
+              AND NOT EXISTS (
+                SELECT 1
+                  FROM team_memberships tm2
+                  JOIN teams t2 ON t2.id = tm2.team_id
+                 WHERE tm2.user_id = u.id
+                   AND tm2.team_id <> $1
+                   AND tm2.end_date IS NULL
+                   AND t2.is_active = TRUE
+              )
+            ORDER BY u.display_name`,
+          [id]
+        );
+        const validation = validateTeamDeactivation({
+          targetTeam: { id: target.id, name: target.name, isActive: target.is_active },
+          activeTeamCount: Number(countRow?.n ?? 0),
+          blockingEmployees
+        });
+        if (!validation.ok) throw new HttpError(validation.status, validation.error);
+      }
+      if (target.is_active !== nextActive) {
+        await client.query("UPDATE teams SET is_active = $2 WHERE id = $1", [id, nextActive]);
+        await writeAudit(client, {
+          actorId,
+          action: nextActive ? "team_enable" : "team_disable",
+          entityType: "team",
+          entityId: id,
+          before: { name: target.name, isActive: target.is_active },
+          after: { name: target.name, isActive: nextActive },
+          ip
+        });
+      }
+      return { id: target.id, name: target.name, isActive: nextActive };
+    });
+  }
+
+  router.patch("/teams/:id/status", async (req, res, next) => {
+    try {
+      const id = String(req.params.id || "");
+      if (!UUID_RE.test(id)) throw new HttpError(400, "小组不存在");
+      if (typeof req.body?.isActive !== "boolean") throw new HttpError(400, "小组启用状态无效");
+      const team = await setTeamActiveStatus(id, req.body.isActive, req.actor!.id, req.ip);
+      res.json({ team });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.patch("/teams/:id", async (req, res, next) => {
     try {
       const id = String(req.params.id || "");
       if (!UUID_RE.test(id)) throw new HttpError(400, "小组不存在");
+      const hasStatus = req.body?.isActive !== undefined;
+      if (hasStatus && typeof req.body.isActive !== "boolean") {
+        throw new HttpError(400, "小组启用状态无效");
+      }
+      const hasName = req.body?.name !== undefined;
+      if (hasStatus && !hasName) {
+        const team = await setTeamActiveStatus(id, req.body.isActive, req.actor!.id, req.ip);
+        res.json({ team });
+        return;
+      }
       const name = String(req.body?.name ?? "").trim();
       if (!name || name.length > 64) throw new HttpError(400, "小组名称无效");
-      const before = await queryOne<{ id: string; name: string }>(db, "SELECT id, name FROM teams WHERE id = $1", [id]);
+      const before = await queryOne<{ id: string; name: string; is_active: boolean }>(
+        db,
+        "SELECT id, name, is_active FROM teams WHERE id = $1",
+        [id]
+      );
       if (!before) throw new HttpError(404, "小组不存在");
       if (before.name !== name) {
         const duplicate = await queryOne(db, "SELECT id FROM teams WHERE name = $1 AND id <> $2", [name, id]);
@@ -130,7 +239,12 @@ export function createAdminRouter(db: Pool): Router {
           ip: req.ip
         });
       }
-      res.json({ team: { id, name } });
+      if (hasStatus) {
+        const team = await setTeamActiveStatus(id, req.body.isActive, req.actor!.id, req.ip);
+        res.json({ team: { ...team, name } });
+        return;
+      }
+      res.json({ team: { id, name, isActive: before.is_active } });
     } catch (error) {
       next(error);
     }
@@ -516,7 +630,17 @@ export function createAdminRouter(db: Pool): Router {
             throw new HttpError(400, "客服接待账号请在客服账号管理页面调整小组");
           }
           if (nextTeamIds.length) {
-            const found = await query(client, "SELECT id FROM teams WHERE id = ANY($1::uuid[]) AND is_active = TRUE FOR SHARE", [nextTeamIds]);
+            const existingOpen = await query<{ team_id: string }>(
+              client,
+              "SELECT team_id FROM team_memberships WHERE user_id = $1 AND end_date IS NULL",
+              [userId]
+            );
+            const existingIds = existingOpen.map((row) => String(row.team_id));
+            const found = await query(
+              client,
+              "SELECT id FROM teams WHERE id = ANY($1::uuid[]) AND (is_active = TRUE OR id = ANY($2::uuid[])) FOR SHARE",
+              [nextTeamIds, existingIds]
+            );
             if (found.length !== nextTeamIds.length) throw new HttpError(400, "请选择有效小组");
           }
           const result = await setUserTeamMemberships(client, {
@@ -615,9 +739,14 @@ export function createAdminRouter(db: Pool): Router {
       await withTransaction(db, async (client) => {
         const user = await queryOne(client, "SELECT id,role FROM users WHERE id=$1 AND account_kind='employee' FOR UPDATE", [req.params.id]);
         if (!user || user.role !== "cs_supervisor") throw new HttpError(400, "只能为客服主管设置负责小组");
-        const teams = await query(client, "SELECT id FROM teams WHERE id=ANY($1::uuid[]) AND is_active=TRUE", [unique]);
+        const before = await query<{ team_id: string }>(client, "SELECT team_id FROM supervisor_scopes WHERE supervisor_id=$1", [user.id]);
+        const existingScopeIds = before.map((row) => String(row.team_id));
+        const teams = await query(
+          client,
+          "SELECT id FROM teams WHERE id=ANY($1::uuid[]) AND (is_active=TRUE OR id=ANY($2::uuid[]))",
+          [unique, existingScopeIds]
+        );
         if (teams.length !== unique.length) throw new HttpError(400, "包含无效小组");
-        const before = await query(client, "SELECT team_id FROM supervisor_scopes WHERE supervisor_id=$1", [user.id]);
         await client.query("DELETE FROM supervisor_scopes WHERE supervisor_id=$1", [user.id]);
         for (const id of unique) await client.query("INSERT INTO supervisor_scopes(supervisor_id,team_id,granted_by) VALUES($1,$2,$3)", [user.id,id,req.actor!.id]);
         await writeAudit(client, { actorId: req.actor!.id, action: "supervisor_scopes_update", entityType: "user", entityId: String(user.id), before: { scopes: before }, after: { teamIds: unique }, ip: req.ip });

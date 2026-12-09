@@ -58,7 +58,7 @@ export async function visibleOrder(db: DB, actor: PublicUser, id: string, lock=f
     ELSE ${historicalOrderTeamScope(3)} END`;
   const scope = lock ? writeScope : readableOrderTeamScope(3);
   const result=await db.query(`SELECT o.*, ($3::uuid[] IS NULL OR (${writeScope})) AS historical_team_access,
-    performance_team.name AS performance_team_name, u.service_account_label AS wechat_id,u.display_name,EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN teams performance_team ON performance_team.id=o.performance_team_id
+    performance_team.name AS performance_team_name, performance_team.is_active AS performance_team_is_active, u.service_account_label AS wechat_id,u.display_name,EXISTS(SELECT 1 FROM order_cancellations x WHERE x.order_id=o.id AND x.voided_at IS NULL) AS cancelled FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN teams performance_team ON performance_team.id=o.performance_team_id
     WHERE o.id=$1 AND ($2='' OR o.user_id::text=$2)
     AND ($3::uuid[] IS NULL OR ${scope}) ${lock?"FOR UPDATE OF o":""}`,[uuid(id),actor.role==="cs"?actor.id:"",scopes]);
   if(!result.rows[0])throw new HttpError(404,"订单不存在或不在可见范围");

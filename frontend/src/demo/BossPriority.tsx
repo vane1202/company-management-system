@@ -44,9 +44,28 @@ export type ChannelProfitRow = {
   grossProfit: string;
   grossMargin: number;
 };
+export type BossTeamItem = {
+  id: string;
+  name: string;
+  isActive: boolean;
+};
+export type BossTeamBreakdownRow = {
+  id: string;
+  name: string;
+  isActive: boolean;
+  orderCount: number;
+  liveTurnover: string;
+  privateTurnover: string;
+  turnover: string;
+  fans: number;
+  spendCny: string;
+  grossProfit: string;
+};
 export type BossPriorityData = {
   version: string;
   period: { from: string; to: string };
+  teams?: BossTeamItem[];
+  teamBreakdown?: BossTeamBreakdownRow[];
   performance: BossStats;
   grossProfit?: {
     amount: string;

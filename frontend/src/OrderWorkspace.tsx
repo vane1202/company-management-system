@@ -17,6 +17,7 @@ import { createRequestGate } from "./requestGate";
 import { toast } from "./Toast";
 import { labelOrderStatus } from "./labels";
 import { currencies, itemKindLabels, purposeLabels, itemPreview, money, cents, submissionKey, newRequestKey, defaultBuyingFee, buyingFeeAfterPriceChange, buyingFeeRestored } from "./commerceUi";
+import { buildPerformanceTeamOptions, formatTeamDisplayName } from "./teamLifecycle";
 
 export function Field({label,children,className}:{label:string;children:ReactNode;className?:string}){return <label className={className?`row ${className}`:"row"}>{label}{children}</label>;}
 function groupedAmount(value: string | number | null | undefined, currency = "CNY") {
@@ -69,8 +70,11 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
   const activeChannel=channel??dealChannel;
   const [form,setForm]=useState({businessDate:today,orderRef:"",customerLabel:customerName??"",personaName:customerPersonaName??"",personaCode:customerPersonaCode??"",liveRoomCode:"",hostName:"",customerCode:"",operatorName:operator,projectLine:"",source:"",note:"",customerCurrency:depositTransfer?.currency ?? ("CNY" as Currency),customerDue:"",materialCostCny:"",materialLotNo:"",...(initial ? {businessDate:initial.order.business_date,orderRef:initial.order.order_ref,customerLabel:initial.order.customer_label,personaName:initial.details!.personaName,personaCode:initial.details!.personaCode??"",liveRoomCode:initial.details!.liveRoomCode??"",hostName:initial.details!.hostName??"",customerCode:initial.details!.customerCode??"",operatorName:initial.details!.operatorName,projectLine:initial.details!.projectLine??"",source:initial.details!.source,note:initial.order.note??"",customerCurrency:initial.details!.customerCurrency,customerDue:initial.details!.customerDue,materialCostCny:initial.order.material_cost_cny??"",materialLotNo:initial.order.material_lot_no??""} : {})});
   const [transferReview,setTransferReview]=useState<{body:Record<string,unknown>;photos:File[];balance:bigint}|null>(null);
+  const initialTeamId = initial?.order.performance_team_id ?? "";
+  const initialTeamName = initial?.order.performance_team_name ?? "";
+  const initialTeamIsActive = initial?.order.performance_team_is_active !== false;
   const [teamsByDate,setTeamsByDate] = useState<{date:string;teams:Team[];error?:string}|null>(null);
-  const [selectedTeam,setSelectedTeam] = useState("");
+  const [selectedTeam,setSelectedTeam] = useState(initialTeamId);
   const [personaOptions,setPersonaOptions] = useState<string[]>([]);
   const [personaLoading,setPersonaLoading] = useState(true);
   useEffect(()=>{
@@ -85,23 +89,27 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
     });
     return ()=>{active=false;};
   },[]);
-  const chooseTeam = !initial && (!previewOnly || Boolean(practiceTeams));
+  const chooseTeam = !previewOnly || Boolean(practiceTeams);
   useEffect(()=>{
     if (!chooseTeam || practiceTeams || !form.businessDate || form.businessDate>today) return;
     let active=true;
     const date=form.businessDate;
     setTeamsByDate(null);
-    setSelectedTeam("");
+    if (!initial) setSelectedTeam("");
     void api.orderPerformanceTeams(date).then(teams=>{
       if(active)setTeamsByDate({date,teams});
     }).catch(cause=>{
       if(active)setTeamsByDate({date,teams:[],error:toErrorMessage(cause)});
     });
     return ()=>{active=false;};
-  },[chooseTeam,form.businessDate,practiceTeams,today]);
+  },[chooseTeam,form.businessDate,initial,practiceTeams,today]);
   const dateTeams = teamsByDate?.date===form.businessDate ? teamsByDate : null;
   const availableTeams = practiceTeams ?? dateTeams?.teams ?? [];
-  const performanceTeamId = availableTeams.length===1 ? availableTeams[0].id : availableTeams.find(team=>team.id===selectedTeam)?.id;
+  const teamOptions = buildPerformanceTeamOptions(
+    availableTeams,
+    initial && initialTeamId ? { id: initialTeamId, name: initialTeamName, isActive: initialTeamIsActive } : null
+  );
+  const performanceTeamId = teamOptions.length===1 ? teamOptions[0].id : teamOptions.find(team=>team.id===selectedTeam)?.id;
   const teamNotice = dateTeams?.error || (!practiceTeams&&!dateTeams
     ? "请选择开单日期，或等待读取小组"
     : "开单日没有可用的所属小组，请联系管理员分配");
@@ -193,7 +201,8 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
       orderRef: initial ? form.orderRef : "",
       dealChannel: activeChannel,
       items: preparedItems,
-      ...(!initial ? { performanceTeamId, customerLeadId } : {})
+      ...(performanceTeamId ? { performanceTeamId } : {}),
+      ...(!initial ? { customerLeadId } : {})
     };
     setError("");
     if (depositTransfer) {
@@ -255,12 +264,12 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
       <button type="submit" disabled={busy}>{busy ? "正在上传并提交…" : "确认新建成交并转单"}</button>
     </div>
   </form>;
-  const teamFieldNode = chooseTeam ? <Field label="业绩归属小组">
-    <select aria-label="业绩归属小组" required value={performanceTeamId??""} disabled={availableTeams.length<2||busy} onChange={e=>setSelectedTeam(e.target.value)}>
-      {availableTeams.length!==1&&<option value="">{availableTeams.length?"请选择小组":teamNotice}</option>}
-      {availableTeams.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
+  const teamFieldNode = chooseTeam && (!initial || teamOptions.length > 0) ? <Field label="业绩归属小组">
+    <select aria-label="业绩归属小组" required value={performanceTeamId??""} disabled={teamOptions.length<2||busy} onChange={e=>setSelectedTeam(e.target.value)}>
+      {teamOptions.length!==1&&<option value="">{teamOptions.length?"请选择小组":teamNotice}</option>}
+      {teamOptions.map(team=><option key={team.id} value={team.id}>{team.label}</option>)}
     </select>
-    {!availableTeams.length&&<small>{teamNotice}</small>}
+    {!teamOptions.length&&<small>{teamNotice}</small>}
   </Field> : null;
   const channelFieldNode = <Field label="成交渠道">
     <select aria-label="成交渠道" value={activeChannel} disabled={busy||Boolean(channel)} onChange={event=>switchChannel(event.target.value as "live"|"private")}>
@@ -273,7 +282,8 @@ export function CreateOrder({today,operator,onSaved,initial,previewOnly=false,re
       {customerLayout && <h3 className="cs-form-section-title">开单信息</h3>}
       {DemoOrderBasicFields&&!depositTransfer?<Suspense fallback={<p role="status">正在打开开单信息…</p>}><DemoOrderBasicFields lockedCustomer={customerName} hidePersona={customerLayout&&!initial} channel={activeChannel} fields={form} registeredRoom={activeChannel==="live"?registeredRoom:undefined} personaOptions={personaOptions} personaLoading={personaLoading} today={today} editing={!!initial} teamField={teamFieldNode} channelField={channelFieldNode} onChange={patch=>setForm(current=>({...current,...patch}))}/></Suspense>:<div className="grid two cs-deal-basic-grid">
         <Field label="开单日期"><input aria-label="开单日期" required type="date" readOnly={Boolean(depositTransfer)} max={today} value={form.businessDate} onChange={e=>setForm({...form,businessDate:e.target.value})}/></Field>
-        {teamFieldNode ?? (initial ? <Field label="订单编号"><input aria-label="订单编号" readOnly className="lead-locked-input" maxLength={64} value={form.orderRef}/></Field> : null)}
+        {initial && <Field label="订单编号"><input aria-label="订单编号" readOnly className="lead-locked-input" maxLength={64} value={form.orderRef}/></Field>}
+        {teamFieldNode}
         {channelFieldNode}
         {activeChannel==="private" ? (
           <Field label="主播 / 直播间"><select aria-label="主播 / 直播间" disabled value=""><option value="">私推单无需选择</option></select></Field>
@@ -578,7 +588,7 @@ function OrderDetailView({id,today,canFill,canCancel,canDelete,canCorrectRoom,on
         </header>
         <div className="cs-od-heading">
           <h2>{data.legacy || !d ? "历史订单" : "订单详情"}</h2>
-          <p className="cs-od-sub">{o.customer_label || "历史订单"} · {o.order_ref}</p>
+          <p className="cs-od-sub">{o.customer_label || "历史订单"} · {o.order_ref}{o.performance_team_name ? ` · ${formatTeamDisplayName(o.performance_team_name, o.performance_team_is_active)}` : ""}</p>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
         {data.legacy || !d ? (
@@ -684,7 +694,7 @@ function OrderDetailView({id,today,canFill,canCancel,canDelete,canCorrectRoom,on
       </div>
     );
   }
-  return <div className="commerce-workspace fill-order-detail"><div className="commerce-line order-detail-topbar"><button type="button" className="secondary" onClick={onBack}>← {backLabel}</button><p className="fill-status">{o.cancelled?(transferCancelled?"已取消":"已跑单"):labelOrderStatus(o.status)}{d?.dealChannel==="private"?" · 客服私推":""}{d?.projectLine?` · ${d.projectLine}`:""}{o.performance_team_name?` · 业绩归属 ${o.performance_team_name}`:""}</p><button type="button" className="secondary" disabled={busy} onClick={()=>void reload()}>刷新</button></div><header className="card order-hero-card"><div className="order-hero-top"><p className="order-hero-ref">{o.order_ref} · {o.business_date}</p>{d&&<span className={`order-hero-status ${o.cancelled?"is-cancelled":""}`}><span className={`order-status-dot ${o.cancelled?"is-cancelled":""}`} aria-hidden="true"/>开单状态 · {o.cancelled?"已跑单":"正常"}</span>}</div><div className="order-hero-split"><div className="order-hero-main"><h1>{o.customer_label||"历史订单"}</h1><strong className="order-hero-amount">{yuan(o.amount)}<small>订单合计（含追加）</small></strong></div><div className="order-hero-tags">{d?<><span className="order-meta-chip">人设：{d.personaName||"待补"}</span><span className="order-meta-chip">{d.dealChannel==="private"?"客服私推":`${d.liveRoomCode||"直播间待补"}${d.hostName?`（${d.hostName}）`:""}`}</span><span className="order-meta-chip">客服：{d.operatorName||"待补"}</span></>:<span className="order-meta-chip">经办：{o.wechat_id||o.display_name}</span>}</div></div><div className="order-hero-actions">{canChangeRoom&&d&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setDeleteConfirm(false);setCancellationAction(null);setRoomCorrection({room:"",reason:"",version:d.version});}}>更正直播间</button>}{canMarkCancel?<button type="button" className="secondary order-hero-cancel-btn" disabled={busy} onClick={()=>{setRoomCorrection(null);setDeleteConfirm(false);setCancellationReason('');setCancellationAction({path:'cancellations',label:'登记跑单'});}}>登记跑单</button>:statusHint?<small className="order-status-hint">{statusHint}</small>:null}{canDeleteOrder&&<button type="button" className="secondary order-hero-cancel-btn order-hero-delete-btn" disabled={busy} onClick={()=>{setRoomCorrection(null);setCancellationAction(null);setDeleteReason('');setDeleteConfirm(true);}}>删除订单</button>}</div>{roomCorrection&&canChangeRoom&&d&&<form className="order-hero-cancel-area" onSubmit={e=>{
+  return <div className="commerce-workspace fill-order-detail"><div className="commerce-line order-detail-topbar"><button type="button" className="secondary" onClick={onBack}>← {backLabel}</button><p className="fill-status">{o.cancelled?(transferCancelled?"已取消":"已跑单"):labelOrderStatus(o.status)}{d?.dealChannel==="private"?" · 客服私推":""}{d?.projectLine?` · ${d.projectLine}`:""}{o.performance_team_name?` · 业绩归属 ${formatTeamDisplayName(o.performance_team_name, o.performance_team_is_active)}`:""}</p><button type="button" className="secondary" disabled={busy} onClick={()=>void reload()}>刷新</button></div><header className="card order-hero-card"><div className="order-hero-top"><p className="order-hero-ref">{o.order_ref} · {o.business_date}</p>{d&&<span className={`order-hero-status ${o.cancelled?"is-cancelled":""}`}><span className={`order-status-dot ${o.cancelled?"is-cancelled":""}`} aria-hidden="true"/>开单状态 · {o.cancelled?"已跑单":"正常"}</span>}</div><div className="order-hero-split"><div className="order-hero-main"><h1>{o.customer_label||"历史订单"}</h1><strong className="order-hero-amount">{yuan(o.amount)}<small>订单合计（含追加）</small></strong></div><div className="order-hero-tags">{d?<><span className="order-meta-chip">人设：{d.personaName||"待补"}</span><span className="order-meta-chip">{d.dealChannel==="private"?"客服私推":`${d.liveRoomCode||"直播间待补"}${d.hostName?`（${d.hostName}）`:""}`}</span><span className="order-meta-chip">客服：{d.operatorName||"待补"}</span></>:<span className="order-meta-chip">经办：{o.wechat_id||o.display_name}</span>}</div></div><div className="order-hero-actions">{canChangeRoom&&d&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setDeleteConfirm(false);setCancellationAction(null);setRoomCorrection({room:"",reason:"",version:d.version});}}>更正直播间</button>}{canMarkCancel?<button type="button" className="secondary order-hero-cancel-btn" disabled={busy} onClick={()=>{setRoomCorrection(null);setDeleteConfirm(false);setCancellationReason('');setCancellationAction({path:'cancellations',label:'登记跑单'});}}>登记跑单</button>:statusHint?<small className="order-status-hint">{statusHint}</small>:null}{canDeleteOrder&&<button type="button" className="secondary order-hero-cancel-btn order-hero-delete-btn" disabled={busy} onClick={()=>{setRoomCorrection(null);setCancellationAction(null);setDeleteReason('');setDeleteConfirm(true);}}>删除订单</button>}</div>{roomCorrection&&canChangeRoom&&d&&<form className="order-hero-cancel-area" onSubmit={e=>{
       e.preventDefault();
       void action(async()=>{
         await api.orderAction(id,"live-room",{liveRoomCode:roomCorrection.room,reason:roomCorrection.reason,version:roomCorrection.version});

@@ -639,6 +639,7 @@ type FanDetail = {
 type FanTeamSummary = {
   teamId: string;
   teamName: string;
+  isActive: boolean;
   totalAdded: number;
   expectedCount: number;
   reportedCount: number;
@@ -668,13 +669,30 @@ async function buildFanSummaries(
 ): Promise<FanTeamSummary[]> {
   const visible = await managedTeamIds(db, actor);
   const teamIds = requestedTeam ? [requestedTeam] : visible;
-  const teams = teamIds.length
-    ? await query<{ id: string; name: string }>(
+  const teams = requestedTeam
+    ? await query<{ id: string; name: string; is_active: boolean }>(
         db,
-        `SELECT id, name FROM teams WHERE id = ANY($1::uuid[]) ORDER BY ${teamOrderSql()}`,
-        [teamIds]
+        `SELECT id, name, is_active FROM teams WHERE id = $1`,
+        [requestedTeam]
       )
-    : [];
+    : isBossOrAdmin(actor)
+      ? await query<{ id: string; name: string; is_active: boolean }>(
+          db,
+          `SELECT id, name, is_active
+             FROM teams
+            WHERE is_active = TRUE
+               OR EXISTS (SELECT 1 FROM fan_reports fr WHERE fr.team_id = teams.id AND fr.business_date = $1::date)
+               OR EXISTS (SELECT 1 FROM fan_leads fl WHERE fl.team_id = teams.id AND fl.received_on = $1::date AND fl.voided_at IS NULL)
+            ORDER BY is_active DESC, ${teamOrderSql()}`,
+          [date]
+        )
+      : teamIds.length
+        ? await query<{ id: string; name: string; is_active: boolean }>(
+            db,
+            `SELECT id, name, is_active FROM teams WHERE id = ANY($1::uuid[]) ORDER BY is_active DESC, ${teamOrderSql()}`,
+            [teamIds]
+          )
+        : [];
 
   const summaries: FanTeamSummary[] = [];
   for (const team of teams) {
@@ -700,6 +718,7 @@ async function buildFanSummaries(
           [date, members.map((item) => item.user_id)]
         )
       : [];
+    if (!team.is_active && !requestedTeam && reports.length === 0 && leads.length === 0) continue;
     const reportsByUser = new Map<string, Record<string, unknown>[]>();
     for (const report of reports) {
       const userId = String(report.user_id);
@@ -841,6 +860,7 @@ async function buildFanSummaries(
     summaries.push({
       teamId: team.id,
       teamName: team.name,
+      isActive: Boolean(team.is_active),
       totalAdded: totals.todayTotal,
       expectedCount: details.length,
       reportedCount: reported.length,

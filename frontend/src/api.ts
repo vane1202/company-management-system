@@ -243,13 +243,14 @@ export const api = {
   dashboardSeries: (to: string, days = 7) =>
     requestInner<FanSeries>(`/api/dashboard/series?${new URLSearchParams({ to, days: String(days) })}`),
   liveBusiness: (preset:string,range:{from:string;to:string}|undefined,filters:LiveBusinessFilters) => requestInner<LiveBusinessData>(`/api/dashboard/live-business?${new URLSearchParams({preset,...range,...filters})}`),
-  teams: () => requestInner<{ teams: Team[] }>("/api/admin/teams").then(data=>({...data,teams:sortTeams(data.teams)})),
+  teams: (options?: { includeInactive?: boolean }) => requestInner<{ teams: Team[] }>(`/api/admin/teams${options?.includeInactive === false ? "?includeInactive=0" : ""}`).then(data=>({...data,teams:sortTeams(data.teams)})),
   createTeam: (payload: Record<string, unknown>) =>
     requestInner("/api/admin/teams", { method: "POST", body: JSON.stringify(payload) }),
-  updateTeam: (id: string, payload: { name: string }) =>
+  updateTeam: (id: string, payload: { name?: string; isActive?: boolean }) =>
     requestInner("/api/admin/teams/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(payload) }),
-  deleteTeam: (id: string) =>
-    requestInner("/api/admin/teams/" + encodeURIComponent(id), { method: "DELETE" }),
+  deleteTeam: (id: string) => requestInner("/api/admin/teams/" + encodeURIComponent(id), { method: "DELETE" }),
+  setTeamStatus: (id: string, isActive: boolean) => requestInner<{ team: Team }>(`/api/admin/teams/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ isActive }) }),
+
   users: () => requestInner<{ users: AdminUser[] }>("/api/admin/users"),
   createUser: (payload: Record<string, unknown>) =>
     requestInner("/api/admin/users", { method: "POST", body: JSON.stringify(payload) }),
@@ -305,7 +306,7 @@ export type FanSeries = { from: string; to: string; today: string; days: { date:
 export type FanSummary = {
   teamId: string;
   teamName: string;
-  statsIncomplete?: boolean;
+  statsIncomplete?: boolean; isActive?: boolean;
   totalAdded: number;
   validToday?: number;
   commReplied?: number;
@@ -404,7 +405,7 @@ export type Order = {
   wechatId?: string | null;
   accountKind?: string;
   teamId?: string | null;
-  teamName?: string | null;
+  teamName?: string | null; teamIsActive?: boolean;
   performanceTeamId?: string | null;
   businessDate: string;
   orderRef: string;
@@ -483,7 +484,7 @@ export type RelatedOrderRecord = {
 };
 export type OrderRecord = {
   legacy:boolean;
-  order:{id:string;order_ref:string;customer_label:string;business_date:string;amount:string;status:string;historical_team_access?:boolean;performance_team_id?:string|null;performance_team_name?:string|null;cancelled?:boolean;wechat_id?:string;display_name:string;note?:string;custom_product_cost:string;labor_cost:string;shipping_cost:string;material_cost_cny?:string|null;material_lot_no?:string|null};
+  order:{id:string;order_ref:string;customer_label:string;business_date:string;amount:string;status:string;historical_team_access?:boolean;performance_team_id?:string|null;performance_team_name?:string|null;performance_team_is_active?:boolean|null;cancelled?:boolean;wechat_id?:string;display_name:string;note?:string;custom_product_cost:string;labor_cost:string;shipping_cost:string;material_cost_cny?:string|null;material_lot_no?:string|null};
   cancellations?:{id:string;booked_on:string;base_amount_cny:string;reason:string;created_at:string;created_by_name:string|null;voided_at:string|null;void_reason:string|null;voided_by_name:string|null}[];
   details?:{dealChannel?:"live"|"private";projectLine?:string;personaName:string;personaCode?:string;liveRoomCode?:string;hostName?:string;customerCode?:string;operatorName:string;source:string;customerCurrency:Currency;customerDue:string;baseCustomerDue?:string;shippedOn:string|null;version:number};
   items?:{id:string;label:string;material_ref:string;kind:string;price_cny:string;buying_fee_cny:string;sourcing_no_settle?:boolean}[];
@@ -527,7 +528,7 @@ export type Team = {
   name: string;
   wechatGroupNote?: string | null;
   supervisors?: { id: string; displayName: string; crossGrant?: boolean }[];
-  memberCount?: number;
+  memberCount?: number; isActive?: boolean; activeMemberCount?: number; totalMemberCount?: number;
   hasRecords?: boolean;
   canDelete?: boolean;
 };

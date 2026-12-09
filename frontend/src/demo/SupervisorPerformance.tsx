@@ -8,6 +8,7 @@ import { InfoTip } from "../InfoTip";
 import { toErrorMessage } from "../errors";
 import { labelOrderStatus } from "../labels";
 import { aggregate, amount, channelOf, convert, money, operatorOf, paymentRows, shiftDay, sortTeamNames, teamOf, teamShare, UNKNOWN, type Selection, type Source } from "./supervisorPerformanceData";
+import { filterBreakdownTeams } from "../teamLifecycle";
 import type { CustomerPaymentFx } from "./adExchangeRates";
 import "./supervisor-performance.css";
 import { useReferenceQuotes } from "./useReferenceQuotes";
@@ -48,7 +49,7 @@ export default function SupervisorPerformance({
   const [chartStyle, setChartStyle] = useChartStyle();
   const [trendMetric, setTrendMetric] = useState<"turnover" | "receipts">("turnover");
   const [trendDay, setTrendDay] = useState(today);
-  const [data, setData] = useState<{ sources: Source[]; accounts: CsAccount[] } | null>(null);
+  const [data, setData] = useState<{ sources: Source[]; accounts: CsAccount[]; activeTeams: { id: string; name: string }[] } | null>(null);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -67,13 +68,19 @@ export default function SupervisorPerformance({
     setLoading(true);
     setError("");
     setData(null);
-    void Promise.all([api.orders(), api.csAccounts()])
-      .then(async ([orders, accounts]) => {
+    void Promise.all([api.orders(), api.csAccounts(), api.csTeams().catch(() => ({ teams: [] }))])
+      .then(async ([orders, accounts, teamsRes]) => {
         const sources = await Promise.all(orders.orders.map(async identity => ({
           identity, record: await api.orderRecord(identity.id),
           adjustments: orders.adjustments?.filter(entry => entry.orderId === identity.id)
         })));
-        if (active) setData({ sources, accounts: accounts.accounts });
+        if (active) {
+          setData({
+            sources,
+            accounts: accounts.accounts,
+            activeTeams: teamsRes.teams.filter(t => t.isActive !== false).map(t => ({ id: t.id, name: t.name }))
+          });
+        }
       })
       .catch((e) => {
         if (active) setError(toErrorMessage(e));
@@ -144,14 +151,32 @@ export default function SupervisorPerformance({
   }, [stats, days, f.to, revision]);
 
   const options = (get: (s: Source) => string) => [...new Set(data?.sources.map(get).filter(Boolean) || [])].sort();
-  const teamOptions = useMemo(
-    () =>
-      sortTeamNames([
-        ...(data?.accounts.map((a) => a.teamName || "") || []),
-        ...(data?.sources.map((s) => teamOf(s, data?.accounts || [])) || []),
-      ]),
-    [data]
-  );
+  const activeTeamSet = useMemo(() => new Set((data?.activeTeams ?? []).map((t) => t.name)), [data]);
+  const teamOptions = useMemo(() => sortTeamNames(data?.activeTeams.map((t) => t.name) ?? []), [data]);
+  const teamBreakdown = useMemo(() => {
+    if (!data || !validRange) return [];
+    const allNames = sortTeamNames([
+      ...data.activeTeams.map((t) => t.name),
+      ...data.sources.map((s) => teamOf(s, data.accounts)),
+    ]);
+    const rows = allNames.map((name) => {
+      const sub = aggregate(data.sources, { ...f, team: name }, data.accounts);
+      const isActive = activeTeamSet.size ? activeTeamSet.has(name) : true;
+      return {
+        name,
+        isActive,
+        orderCount: sub.valid.length,
+        bookingCount: sub.bookings.length,
+        liveTurnover: sub.liveTurnover,
+        privateTurnover: sub.privateTurnover,
+        turnover: sub.turnover,
+        unknownLive: sub.unknownLive,
+      };
+    });
+    return filterBreakdownTeams(
+      rows.map((r) => ({ ...r, orderCount: Math.max(r.orderCount, r.bookingCount) }))
+    );
+  }, [data, validRange, f, activeTeamSet]);
   const change = (key: keyof Selection, value: string) => setF((current) => ({ ...current, [key]: value }));
   const activeFilterCount = [f.team, f.operator, f.account, f.persona, f.room].filter(Boolean).length;
 
@@ -493,6 +518,11 @@ export default function SupervisorPerformance({
                 <div className="sp-order-bottom">
                   <small className="sp-order-meta">
                     {s.identity.businessDate} · 经办：{operatorOf(s)} · {isPrivate ? "私推渠道" : s.identity.wechatId || "原账号"}
+                    {(() => {
+                      const tName = teamOf(s, data?.accounts || []);
+                      const tInactive = Boolean(s.identity.teamIsActive === false || s.record.order.performance_team_is_active === false || (tName && activeTeamSet.size > 0 && !activeTeamSet.has(tName)));
+                      return tName ? ` · ${tName}${tInactive ? "（已停用）" : ""}` : "";
+                    })()}
                   </small>
                   <div className="sp-order-right">
                     <div className="sp-order-amt-wrap">
@@ -726,6 +756,43 @@ export default function SupervisorPerformance({
                       {entry.date} · {entry.orderRef} · {entry.kind === "transfer" ? "取消冲抵" : "撤销转单补回"} <b>{yuan(entry.amountCny)}</b>
                     </p>)}
                   </section>}
+                  {!f.team && teamBreakdown.length > 0 && (
+                    <section className="card sp-team-breakdown-card" aria-label="分小组业绩对比">
+                      <div className="sp-section-title">
+                        <div>
+                          <h2>分小组业绩对比</h2>
+                          <p className="sp-team-basis">「全部小组」完整计入已停用小组的历史成交；所选时段内无记录的已停用小组自动隐藏。</p>
+                        </div>
+                      </div>
+                      <div className="sp-team-table-wrap">
+                        <table className="sp-team-table">
+                          <thead>
+                            <tr>
+                              <th>客服小组</th>
+                              <th>有效单数</th>
+                              <th>直播间开单</th>
+                              <th>客服私推</th>
+                              <th>合计营业额</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {teamBreakdown.map((row) => (
+                              <tr key={row.name}>
+                                <td>
+                                  <strong>{row.name}</strong>
+                                  {!row.isActive && <span className="admin-status-badge is-inactive sp-team-inactive-badge">已停用</span>}
+                                </td>
+                                <td>{row.orderCount} 笔</td>
+                                <td>{row.unknownLive ? "待核对" : short(row.liveTurnover)}</td>
+                                <td>{short(row.privateTurnover)}</td>
+                                <td><strong>{row.unknownLive ? "待核对" : short(row.turnover)}</strong></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  )}
                   <SupervisorOrderFollowup
                     pending={stats.pending}
                     today={today}

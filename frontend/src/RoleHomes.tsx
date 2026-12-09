@@ -60,6 +60,8 @@ export function AdminHome({ onNavigate }: { onNavigate: Navigate }) {
   const users = loaded(data?.users)?.users;
   const employees = users?.filter(user => !isServiceAccount(user.accountKind));
   const teams = loaded(data?.teams)?.teams;
+  const activeTeamsCount = teams?.filter(team => team.isActive !== false).length;
+  const inactiveTeamsCount = teams ? teams.length - (activeTeamsCount ?? 0) : 0;
   const modules = loaded(data?.modules);
   const moduleEntries = modules ? Object.entries(modules.modules) : null;
   const enabled = moduleEntries?.filter(([, value]) => value).length;
@@ -71,7 +73,7 @@ export function AdminHome({ onNavigate }: { onNavigate: Navigate }) {
     {!!unassignedSupervisors?.length && <aside className="admin-warning"><strong>配置待完善</strong><button type="button" className="secondary" onClick={() => onNavigate("people")}>待分配主管 {unassignedSupervisors.length} 人 →</button></aside>}
     <div className="role-kpis" data-attention={!!unassignedSupervisors?.length} aria-label="系统配置概况">
       <HomeMetric label="员工登录账号" value={employees?.length} note={employees ? `启用 ${employees.filter(user => user.isActive).length} · 停用 ${inactiveEmployees}` : undefined} page="people" onNavigate={onNavigate} pending={loading && !data} />
-      <HomeMetric label="已建小组" value={teams?.length} note="维护归属与主管权限" page="people" onNavigate={onNavigate} pending={loading && !data} />
+      <HomeMetric label="启用小组" value={activeTeamsCount} note={teams ? (inactiveTeamsCount > 0 ? `已停用 ${inactiveTeamsCount} 组 · 历史留存` : "维护归属与主管权限") : undefined} page="people" onNavigate={onNavigate} pending={loading && !data} />
       <HomeMetric label="待分配主管" value={unassignedSupervisors?.length} note="设置主管负责的小组" page="people" onNavigate={onNavigate} pending={loading && !data} />
       <HomeMetric label="启用模块" value={enabled} note={moduleEntries ? `共 ${moduleEntries.length} 个业务模块` : undefined} page="modules" onNavigate={onNavigate} pending={loading && !data} />
     </div>

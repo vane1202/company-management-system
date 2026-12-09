@@ -58,16 +58,16 @@ describe("csPerformanceModel", () => {
       },
     ];
     const summary = summarizeDemoOrders(orders);
-    // seed valid live: o1(107800) + o2(132000) + o3(88000) + o4(165000) + o5(55000) = 547800 (5478.00)
+    // seed valid live: o1(107800) + o2(132000) + o3(88000) + o4(165000) + o5(55000) + o-hist-t3(176000) = 723800 (7238.00)
     // seed valid private: o6(60000) + extra-private(35000) = 95000 (950.00)
     // seed cancelled: o7(99900 + 9990 = 109890 -> 1098.90)
     expect(summary).toEqual({
-      validCount: 7,
-      liveCount: 5,
+      validCount: 8,
+      liveCount: 6,
       privateCount: 2,
       excludedCount: 1,
-      effectiveAmount: "6428.00",
-      liveAmount: "5478.00",
+      effectiveAmount: "8188.00",
+      liveAmount: "7238.00",
       privateAmount: "950.00",
       excludedAmount: "1098.90",
     });

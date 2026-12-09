@@ -88,6 +88,13 @@
 .bp-channel-table td.is-pos{color:var(--jade-dark);font-weight:600}
 .bp-channel-table td.is-neg{color:#b54738;font-weight:600}
 .bp-margin-pill{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;background:#e7f3ee;color:var(--jade-dark);font-size:11.5px;font-weight:600}
+.be-team-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.be-team-bar-label{font-size:12px;font-weight:600;color:var(--muted);flex-shrink:0}
+.be-team-pills{display:flex;flex-wrap:wrap;gap:6px}
+.be-team-pills button{min-height:34px;padding:5px 12px;border-radius:999px;font-size:12.5px}
+.be-team-pills button[aria-pressed=true]{background:var(--jade-dark);border-color:var(--jade-dark);color:#fff}
+.be-team-breakdown-note{font-size:12px;color:var(--muted)}
+.be-team-inactive-badge{margin-left:6px;padding:1px 7px;font-size:11px}
 .bp-margin-pill.is-neg{background:#fdecec;color:#a63434}
 
 /* Attention bar */

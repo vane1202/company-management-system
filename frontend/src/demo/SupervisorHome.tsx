@@ -83,11 +83,12 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
   const [foundation, setFoundation] = useState<AssessmentFoundation | null>(null);
   const [sources, setSources] = useState<Source[] | null>(null);
   const [accounts, setAccounts] = useState<AccountRow[] | null>(null);
+  const [activeTeamNames, setActiveTeamNames] = useState<string[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
     setLoading(true);
-    Promise.allSettled([loadSupervisorHome(today), api.assessmentFoundation(), api.orders(), api.csAccounts()]).then(async (results) => {
+    Promise.allSettled([loadSupervisorHome(today), api.assessmentFoundation(), api.orders(), api.csAccounts(), api.csTeams()]).then(async (results) => {
       if (!live) return;
       const nextErrors: string[] = [];
       const homeResult = results[0];
@@ -98,6 +99,8 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
       if (foundationResult.status === "rejected") nextErrors.push("开口转化：" + toErrorMessage(foundationResult.reason));
       const orderResult = results[2];
       const accountResult = results[3];
+      const teamResult = results[4];
+      if (teamResult.status === "fulfilled") setActiveTeamNames(sortTeamNames(teamResult.value.teams.filter(t => t.isActive !== false).map(t => t.name)));
       if (accountResult.status === "fulfilled") setAccounts(accountResult.value.accounts);
       else nextErrors.push("接待账号：" + toErrorMessage(accountResult.reason));
       if (orderResult.status === "fulfilled") {
@@ -130,11 +133,7 @@ export function SupervisorWorkbench({ today, onNavigate }: { today: string; onNa
   const fanLabel = customRange ? "区间进粉" : preset === "month" ? "本月进粉" : preset === "week" ? "本周进粉" : "今日进粉";
   const teamIds = import.meta.env.MODE === "demo" ? supervisorTeamIds : [...new Set((foundation?.employees ?? []).map((employee) => employee.teamId))];
   const opening = foundation ? openingSnapshot(foundation.leads ?? [], foundation.employees ?? [], period, import.meta.env.MODE === "demo" ? teamIds : undefined) : null;
-  const perfTeams = sortTeamNames([
-    ...(teams ?? []).map((t) => t.teamName),
-    ...(accounts ?? []).map((a) => a.teamName || ""),
-    ...(sources ?? []).map((s) => teamOf(s, accounts ?? []))
-  ]);
+  const perfTeams = activeTeamNames ?? sortTeamNames((teams ?? []).filter((t) => t.isActive !== false).map((t) => t.teamName));
   const activeTeam = selectedTeam && perfTeams.includes(selectedTeam) ? selectedTeam : "";
   const stats = sources && accounts ? aggregate(sources, { from: period.from, to: period.to, operator: "", account: "", persona: "", room: "", team: activeTeam }, accounts) : null;
   const employeeNames = new Map((foundation?.employees ?? []).map((employee) => [employee.id, employee.name]));

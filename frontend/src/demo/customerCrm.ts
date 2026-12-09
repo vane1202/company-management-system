@@ -74,6 +74,7 @@ export type CrmOrder = {
   businessDate: string;
   performanceTeamId?: string;
   performanceTeamName?: string;
+  performanceTeamIsActive?: boolean;
   channel: "live" | "private";
   personaName?: string;
   note?: string;
@@ -157,6 +158,7 @@ export type CrmOrderDraft = {
   businessDate: string;
   performanceTeamId?: string;
   performanceTeamName?: string;
+  performanceTeamIsActive?: boolean;
   channel: 'live' | 'private';
   materialCny: string;
   feeCny: string;
@@ -509,7 +511,20 @@ function buildSamples(today: string, owner: DirectorySample, prefix: string): Cr
     },
     order(prefix + "o5", prefix + "invalid", -1, "live", 50000, 5000),
     order(prefix + "o6", prefix + "private", -1, "private", 60000, 0),
-    { ...order(prefix + "o7", prefix + "repeat", -3, "live", 99900, 9990), cancelled: true, cancelReason: "客户临时改购其他货品", cancelledOn: shiftDate(today, -2), cancelledBy: owner.personName }
+    { ...order(prefix + "o7", prefix + "repeat", -3, "live", 99900, 9990), cancelled: true, cancelReason: "客户临时改购其他货品", cancelledOn: shiftDate(today, -2), cancelledBy: owner.personName },
+    {
+      ...order(prefix + "o-hist-t3", prefix + "repeat", -8, "live", 160000, 16000),
+      performanceTeamId: "demo-team-c",
+      performanceTeamName: "客服三组",
+      performanceTeamIsActive: false,
+      materialRef: "R-T3-08",
+      materialCostCny: "900.00",
+      note: "客服三组历史成交单（小组停用后历史记录与更正仍保留原归属）",
+      cardPhotos: [SAMPLE_PROOF_SVG],
+      items: [
+        { id: prefix + "o-hist-t3-i1", kind: "material", label: "莫西沙原石（三组历史单）", materialRef: "R-T3-08", priceCny: "1600.00", buyingFeeCny: "160.00" }
+      ],
+    }
   ];
   const reviews: CrmReview[] = [
     { id: prefix + "r1", customerId: prefix + "pending", teamId: owner.teamId, reason: "custom", note: "对方反复发送无关广告链接", status: "pending", requestedAt: today + "T02:00:00.000Z", requestedBy: owner.personName },
@@ -557,7 +572,37 @@ export function reduceCrm(state: CrmState, action: CrmAction, today: string): Cr
   if (action.type === "voidOrderCharge") return voidDemoOrderCharge(state, action, today);
   if (action.type === "addOrderGift") return addDemoOrderGift(state, action, today);
   if (action.type === "voidOrderGift") return voidDemoOrderGift(state, action, today);
+  if (action.type === "editOrder") return editDemoOrder(state, action);
   return addOrder(state, action, today);
+}
+
+function editDemoOrder(state: CrmState, action: Extract<CrmAction, { type: "editOrder" }>): CrmState {
+  const existing = state.orders.find(row => row.id === action.orderId);
+  if (!existing) throw Error("找不到该订单");
+  if (existing.cancelled || existing.shippedOn) throw Error("已跑单或已发货订单不可更正");
+  const material = Math.round(Number(action.priceCny) * 100);
+  const fee = Math.round(Number(action.buyingFeeCny) * 100);
+  if (!Number.isFinite(material) || material <= 0 || !Number.isFinite(fee) || fee < 0) {
+    throw Error("请填写有效的开单价和代购费");
+  }
+  const items = existing.items?.length
+    ? existing.items.map((item, idx) => idx === 0 ? { ...item, priceCny: (material / 100).toFixed(2), buyingFeeCny: (fee / 100).toFixed(2) } : item)
+    : [{ id: existing.id + "-item-0", kind: "material", label: "翡翠原石", materialRef: existing.materialRef || "", priceCny: (material / 100).toFixed(2), buyingFeeCny: (fee / 100).toFixed(2) }];
+  const totalMat = items.reduce((sum, item) => sum + Math.round(Number(item.priceCny) * 100), 0);
+  const totalFee = items.reduce((sum, item) => sum + Math.round(Number(item.buyingFeeCny) * 100), 0);
+  return {
+    ...state,
+    orders: state.orders.map(row => row.id === action.orderId ? {
+      ...row,
+      performanceTeamId: action.performanceTeamId,
+      performanceTeamName: action.performanceTeamName,
+      performanceTeamIsActive: action.performanceTeamIsActive,
+      note: action.note.trim(),
+      materialCents: totalMat,
+      feeCents: row.channel === "private" ? 0 : totalFee,
+      items,
+    } : row),
+  };
 }
 
 export type CrmAction =
@@ -583,7 +628,8 @@ export type CrmAction =
   | { type: 'addOrderCharge'; actor: CrmActor; orderId: string; label: string; businessDate: string; amount: string; itemId?: string; note?: string; syncPay?: boolean; usePrepay?: boolean; paidAmount?: string; channel?: string; proofUrl?: string; overpayToPrepay?: boolean }
   | { type: 'voidOrderCharge'; actor: CrmActor; orderId: string; chargeId: string; reason: string }
   | { type: 'addOrderGift'; actor: CrmActor; orderId: string; giftId: string; qty: number; businessDate?: string }
-  | { type: 'voidOrderGift'; actor: CrmActor; orderId: string; giftRecordId: string; reason: string };
+  | { type: 'voidOrderGift'; actor: CrmActor; orderId: string; giftRecordId: string; reason: string }
+  | { type: 'editOrder'; actor: CrmActor; orderId: string; performanceTeamId?: string; performanceTeamName?: string; performanceTeamIsActive?: boolean; priceCny: string; buyingFeeCny: string; note: string; reason: string };
 
 function registerLeads(state: CrmState, leads: NewLead[], today: string): CrmState {
   if (!leads.length || leads.length > 100) throw Error("一次最多登记 100 位客户");

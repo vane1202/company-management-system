@@ -83,6 +83,15 @@
 .sp-receipts b { color: var(--ink); margin-left: 4px; }
 .sp-receipts .is-jade b { color: var(--jade); }
 
+.sp-team-breakdown-card .sp-section-title { margin-bottom: 10px; }
+.sp-team-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 10px; }
+.sp-team-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sp-team-table th { text-align: right; padding: 9px 10px; font-size: 12px; font-weight: 600; color: var(--muted); background: #f7faf8; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.sp-team-table td { text-align: right; padding: 10px; border-bottom: 1px solid var(--line); white-space: nowrap; font-family: var(--font-mono); color: var(--ink); }
+.sp-team-table th:first-child, .sp-team-table td:first-child { text-align: left; font-family: inherit; }
+.sp-team-table tbody tr:last-child td { border-bottom: 0; }
+.sp-team-inactive-badge { margin-left: 6px; padding: 1px 7px; font-size: 11px; }
+
 .sp-section-title { margin-bottom: 12px; }
 .sp-team-basis { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
 

@@ -20,7 +20,7 @@ export function createSupervisorConsultationRouter(db: Pool, config: AppConfig) 
       const days = await query(db, `
         WITH scopes AS (
           SELECT ARRAY(SELECT s.team_id FROM supervisor_scopes s JOIN teams t ON t.id=s.team_id
-            WHERE s.supervisor_id=$1 AND t.is_active) AS team_ids
+            WHERE s.supervisor_id=$1) AS team_ids
         ), visible_sources AS (
           SELECT source.* FROM supervisor_consultation_sources source, scopes
           WHERE source.team_ids <@ scopes.team_ids
