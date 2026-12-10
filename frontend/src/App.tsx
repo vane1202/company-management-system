@@ -448,6 +448,13 @@ function Login({ onLogin, entry }: { onLogin: (user: User, extras?: SessionMeta)
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={pending}>{pending ? "登录中…" : "登录"}</button>
       </form>
+      {import.meta.env.MODE !== "demo" && (
+        <footer className="login-icp-footer">
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
+            滇ICP备2026026754号-1
+          </a>
+        </footer>
+      )}
     </div>
   );
 }

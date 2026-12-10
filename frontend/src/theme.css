@@ -316,6 +316,8 @@ small { font-size: var(--fs-xs); }
 }
 :root .login-card { border: 0; border-radius: var(--r-card); padding: 28px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); }
 :root .login-card h1 { font-size: var(--fs-2xl); letter-spacing: 0.04em; }
+:root .login-icp-footer a { color: rgba(226, 240, 236, 0.72); transition: color 0.15s ease; }
+:root .login-icp-footer a:hover, :root .login-icp-footer a:focus-visible { color: rgba(255, 255, 255, 0.94); text-decoration: underline; }
 
 /* ---------- mobile ---------- */
 :root .bottom-nav {
