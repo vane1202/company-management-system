@@ -1,4 +1,4 @@
-import BossPriority, { bossPriorityApi, type BossPriorityData } from "./BossPriority";
+import BossPriority, { bossPriorityApi, type BossPriorityData, type BossTeamItem } from "./BossPriority";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type FinanceData, type LiveBusinessData } from "../api";
 import { InfoTip } from "../InfoTip";
@@ -73,10 +73,15 @@ export default function BossEstimateBoard({
   const [cashLoading, setCashLoading] = useState(true);
   const [legacy, setLegacy] = useState<EstimateSources | null>(null);
   const [priorityData, setPriorityData] = useState<BossPriorityData | null>(null);
+  const [knownTeams, setKnownTeams] = useState<BossTeamItem[]>([]);
+  const [priorityLoading, setPriorityLoading] = useState(true);
   const [priorityError, setPriorityError] = useState("");
   const [loading, setLoading] = useState(true);
   const [liveFailed, setLiveFailed] = useState(false);
   const [gate] = useState(() => createRequestGate());
+  const [priorityGate] = useState(() => createRequestGate());
+  const priorityAbortRef = useRef<AbortController | null>(null);
+  const refreshAllRef = useRef<() => void>(() => {});
   const [fxClient] = useState(() => referenceFxClient("USD"));
   const checked = useRef(0);
   const [adFx, setAdFx] = useState<AdFxView | null>(null);
@@ -89,9 +94,9 @@ export default function BossEstimateBoard({
   const period = custom || dashboardPresetRange(today, preset);
   const cash = useMemo(() => (finance ? buildCashBoard(finance, period) : null), [finance, period.from, period.to]);
   const pendingCash = useBossCashPending(period.to, cashOrders, cash?.pending);
-  const receivedAmount = cashLoading ? "…" : !cash ? "—" : cash.totalCny === null ? "待核对" : `¥${formatCashValue(cash.totalCny)}`;
-  const unconfirmedAmount = cashLoading ? "…" : !cash ? "—" : `¥${formatCashValue(cash.unconfirmedThirdPartyCny)}`;
-  const outstandingAmount = loading || cashLoading || pendingCash.loading ? "…" : formatPendingCash(pendingCash.value?.total);
+  const receivedAmount = !cash && cashLoading ? "…" : !cash ? "—" : cash.totalCny === null ? "待核对" : `¥${formatCashValue(cash.totalCny)}`;
+  const unconfirmedAmount = !cash && cashLoading ? "…" : !cash ? "—" : `¥${formatCashValue(cash.unconfirmedThirdPartyCny)}`;
+  const outstandingAmount = !pendingCash.value && (loading || cashLoading || pendingCash.loading) ? "…" : formatPendingCash(pendingCash.value?.total);
 
   function drill(kind: "income" | "expenses" | "ads", room?: string) {
     if (kind === "ads") onDrill?.({ page: "ops", ops: { ...period } });
@@ -101,7 +106,7 @@ export default function BossEstimateBoard({
   const benchmark = (key: TrendKey) => (
     <span className="be-baseline">
       <span>{preset === "day" ? "昨日已登记" : "上期已登记"}</span>
-      <b>{baselineLoading ? "…" : baseline[key] == null ? "—" : `${key === "receipts" || key === "ads" ? "约 " : ""}${yuan(baseline[key]!)}`}</b>
+      <b>{baselineLoading && baseline[key] === undefined ? "…" : baseline[key] == null ? "—" : `${key === "receipts" || key === "ads" ? "约 " : ""}${yuan(baseline[key]!)}`}</b>
     </span>
   );
 
@@ -115,22 +120,13 @@ export default function BossEstimateBoard({
     }
   }
 
-  async function load(next = preset, nextTeamId = selectedTeamId) {
+  async function loadPeriod(nextPreset = preset, nextCustom = custom) {
     const ticket = gate.next();
     checked.current = Date.now();
     setLoading(true);
-    setLive(null);
-    setFinance(null);
-    setCashOrders(undefined);
     setCashLoading(true);
-    setLegacy(null);
-    setPriorityData(null);
-    setPriorityError("");
-    setAdFx(null);
-    setFxLoading(true);
-    setBaseline({});
     setBaselineLoading(true);
-    const range = custom || dashboardPresetRange(today, next);
+    const range = nextCustom || dashboardPresetRange(today, nextPreset);
     const previous = previousRange(range.from, range.to);
 
     void api.liveBusiness("custom", { from: previous.from, to: range.to }, filters)
@@ -152,47 +148,72 @@ export default function BossEstimateBoard({
       setCashLoading(false);
     });
 
-    const priorityParams = new URLSearchParams({ from: range.from, to: range.to });
-    if (nextTeamId) priorityParams.set("teamId", nextTeamId);
-    const priorityFetch = fetch(bossPriorityApi + "?" + priorityParams.toString(), {
-      cache: "no-store",
-      credentials: "include"
-    }).then(async (r) => {
-      const payload = await r.json();
-      if (!r.ok || payload.version !== "boss-priority/v1") throw Error(payload.error || "首页数据读取失败");
-      return payload as BossPriorityData;
-    });
-
-    const [liveResult, legacyResult, priorityResult] = await Promise.allSettled([
-      api.liveBusiness(custom ? "custom" : next, custom, filters),
-      api.dashboard(custom ? "custom" : next, custom),
-      priorityFetch
+    const [liveResult, legacyResult] = await Promise.allSettled([
+      api.liveBusiness(nextCustom ? "custom" : nextPreset, nextCustom, filters),
+      api.dashboard(nextCustom ? "custom" : nextPreset, nextCustom)
     ]);
     if (!ticket.isCurrent()) return;
     setLive(liveResult.status === "fulfilled" ? liveResult.value : null);
     setLegacy(legacyResult.status === "fulfilled" ? legacyResult.value : null);
-    if (priorityResult.status === "fulfilled") {
-      setPriorityData(priorityResult.value);
-      setPriorityError("");
-    } else {
-      setPriorityData(null);
-      setPriorityError(priorityResult.reason instanceof Error ? priorityResult.reason.message : "首页数据读取失败");
-    }
     setLiveFailed(liveResult.status === "rejected");
     onError(liveResult.status === "rejected" && legacyResult.status === "rejected" ? toErrorMessage(liveResult.reason, "加载经营估算失败") : "");
     setLoading(false);
     setTrendTick((n) => n + 1);
   }
 
+  async function loadPriority(range = period, nextTeamId = selectedTeamId) {
+    const ticket = priorityGate.next();
+    priorityAbortRef.current?.abort();
+    const controller = new AbortController();
+    priorityAbortRef.current = controller;
+    setPriorityLoading(true);
+    setPriorityError("");
+
+    const priorityParams = new URLSearchParams({ from: range.from, to: range.to });
+    if (nextTeamId) priorityParams.set("teamId", nextTeamId);
+
+    try {
+      const response = await fetch(bossPriorityApi + "?" + priorityParams.toString(), {
+        signal: controller.signal,
+        cache: "no-store",
+        credentials: "include"
+      });
+      const payload = await response.json();
+      if (!response.ok || payload.version !== "boss-priority/v1") {
+        throw Error(payload.error || "首页数据读取失败");
+      }
+      if (!ticket.isCurrent() || controller.signal.aborted) return;
+      const nextData = payload as BossPriorityData;
+      setPriorityData(nextData);
+      if (Array.isArray(nextData.teams)) {
+        setKnownTeams(nextData.teams);
+      }
+      setPriorityError("");
+      setPriorityLoading(false);
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      if (!ticket.isCurrent() || controller.signal.aborted) return;
+      setPriorityError(cause instanceof Error ? cause.message : "首页数据读取失败");
+      setPriorityLoading(false);
+    }
+  }
+
+  refreshAllRef.current = () => {
+    void loadPeriod(preset, custom);
+    void loadPriority(period, selectedTeamId);
+  };
+
+  const fallbackAdUsd = priorityData?.grossProfit?.adSpendUsd;
+
   useEffect(() => {
     let active = true;
-    setAdFx(null);
-    setFxLoading(true);
-    const usd = live?.ads.spendUsd ?? legacy?.opsUsd.spendUsd ?? priorityData?.grossProfit?.adSpendUsd;
+    const usd = live?.ads.spendUsd ?? legacy?.opsUsd.spendUsd ?? fallbackAdUsd;
     if (usd == null) {
+      setAdFx(null);
       setFxLoading(false);
       return;
     }
+    setFxLoading(true);
     void convertAdSpend(live?.ads.records ?? [], usd, fxClient.get, live?.ads.unknownCount ?? 0)
       .then((result) => {
         if (active) setAdFx(result);
@@ -203,23 +224,36 @@ export default function BossEstimateBoard({
     return () => {
       active = false;
     };
-  }, [live, legacy, priorityData, revision, fxClient]);
+  }, [live, legacy, fallbackAdUsd, revision, fxClient]);
 
   useEffect(() => {
-    void load(preset, selectedTeamId);
+    void loadPeriod(preset, custom);
+    return () => {
+      gate.next();
+    };
+  }, [today, preset, custom?.from, custom?.to]);
+
+  useEffect(() => {
+    void loadPriority({ from: period.from, to: period.to }, selectedTeamId);
+    return () => {
+      priorityGate.next();
+      priorityAbortRef.current?.abort();
+    };
+  }, [period.from, period.to, selectedTeamId]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!document.hidden) void load(preset, selectedTeamId);
+      if (!document.hidden) refreshAllRef.current();
     }, FX_REFRESH_MS);
     const resume = () => {
-      if (!document.hidden && Date.now() - checked.current >= FX_REFRESH_MS) void load(preset, selectedTeamId);
+      if (!document.hidden && Date.now() - checked.current >= FX_REFRESH_MS) refreshAllRef.current();
     };
     document.addEventListener("visibilitychange", resume);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", resume);
-      gate.next();
     };
-  }, [preset, custom?.from, custom?.to, selectedTeamId]);
+  }, []);
 
   const pendingVerificationCount =
     priorityData?.attention?.pendingPaymentVerifications ??
@@ -232,13 +266,18 @@ export default function BossEstimateBoard({
   const positiveItems = structure?.items.filter((item) => Number(item.amount) > 0) ?? [];
   const barTotal = positiveItems.reduce((sum, item) => sum + Math.max(0, Number(item.amount)), 0);
   const channelProfits = priorityData?.channelProfits ?? [];
-  const activeBossTeams = (priorityData?.teams ?? []).filter((t) => t.isActive);
-  const selectedTeamName = activeBossTeams.find((t) => t.id === selectedTeamId)?.name ?? "";
+  const allBossTeams = priorityData?.teams ?? knownTeams;
+  const activeBossTeams = allBossTeams.filter((t) => t.isActive);
+  const selectedTeamName = allBossTeams.find((t) => t.id === selectedTeamId)?.name ?? "";
   const teamBreakdown = priorityData?.teamBreakdown ?? [];
   const scopeLabel = selectedTeamName || "全公司";
 
   return (
-    <section className="be-board" aria-label="经营总览" aria-busy={loading}>
+    <section
+      className={"be-board" + (priorityLoading && priorityData ? " is-priority-refreshing" : "")}
+      aria-label="经营总览"
+      aria-busy={loading || priorityLoading}
+    >
       <header className="be-heading">
         <div>
           <h1>
@@ -258,7 +297,7 @@ export default function BossEstimateBoard({
         onPreset={pickPreset}
         onCustom={(next) => setCustom(next)}
         caption={view ? `${scopeLabel} · ${view.period.from} 至 ${view.period.to} · 今日未结束` : `${scopeLabel} · ${period.from} 至 ${period.to}`}
-        actions={<button type="button" className="secondary" onClick={() => load()}>刷新</button>}
+        actions={<button type="button" className="secondary" onClick={() => refreshAllRef.current()}>刷新</button>}
         ariaLabel="经营总览日期筛选"
       />
 
@@ -311,7 +350,7 @@ export default function BossEstimateBoard({
         tick={trendTick}
         priorityData={priorityData}
         priorityError={priorityError}
-        onRetry={() => void load(preset)}
+        onRetry={() => void loadPriority(period, selectedTeamId)}
         onSalary={() => onOpen?.("salaries")}
         onProfitDetail={() => drill("expenses")}
         ads={({ total, data }) => {
@@ -330,10 +369,10 @@ export default function BossEstimateBoard({
                 <span className="bp-chip bp-gold">费比 {feeRateText} · ROI {roiText}</span>
               </header>
               <strong className="bp-main-number">
-                {loading ? "…" : fxLoading && adCnyStr == null ? <span className="fx-pending">折算中…</span> : adCnyStr != null ? `约 ${moneyText(adCnyStr)}` : "待折算"}
+                {loading && adCnyStr == null ? "…" : fxLoading && adCnyStr == null ? <span className="fx-pending">折算中…</span> : adCnyStr != null ? `约 ${moneyText(adCnyStr)}` : "待折算"}
               </strong>
               <small className="bp-subline">
-                原币 {loading ? "…" : usdStr} USD{adFx?.stale ? " · 行情延迟" : ""} · {benchmark("ads")}
+                原币 {loading && usdStr === "—" ? "…" : usdStr} USD{adFx?.stale ? " · 行情延迟" : ""} · {benchmark("ads")}
               </small>
               <div className="bp-efficiency">
                 <div>
