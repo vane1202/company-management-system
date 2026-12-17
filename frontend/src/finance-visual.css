@@ -1,0 +1,168 @@
+/* 财务角色的内容区采用客服填报 v2 视觉值，保留原有布局与状态含义。 */
+:root main.finance-visual-v2 {
+  --bg: #f6f8f7;
+  --card: #fff;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e5e9e8;
+  --line-strong: #dce3e1;
+  --jade: #0f766e;
+  --jade-dark: #0f766e;
+  --jade-light: #e7f3ef;
+  --gold: #b45309;
+  --gold-bg: #fef3c7;
+  --danger: #b91c1c;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .03), 0 6px 18px -12px rgba(15, 23, 42, .12);
+  color: var(--ink);
+  background-color: var(--bg);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+:root .finance-visual-v2 :is(.card, .fin-kpi, .pay-review-card, .pay-review-kpis article,
+  .fh-primary article, .fh-secondary > div, .fh-secondary > button,
+  .finance-menu-item, .wh-card, .wh-legacy, .wh-kpis > button) {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+:root .finance-visual-v2 .fh-home .fh-primary article:first-child,
+:root .finance-visual-v2 .fin-kpi.fin-kpi-hero,
+:root .finance-visual-v2 .wh-kpis .wh-kpi-hero {
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e5e9e8;
+  --jade: #0f766e;
+  --jade-dark: #0f766e;
+  --card: #fff;
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+:root .finance-visual-v2 .fh-home .fh-primary article:first-child :is(header, small),
+:root .finance-visual-v2 .fin-kpi-hero small,
+:root .finance-visual-v2 .wh-kpis span {
+  color: var(--muted);
+}
+:root .finance-visual-v2 .fh-home .fh-primary article:first-child .fh-amount,
+:root .finance-visual-v2 .fh-home .fh-primary article:first-child .fh-amount-value,
+:root .finance-visual-v2 .fin-kpi-hero strong,
+:root .finance-visual-v2 .wh-kpis b {
+  color: var(--ink);
+}
+:root .finance-visual-v2 .fh-home .fh-primary article:first-child .fh-amount span {
+  color: var(--jade);
+}
+:root .finance-visual-v2 .fh-home .fh-primary article:first-child::after { content: none; }
+:root .finance-visual-v2 .fh-home .fh-primary article:first-child .info-tip-button {
+  color: #64748b;
+}
+:root .finance-visual-v2 .fh-home .fh-primary article:first-child .info-tip-button[aria-expanded="true"] {
+  color: #0f766e;
+  background: #e7f3ef;
+}
+:root .finance-visual-v2 :is(.fh-amount-value, .fin-kpi strong, .pay-num, .wh-num,
+  .finance-receipt-amount strong, .fh-row b) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root .finance-visual-v2 :is(input, select, textarea) {
+  background-color: #fff;
+  color: var(--ink);
+  border-color: #d8e2de;
+  border-radius: 10px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--jade);
+}
+:root .finance-visual-v2 :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, .12);
+}
+:root .finance-visual-v2 :is(input, select, textarea):disabled {
+  background-color: #f1f4f3;
+  color: #64748b;
+}
+:root .finance-visual-v2 button.secondary {
+  color: #334155;
+  border-color: var(--line-strong);
+  background-color: #fff;
+}
+:root .finance-visual-v2 button:focus-visible { outline-color: var(--jade); }
+
+:root .finance-visual-v2 .finance-section-tabs button[aria-pressed="true"],
+:root .finance-visual-v2 .finance-section-tabs button.secondary[aria-pressed="true"],
+:root .finance-visual-v2 .fh-home button[aria-pressed="true"],
+:root .finance-visual-v2 .fh-home button.secondary[aria-pressed="true"],
+:root .finance-visual-v2 .fin-tabs button[aria-pressed="true"],
+:root .finance-visual-v2 .fin-pill[aria-pressed="true"],
+:root .finance-visual-v2 .reim-type-btn.is-active,
+:root .finance-visual-v2 .wh-tabs button.wh-tab-btn[aria-selected="true"],
+:root .finance-visual-v2 .wh-pills button[aria-pressed="true"] {
+  color: #0f766e !important;
+  background: #e7f3ef !important;
+  border-color: #cfe4dd !important;
+}
+:root .finance-visual-v2 :is(.pay-review-tabs, .pay-review-channels) button {
+  color: #64748b;
+  background: #fff;
+  border-color: var(--line-strong);
+}
+:root .finance-visual-v2 :is(.pay-review-tabs, .pay-review-channels) button.selected,
+:root .finance-visual-v2 .finance-subnav button[aria-pressed="true"],
+:root .finance-visual-v2 .finance-section-tabs button.selected {
+  color: #0f766e;
+  background: #e7f3ef;
+  border-color: #cfe4dd;
+}
+:root .finance-visual-v2 .finance-section-tabs button[aria-pressed="true"] .finance-tab-badge,
+:root .finance-visual-v2 .wh-tab-btn[aria-selected="true"] .wh-tab-count {
+  background: #fff;
+  color: #0f766e;
+  border-color: #cfe4dd;
+}
+:root .finance-visual-v2 :is(.fin-kpi-warn, .fh-home .fh-todo,
+  .fh-home .fh-secondary > .is-warning) {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+:root .finance-visual-v2 :is(.fin-kpi-warn strong, .fh-tasks b, .fh-todo > strong,
+  .fh-home .fh-secondary > .is-warning b) { color: #b45309; }
+:root .finance-visual-v2 .finance-menu-badge.is-attention {
+  background: #fef3c7;
+  color: #b45309;
+}
+:root .finance-visual-v2 .pay-reject-box {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+:root .finance-visual-v2 :is(.error, .pay-reject, .wh-offset) { color: #b91c1c; }
+:root .finance-visual-v2 :is(.finance-receipt-row, .fh-row, .wh-check, .wh-lines li) {
+  border-color: #eef2f1;
+}
+:root .finance-visual-v2 .finance-menu-icon { background: #e7f3ef; color: #0f766e; }
+:root .finance-visual-v2 .fin-table th { background-color: #f8fafc; }
+:root .finance-visual-v2 .fin-table td { border-color: #eef2f1; }
+:root .finance-visual-v2 .fin-badge.is-jade { background: #ecfdf5; color: #15803d; }
+:root .finance-visual-v2 .fin-badge.is-gold { background: #fef3c7; color: #b45309; }
+:root .finance-visual-v2 .fin-badge.is-muted { background: #f1f5f9; color: #475569; }
+:root .finance-visual-v2 .fin-badge.is-danger { background: #fee2e2; color: #b91c1c; }
+:root .finance-visual-v2 .fin-drawer-backdrop { background-color: rgba(15, 23, 42, .42); }
+:root .finance-visual-v2 .fin-drawer-panel { box-shadow: -10px 0 32px rgba(15, 23, 42, .12); }
+
+@media (hover: hover) and (pointer: fine) {
+  :root .finance-visual-v2 button.secondary:hover:not(:disabled),
+  :root .finance-visual-v2 .finance-menu-item:hover {
+    background-color: #f8fafc;
+    border-color: #cfe4dd;
+  }
+  :root .finance-visual-v2 .finance-receipt-row:hover,
+  :root .finance-visual-v2 .wh-table tbody tr:hover,
+  :root .finance-visual-v2 .fin-table tr:hover td { background-color: #fafbfb; }
+}

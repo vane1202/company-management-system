@@ -1,0 +1,125 @@
+/* 客服主管内容区的视觉覆盖，共用组件在其他角色下沿用各自样式。 */
+:root main.supervisor-visual-v2 {
+  --bg: #f6f8f7;
+  --card: #fff;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e5e9e8;
+  --line-strong: #dce3e1;
+  --jade: #0f766e;
+  --jade-dark: #0f766e;
+  --jade-light: #e7f3ef;
+  --gold: #b45309;
+  --gold-bg: #fef3c7;
+  --danger: #b91c1c;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .03), 0 6px 18px -12px rgba(15, 23, 42, .12);
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+:root .supervisor-visual-v2 .role-desk {
+  --desk-soft: #f8fafc;
+  --desk-warn: #b45309;
+  --desk-warn-bg: #fef3c7;
+}
+:root .supervisor-visual-v2 :is(.card, .desk-panel, .supervisor-board,
+  .supervisor-receipts-card, .supervisor-customer-toolbar, .supervisor-group-card,
+  .sp-kpis article, .oa-kpis article, .oa-panel, .sp-toolbar, .commission-panel) {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+:root .supervisor-visual-v2 .supervisor-desk .supervisor-board.is-hero,
+:root .supervisor-visual-v2 .sp-kpis article.sp-kpi-hero,
+:root .supervisor-visual-v2 .staff-assessment .oa-kpis > .sa-kpi-hero {
+  --ink: #0f172a;
+  --muted: #64748b;
+  --card: #fff;
+  --line: #e5e9e8;
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line);
+}
+:root .supervisor-visual-v2 .supervisor-desk .is-hero :is(.supervisor-primary-figure > div,
+  .supervisor-primary-figure small, .supervisor-figures span, .supervisor-inset > small),
+:root .supervisor-visual-v2 .sp-kpis article.sp-kpi-hero > :is(span, small),
+:root .supervisor-visual-v2 .staff-assessment .sa-kpi-hero :is(h2, small, .sa-rate-basis) {
+  color: #64748b;
+}
+:root .supervisor-visual-v2 .sp-kpis article.sp-kpi-hero strong,
+:root .supervisor-visual-v2 .staff-assessment .sa-kpi-hero strong,
+:root .supervisor-visual-v2 .supervisor-desk .is-hero .supervisor-primary-figure > strong {
+  color: var(--ink);
+}
+:root .supervisor-visual-v2 .supervisor-desk .is-hero :is(button.supervisor-card-link, .info-tip-button),
+:root .supervisor-visual-v2 .staff-assessment .sa-kpi-hero .info-tip-button { color: var(--jade); }
+:root .supervisor-visual-v2 .supervisor-desk .is-hero .supervisor-inset,
+:root .supervisor-visual-v2 .staff-assessment .sa-kpi-hero .oa-benchmark { background: #f8fafc; color: #64748b; }
+:root .supervisor-visual-v2 .staff-assessment .sa-kpi-hero .oa-benchmark b { color: var(--ink); }
+:root .supervisor-visual-v2 .supervisor-desk .is-hero .supervisor-card-actions { border-top-color: #eef2f1; }
+:root .supervisor-visual-v2 .supervisor-desk .supervisor-hero-pills button.secondary,
+:root .supervisor-visual-v2 .supervisor-desk .is-hero button.secondary.supervisor-hero-link {
+  background: #f8fafc;
+  color: #0f766e;
+  border-color: #dce3e1;
+}
+
+:root .supervisor-visual-v2 :is(input, select, textarea) {
+  color: var(--ink);
+  background-color: #fff;
+  border-color: #d8e2de;
+  border-radius: 10px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--jade);
+}
+:root .supervisor-visual-v2 :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, .12);
+}
+:root .supervisor-visual-v2 :is(input, select, textarea):disabled {
+  background-color: #f1f4f3;
+  color: #64748b;
+}
+:root .supervisor-visual-v2 button.secondary {
+  background-color: #fff;
+  color: #334155;
+  border-color: var(--line-strong);
+}
+:root .supervisor-visual-v2 button:focus-visible { outline-color: var(--jade); }
+:root .supervisor-visual-v2 :is(.supervisor-status-pills, .supervisor-hero-pills,
+  .overview-segments, .sp-presets, .sp-tabs, .sp-seg-control, .cir-tabs) button[aria-pressed="true"],
+:root .supervisor-visual-v2 .sp-pill[aria-pressed="true"] {
+  background: #e7f3ef !important;
+  color: #0f766e !important;
+  border-color: #cfe4dd !important;
+}
+:root .supervisor-visual-v2 .supervisor-customer-toolbar .overview-segments button.selected {
+  background: #e7f3ef;
+  color: #0f766e;
+}
+:root .supervisor-visual-v2 .cir-tabs [aria-pressed="true"] .cir-tab-cnt { background: #fff; color: #0f766e; }
+:root .supervisor-visual-v2 :is(.sp-kpis article.sp-kpi-pending, .supervisor-todo-bar.is-pending) {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+:root .supervisor-visual-v2 :is(.error, .wh-offset) { color: #b91c1c; }
+:root .supervisor-visual-v2 :is(.supervisor-badge.is-gold, .sp-pill.is-gold-pill[aria-pressed="true"]) {
+  background: #fef3c7 !important;
+  color: #b45309 !important;
+}
+:root .supervisor-visual-v2 .supervisor-badge.is-jade { background: #ecfdf5; color: #15803d; }
+:root .supervisor-visual-v2 :is(.supervisor-primary-figure > strong,
+  .supervisor-figures strong, .sp-kpis strong, .oa-kpis strong) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root .supervisor-visual-v2 button.secondary:hover:not(:disabled) { background-color: #f8fafc; }
+  :root .supervisor-visual-v2 .supervisor-customer:hover { background-color: #fafbfb; }
+}

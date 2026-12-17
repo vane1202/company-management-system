@@ -1,0 +1,126 @@
+/* 仅运营角色的视觉覆盖，布局、图表系列颜色与业务流程沿用原实现。 */
+:root main.ops-visual-v2 {
+  --bg: #f6f8f7;
+  --card: #fff;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e5e9e8;
+  --line-strong: #dce3e1;
+  --jade: #0f766e;
+  --jade-dark: #0f766e;
+  --jade-light: #e7f3ef;
+  --gold: #b45309;
+  --gold-bg: #fef3c7;
+  --danger: #b91c1c;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .03), 0 6px 18px -12px rgba(15, 23, 42, .12);
+  color: var(--ink);
+  background-color: var(--bg);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+:root .ops-visual-v2 .ops-analysis { --oa-soft: #f1f4f3; --oa-warn: #b45309; }
+:root .ops-visual-v2 :is(.card, .oa-panel, .oa-empty, .oa-kpis > article,
+  .ops-identity, .ops-scope-bar, .acct-card) {
+  color: var(--ink);
+  background: #fff;
+  border-color: var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+:root .ops-visual-v2 .oa-operator .oa-kpis article:first-child {
+  color: var(--ink);
+  background: #fff;
+  border-color: var(--line);
+}
+:root .ops-visual-v2 .oa-kpis > article > strong { color: var(--ink); }
+:root .ops-visual-v2 .oa-operator .oa-kpis article:first-child :is(h2, span, small) {
+  color: var(--muted);
+}
+:root .ops-visual-v2 .oa-operator .oa-kpis article:first-child .oa-benchmark {
+  color: var(--muted);
+  background: #f8fafc;
+}
+:root .ops-visual-v2 .oa-operator .oa-kpis article:first-child .oa-benchmark b {
+  color: var(--ink);
+}
+:root .ops-visual-v2 :is(.oa-kpis > article > strong, .oa-grid-table td,
+  .acct-balance-row strong, .acct-threshold-row input) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root .ops-visual-v2 :is(input, select, textarea) {
+  color: var(--ink);
+  background-color: #fff;
+  border-color: #d8e2de;
+  border-radius: 10px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--jade);
+}
+:root .ops-visual-v2 :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, .12);
+}
+:root .ops-visual-v2 :is(input, select, textarea):disabled {
+  color: #64748b;
+  background-color: #f1f4f3;
+}
+:root .ops-visual-v2 button.secondary {
+  color: #334155;
+  background-color: #fff;
+  border-color: var(--line-strong);
+}
+:root .ops-visual-v2 button:focus-visible { outline-color: var(--jade); }
+
+:root .ops-visual-v2 .oa-operator :is(.overview-segments, .oa-detail-tabs, .oa-dimensions) button[aria-pressed="true"],
+:root .ops-visual-v2 .ops-feedback button[aria-pressed="true"],
+:root .ops-visual-v2 .ops-account-filters button[aria-pressed="true"] {
+  color: #0f766e !important;
+  background: #e7f3ef !important;
+  border-color: #cfe4dd !important;
+}
+:root .ops-visual-v2 .oa-dimensions button.selected,
+:root .ops-visual-v2 .ops-scope-choices > button[aria-pressed="true"] {
+  color: #0f766e;
+  background: #e7f3ef;
+}
+:root .ops-visual-v2 .oa-grid-table thead th { color: #64748b; background-color: #f8fafc; }
+:root .ops-visual-v2 .oa-grid-table tbody :is(th, td),
+:root .ops-visual-v2 .oa-group-row,
+:root .ops-visual-v2 .oa-record { border-color: #eef2f1; }
+
+:root .ops-visual-v2 .oa-state,
+:root .ops-visual-v2 .ops-feedback-status,
+:root .ops-visual-v2 .acct-archived-badge { color: #475569; background: #f1f5f9; }
+:root .ops-visual-v2 .oa-state[data-warning="true"],
+:root .ops-visual-v2 .ops-feedback-status[data-status="pending"],
+:root .ops-visual-v2 .ops-calc-tag.is-manual { color: #b45309; background: #fef3c7; }
+:root .ops-visual-v2 .ops-feedback-status:is([data-status="done"], [data-status="resolved"]),
+:root .ops-visual-v2 .ops-calc-tag.is-auto { color: #15803d; background: #ecfdf5; }
+:root .ops-visual-v2 .acct-platform-badge { color: #0f766e; background: #e7f3ef; }
+:root .ops-visual-v2 .acct-card[data-low="true"] {
+  background: #fef2f2;
+  border-color: #fecaca;
+  box-shadow: inset 4px 0 0 #b91c1c;
+}
+:root .ops-visual-v2 .acct-card[data-disabled="true"] { background: #f8fafc; }
+:root .ops-visual-v2 :is(.acct-low-stat.is-danger, .acct-low-stat.is-danger strong,
+  .acct-balance-row strong.is-danger, .error) { color: #b91c1c; }
+:root .ops-visual-v2 .acct-recharge-badge { color: #fff; background: #b91c1c; }
+
+:root .ops-visual-v2 :is(.oa-drawer, .ops-workflow-drawer, .ops-scope-dialog) {
+  color: var(--ink);
+  background: var(--card);
+  border-color: var(--line);
+}
+:root .ops-visual-v2 :is(.oa-drawer, .ops-workflow-drawer, .ops-scope-dialog)::backdrop {
+  background: rgba(15, 23, 42, .42);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root .ops-visual-v2 button.secondary:hover:not(:disabled),
+  :root .ops-visual-v2 .ops-scope-choices > button:hover { background-color: #f8fafc; }
+  :root .ops-visual-v2 .oa-grid-table tbody tr:hover :is(th, td) { background-color: #fafbfb; }
+}

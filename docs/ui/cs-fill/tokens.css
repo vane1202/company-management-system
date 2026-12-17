@@ -1,0 +1,48 @@
+/* 翠管家 · 客服填报 v2 视觉参考。仅声明变量，按需取用。
+   data-cgj-ui="light" 限定作用范围，保留目标页面的布局和交互。 */
+[data-cgj-ui="light"] {
+  --cgj-canvas: #f2f4f3;
+  --cgj-page: #f6f8f7;
+  --cgj-surface: #ffffff;
+  --cgj-inset: #f8fafc;
+  --cgj-line: #e5e9e8;
+  --cgj-divider: #eef2f1;
+  --cgj-control-line: #dce3e1;
+  --cgj-field-line: #d8e2de;
+
+  --cgj-ink: #0f172a;
+  --cgj-secondary: #334155;
+  --cgj-muted: #64748b;
+  --cgj-faint: #94a3b8;
+
+  --cgj-accent: #0f766e;
+  --cgj-accent-hover: #115e59;
+  --cgj-selected: #e7f3ef;
+  --cgj-selected-line: #cfe4dd;
+  --cgj-row-hover: #fafbfb;
+  --cgj-soft: #f1f4f3;
+  --cgj-progress: #2f6f5e;
+  --cgj-track: #e8eceb;
+
+  /* 选择与原页面状态含义一致的色对。 */
+  --cgj-success: #15803d;
+  --cgj-success-bg: #ecfdf5;
+  --cgj-attention: #b45309;
+  --cgj-attention-bg: #fef3c7;
+  --cgj-info: #2563eb;
+  --cgj-info-bg: #eaf2fc;
+  --cgj-neutral: #475569;
+  --cgj-neutral-bg: #f1f5f9;
+  --cgj-danger: #b91c1c;
+  --cgj-danger-bg: #fee2e2;
+
+  --cgj-font: var(--font-sans, "Inter", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
+  --cgj-numeric: var(--font-mono, "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace);
+  --cgj-input: 16px;
+
+  --cgj-card-radius: 14px;
+  --cgj-control-radius: 10px;
+  --cgj-pill-radius: 999px;
+  --cgj-card-shadow: 0 1px 2px rgba(15, 23, 42, .03), 0 6px 18px -12px rgba(15, 23, 42, .12);
+  --cgj-focus-shadow: 0 0 0 3px rgba(15, 118, 110, .12);
+}

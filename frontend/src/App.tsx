@@ -2,6 +2,10 @@ import ReimbursementWorkspace from "./demo/ReimbursementWorkspace";
 import "./admin-layout.css";
 import WarehouseWorkspace from "./demo/WarehouseWorkspace";
 import FinanceHome from "./demo/FinanceHome";
+import "./finance-visual.css";
+import "./ops-visual.css";
+import "./supervisor-visual.css";
+import "./management-visual.css";
 import { isServiceAccount } from './serviceAccounts';
 import { AdAccountsWorkspace } from "./AdAccountsWorkspace";
 import { OpsAdAccounts } from "./OpsAdAccounts";
@@ -364,7 +368,7 @@ export function App() {
         </button>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1}>
+      <main id="main-content" className={user.role === "finance" ? "finance-visual-v2" : user.role === "ops" ? "ops-visual-v2" : user.role === "cs_supervisor" ? "supervisor-visual-v2" : user.role === "boss" ? "boss-visual-v2" : user.role === "admin" ? "admin-visual-v2" : undefined} tabIndex={-1}>
       {passwordOpen && !isServiceAccount(user.accountKind) && (
         <SelfChangePasswordCard user={user} onClose={() => setPasswordOpen(false)} />
       )}

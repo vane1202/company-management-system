@@ -10,6 +10,7 @@ import type {OrderStatusFacts} from "../orderStatusTags";
 import {createRequestGate} from "../requestGate";
 import { ShippingProofViewer, type ShippingShot } from "../ShippingProofs";
 import "./warehouse-workspace.css";
+import "../warehouse-visual.css";
 
 type Bill={id:string;orderId:string;expenseId:string;afterSaleChargeId?:string;createdById?:string;category:string;label:string;counterparty:string;amount:string;date:string;materialRef:string;proof:string;note:string;status:"submitted"|"approved"|"rejected";version:number;createdBy:string;createdAt:string;reviewNote?:string;reviewedBy?:string};
 type Payment={id:string;billId:string;amount:string;date:string;payee:string;account:string;reference:string};
@@ -135,7 +136,7 @@ export default function WarehouseWorkspace({today,finance=false,onBack}:{today:s
 
  const canQuickPrice=Boolean(!finance&&drawerTarget?.itemId&&queue.some(item=>item.itemId===drawerTarget.itemId));
 
- return <div className="warehouse-workspace wh-flow" aria-busy={busy}>
+ return <div className={`warehouse-workspace wh-flow${finance ? "" : " wh-visual-v2"}`} aria-busy={busy}>
   <header className="wh-top"><div><h1>{finance?"库房结账":"库房工作台"}</h1></div><div className="actions">{onBack&&<button type="button" className="secondary" onClick={onBack}>返回</button>}{!finance&&<button type="button" disabled={busy} onClick={()=>{setDraft({label:"",counterparty:"",amount:"",date:today});setManual(true);manualDialog.current?.showModal();}}>+ 手动补录</button>}<button type="button" className="secondary" disabled={busy} onClick={()=>void refresh()}>刷新</button></div></header>
   {error&&<p className="error" role="alert">{error}</p>}{message&&<p className="ok" role="status">{message}</p>}
   {!data?error?<button type="button" className="secondary" onClick={()=>void refresh()}>重新读取</button>:<p role="status">正在读取结账台账…</p>:<>

@@ -1,0 +1,137 @@
+/* 客服填报 v2 的视觉值，仅用于库房角色，沿用原布局与交互。 */
+:root .warehouse-workspace.wh-visual-v2 {
+  --bg: #f6f8f7;
+  --card: #ffffff;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e5e9e8;
+  --line-strong: #dce3e1;
+  --jade: #0f766e;
+  --jade-dark: #0f766e;
+  --jade-light: #e7f3ef;
+  --gold: #b45309;
+  --gold-bg: #fef3c7;
+  --danger: #b91c1c;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .03), 0 6px 18px -12px rgba(15, 23, 42, .12);
+  color: var(--ink);
+  background-color: var(--bg);
+  font-family: var(--font-sans);
+}
+
+:root .wh-visual-v2 :is(.wh-card, .wh-legacy, .wh-kpis > button) {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+:root .wh-visual-v2 .wh-kpis .wh-kpi-hero {
+  background: var(--card);
+  color: var(--ink);
+}
+:root .wh-visual-v2 .wh-kpis :is(b, span) { color: var(--ink); }
+:root .wh-visual-v2 .wh-kpis span { color: var(--muted); }
+:root .wh-visual-v2 .wh-kpis button[aria-pressed="true"] {
+  border-color: #cfe4dd;
+  outline-color: var(--jade);
+}
+
+:root .wh-visual-v2 .wh-top button:not(.secondary),
+:root .wh-visual-v2 .wh-card > .actions button:not(.secondary),
+:root .wh-visual-v2 .wh-inline button:not(.secondary),
+:root .wh-visual-v2 .wh-od-footer button:not(.secondary) {
+  background-color: var(--jade);
+  color: #fff;
+  border-color: var(--jade);
+}
+:root .wh-visual-v2 button.secondary {
+  background-color: var(--card);
+  color: #334155;
+  border-color: var(--line-strong);
+}
+:root .wh-visual-v2 :is(input, select, textarea) {
+  background-color: var(--card);
+  color: var(--ink);
+  border-color: #d8e2de;
+  border-radius: 10px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--jade);
+}
+:root .wh-visual-v2 :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, .12);
+}
+:root .wh-visual-v2 :is(input, select, textarea):disabled {
+  background-color: #f1f4f3;
+  color: #64748b;
+}
+:root .wh-visual-v2 button:focus-visible { outline-color: var(--jade); }
+
+:root .wh-visual-v2 .wh-tabs button.wh-tab-btn {
+  background: #ffffff !important;
+  color: #64748b !important;
+  border-color: var(--line-strong) !important;
+}
+:root .wh-visual-v2 .wh-tabs button.wh-tab-btn[aria-selected="true"],
+:root .wh-visual-v2 .wh-pills button[aria-pressed="true"] {
+  background: #e7f3ef !important;
+  color: #0f766e !important;
+  border-color: #cfe4dd !important;
+}
+:root .wh-visual-v2 .wh-tab-count { background: #f1f4f3; color: #475569; }
+:root .wh-visual-v2 .wh-tab-btn[aria-selected="true"] .wh-tab-count {
+  background: #fff;
+  color: var(--jade);
+}
+:root .wh-visual-v2 .wh-badge { background: #f1f5f9; color: #475569; }
+:root .wh-visual-v2 .wh-badge:is([data-status="submitted"], [data-status="rejected"]) {
+  background: #fef3c7;
+  color: #b45309;
+}
+:root .wh-visual-v2 .wh-badge[data-status="approved"],
+:root .wh-visual-v2 .wh-od-settle-badge {
+  background: #ecfdf5;
+  color: #15803d;
+}
+:root .wh-visual-v2 :is(.wh-offset, .error) { color: #b91c1c; }
+:root .wh-visual-v2 :is(.wh-od-hint, .wh-od-metric strong.is-warn) { color: #b45309; }
+:root .wh-visual-v2 :is(.wh-check, .wh-lines li, .wh-legacy-row, .wh-od-section) {
+  border-color: #eef2f1;
+}
+
+:root .wh-visual-v2 :is(.wh-drawer, .wh-order-drawer-panel) {
+  background: var(--card);
+  color: var(--ink);
+}
+:root .wh-visual-v2 .wh-order-drawer-panel {
+  box-shadow: -12px 0 36px rgba(15, 23, 42, .12);
+}
+:root .wh-visual-v2 .wh-drawer::backdrop { background: rgba(15, 23, 42, .42); }
+:root .wh-visual-v2 .wh-order-drawer-backdrop {
+  background: rgba(15, 23, 42, .42) !important;
+}
+:root .wh-visual-v2 .wh-od-head { background: var(--card); }
+:root .wh-visual-v2 :is(.wh-od-section h3, .wh-od-metric strong) { color: var(--ink); }
+:root .wh-visual-v2 .wh-od-metric { background: #f8fafc; }
+:root .wh-visual-v2 .wh-od-metric-hero { background: #f8fafc; border-color: var(--line); }
+:root .wh-visual-v2 .wh-od-item.is-current {
+  background: #e7f3ef;
+  border-color: #cfe4dd;
+  box-shadow: 0 0 0 1px rgba(15, 118, 110, .12);
+}
+:root .wh-visual-v2 .wh-od-current-pill { background: #0f766e; color: #fff; }
+:root .wh-visual-v2 .wh-od-empty-img { background: #f8fafc; }
+:root .wh-visual-v2 .wh-caption { color: #475569; }
+
+@media (hover: hover) and (pointer: fine) {
+  :root .wh-visual-v2 .wh-top button:not(.secondary):hover:not(:disabled),
+  :root .wh-visual-v2 .wh-inline button:not(.secondary):hover:not(:disabled),
+  :root .wh-visual-v2 .wh-drawer button:not(.secondary):hover:not(:disabled) {
+    background-color: #115e59;
+  }
+  :root .wh-visual-v2 button.secondary:hover:not(:disabled) { background-color: #f8fafc; }
+  :root .wh-visual-v2 .wh-table tbody tr:hover { background-color: #fafbfb; }
+}

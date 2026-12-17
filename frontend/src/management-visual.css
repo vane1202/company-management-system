@@ -1,0 +1,122 @@
+/* BOSS 与后台管理员的内容区视觉层。原有布局、图表和流程保持各端实现。 */
+:root main:is(.boss-visual-v2, .admin-visual-v2) {
+  --bg: #f6f8f7;
+  --card: #fff;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e5e9e8;
+  --line-strong: #dce3e1;
+  --jade: #0f766e;
+  --jade-dark: #0f766e;
+  --jade-light: #e7f3ef;
+  --gold: #b45309;
+  --gold-bg: #fef3c7;
+  --danger: #b91c1c;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .03), 0 6px 18px -12px rgba(15, 23, 42, .12);
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+:root :is(.boss-visual-v2, .admin-visual-v2) :is(.card, .role-home-panel, .role-metric,
+  .desk-panel, .desk-metric, .p0-kpi, .bp-primary-grid > article, .bp-structure-card,
+  .bt-card, .cb-kpis > article, .be-kpis > article, .boss-panel, .oa-panel, .oa-kpis > article, .fin-kpi) {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+:root :is(.boss-visual-v2, .admin-visual-v2) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  color: var(--ink);
+  background-color: #fff;
+  border-color: #d8e2de;
+  border-radius: 10px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--jade);
+}
+:root :is(.boss-visual-v2, .admin-visual-v2) :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, .12);
+}
+:root :is(.boss-visual-v2, .admin-visual-v2) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):disabled {
+  background-color: #f1f4f3;
+  color: #64748b;
+}
+:root :is(.boss-visual-v2, .admin-visual-v2) button.secondary {
+  background-color: #fff;
+  color: #334155;
+  border-color: var(--line-strong);
+}
+:root :is(.boss-visual-v2, .admin-visual-v2) button:focus-visible { outline-color: var(--jade); }
+:root :is(.boss-visual-v2, .admin-visual-v2) :is(.overview-segments, .bt-style, .bt-presets,
+  .bh-trend-controls > nav, .bp-filters, .be-team-pills, .admin-pills, .oa-detail-tabs,
+  .fin-tabs, .fin-pills) button[aria-pressed="true"],
+:root :is(.boss-visual-v2, .admin-visual-v2) .fin-pill[aria-pressed="true"] {
+  background: #e7f3ef !important;
+  color: #0f766e !important;
+  border-color: #cfe4dd !important;
+}
+
+/* 深色卡的局部浅色变量与文字同步切回白卡。 */
+:root .boss-visual-v2 .bp-primary-grid > article:first-child,
+:root .boss-visual-v2 .boss-priority .bp-primary-grid .bp-hero,
+:root .boss-visual-v2 .oa-boss .oa-kpis article:first-child,
+:root .boss-visual-v2 .fin-kpi.fin-kpi-hero,
+:root .admin-visual-v2 .admin-overview .role-kpis > button:first-child {
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e5e9e8;
+  --jade: #0f766e;
+  --jade-dark: #0f766e;
+  --card: #fff;
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+:root .boss-visual-v2 .bp-primary-grid > article:first-child::after { content: none; }
+:root .boss-visual-v2 .bp-primary-grid > article:first-child :is(h2, small, .bp-mini, .bp-mini span) { color: #64748b; }
+:root .boss-visual-v2 .bp-primary-grid > article:first-child :is(strong, b, .bp-main-number),
+:root .boss-visual-v2 .oa-boss .oa-kpis article:first-child > strong,
+:root .boss-visual-v2 .fin-kpi-hero strong,
+:root .admin-visual-v2 .admin-overview .role-kpis > button:first-child strong { color: #0f172a; }
+:root .boss-visual-v2 .bp-primary-grid > article:first-child .info-tip-button { color: #64748b; }
+:root .boss-visual-v2 .bp-primary-grid > article:first-child .info-tip-button[aria-expanded="true"] {
+  color: #0f766e;
+  background: #e7f3ef;
+}
+:root .boss-visual-v2 .bp-chip-hero { color: #0f766e; background: #e7f3ef; border-color: #cfe4dd; }
+:root .boss-visual-v2 .bp-hero .bp-cash button { color: #334155; background: #f8fafc; border-color: #e5e9e8; }
+:root .boss-visual-v2 .boss-priority .bp-hero button.bp-link { color: #0f766e; }
+:root .boss-visual-v2 .oa-boss .oa-kpis article:first-child :is(h2, span) { color: #64748b; }
+:root .boss-visual-v2 .oa-boss .oa-kpis article:first-child .oa-benchmark { background: #f8fafc; color: #64748b; }
+:root .boss-visual-v2 .oa-boss .oa-kpis article:first-child .oa-benchmark b { color: #0f172a; }
+:root .boss-visual-v2 .fin-kpi-hero small,
+:root .admin-visual-v2 .admin-overview .role-kpis > button:first-child :is(span, small) { color: #64748b; }
+:root .admin-visual-v2 .admin-overview .role-kpis > button:first-child :is(svg, path) { color: #64748b; }
+
+:root .boss-visual-v2 .p0-summary { --p0-money: #0f172a; --p0-soft: #f8fafc; --p0-alert: #b45309; }
+:root .boss-visual-v2 :is(.p0-number strong, .p0-spend-pair strong, .bp-main-number,
+  .bp-net-summary strong, .cb-main-amount) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+:root .boss-visual-v2 .bp-primary-grid .bp-main-number.is-negative,
+:root .boss-visual-v2 .bp-deductions dd.bp-neg { color: #b91c1c; }
+:root .boss-visual-v2 .bp-gold,
+:root .admin-visual-v2 :is(.admin-warning-badge, .admin-team-pill.is-warning) { color: #b45309; background: #fef3c7; }
+:root .boss-visual-v2 .bp-danger { color: #b91c1c; background: #fee2e2; }
+:root .admin-visual-v2 .admin-status-badge.is-active { color: #15803d; background: #ecfdf5; }
+:root .admin-visual-v2 .admin-status-badge.is-inactive { color: #475569; background: #f1f5f9; }
+:root .admin-visual-v2 .admin-role-pill.is-next { color: #0f766e; background: #e7f3ef; border-color: #cfe4dd; }
+:root .admin-visual-v2 .admin-quick-actions .role-home-action { background: #f8fafc; }
+:root :is(.boss-visual-v2, .admin-visual-v2) :is(.error, button.is-danger) { color: #b91c1c; }
+:root :is(.boss-visual-v2, .admin-visual-v2) :is(.fin-table, .admin-people table) thead th { background-color: #f8fafc; }
+:root :is(.boss-visual-v2, .admin-visual-v2) :is(.fin-table, .admin-people table) td { border-color: #eef2f1; }
+@media (hover: hover) and (pointer: fine) {
+  :root :is(.boss-visual-v2, .admin-visual-v2) button.secondary:hover:not(:disabled) { background-color: #f8fafc; }
+  :root :is(.boss-visual-v2, .admin-visual-v2) :is(.fin-table, .admin-people table) tbody tr:hover td { background-color: #fafbfb; }
+}

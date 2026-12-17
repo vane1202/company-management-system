@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN" data-cgj-ui="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>翠管家 · 客服填报视觉样板</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* 以下仅供静态样板排版，业务页面只按需取用 tokens.css。 */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; max-width: 920px; padding: 36px 20px 48px;
+    background: var(--cgj-page); color: var(--cgj-ink);
+    font: 14px/1.5 var(--cgj-font); font-variant-numeric: tabular-nums;
+  }
+  h1,h2,p,figure { margin: 0; }
+  h1 { font-size: 24px; letter-spacing: -.02em; }
+  h2 { font-size: 16.5px; }
+  small { font-size: 12px; color: var(--cgj-muted); }
+  a { color: var(--cgj-accent); text-underline-offset: 4px; }
+  code { font: 12px/1.5 var(--cgj-numeric); color: var(--cgj-secondary); user-select: all; }
+  header { margin-bottom: 20px; }
+  .eyebrow { color: #7a5316; font-size: 12px; font-weight: 600; letter-spacing: .08em; }
+  .eyebrow::before { display: inline-block; content: ""; width: 6px; height: 6px; margin: 0 7px 2px 0; border-radius: 50%; background: #a8742a; }
+  header p { margin-top: 6px; color: var(--cgj-neutral); }
+  main { display: grid; gap: 14px; }
+  section {
+    min-width: 0; background: var(--cgj-surface); padding: 16px 18px;
+    border: 1px solid var(--cgj-line); border-radius: var(--cgj-card-radius);
+    box-shadow: var(--cgj-card-shadow);
+  }
+  .line { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; }
+  .line + * { margin-top: 14px; }
+  .palette { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px 12px; }
+  .swatch { height: 50px; border-radius: 9px; box-shadow: inset 0 0 0 1px rgba(15,23,42,.06); }
+  figcaption { display: flex; gap: 0 6px; justify-content: space-between; flex-wrap: wrap; align-items: baseline; font-size: 13px; font-weight: 500; margin-top: 6px; }
+  .palette code { color: var(--cgj-muted); }
+  .pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+  .samples { display: grid; gap: 12px; }
+  .samples .line { align-items: center; border-top: 1px solid var(--cgj-divider); padding-top: 10px; }
+  .samples .line + * { margin-top: 0; }
+  .samples .line:first-child { border-top: 0; padding-top: 0; }
+  .value { font: 700 27px/1.2 var(--cgj-numeric); letter-spacing: -.02em; }
+  .heading { font-size: 16.5px; font-weight: 700; }
+  .body-text { font-weight: 500; color: var(--cgj-secondary); }
+  .examples { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sample {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 8px 14px; border: 1px solid var(--cgj-control-line); border-radius: var(--cgj-control-radius);
+    font-size: 13px; font-weight: 600; color: var(--cgj-secondary);
+  }
+  .solid { background: var(--cgj-accent); border-color: var(--cgj-accent); color: white; }
+  .chosen { color: var(--cgj-accent); background: var(--cgj-selected); border-color: var(--cgj-selected-line); border-radius: var(--cgj-pill-radius); }
+  .fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 14px 0 12px; }
+  .field { display: grid; gap: 5px; }
+  .field span { font-size: var(--cgj-input); border-radius: var(--cgj-control-radius); padding: 9px 11px; border: 1px solid var(--cgj-field-line); }
+  .field .focus { border-color: var(--cgj-accent); box-shadow: var(--cgj-focus-shadow); }
+  .states { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px; }
+  .states figure { display: grid; justify-items: start; gap: 6px; }
+  .states b { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: var(--cgj-pill-radius); }
+  .states figcaption { margin: 0; display: grid; }
+  .brief { white-space: pre-line; user-select: all; overflow-wrap: anywhere; color: var(--cgj-secondary); line-height: 1.85; }
+  footer { margin-top: 18px; font-size: 13px; }
+  @media (max-width: 760px) {
+    body { padding: 22px 12px 32px; }
+    section { padding: 14px; }
+    h1 { font-size: 21px; }
+    .palette,.states { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .pair { grid-template-columns: minmax(0,1fr); }
+    .line + * { margin-top: 12px; }
+    .value { font-size: 23px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">翠管家 · 客服填报</div>
+  <h1>UI 与配色参考</h1>
+  <p>统一颜色、字体和控件外观。各端保留自己的布局、导航与操作流程。</p>
+</header>
+<main>
+  <section>
+    <div class="line"><h2>基础色板</h2><small>翡翠绿用于主要操作和选中状态</small></div>
+    <div class="palette">
+      <figure><div class="swatch" style="background:var(--cgj-accent)"></div><figcaption>翡翠绿 · 主色<code>#0F766E</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-accent-hover)"></div><figcaption>悬停色<code>#115E59</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-progress)"></div><figcaption>进度色<code>#2F6F5E</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-selected)"></div><figcaption>选中底色<code>#E7F3EF</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-ink)"></div><figcaption>标题与数字<code>#0F172A</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-secondary)"></div><figcaption>正文<code>#334155</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-muted)"></div><figcaption>辅助文字<code>#64748B</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-faint)"></div><figcaption>弱装饰<code>#94A3B8</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-page)"></div><figcaption>工作区<code>#F6F8F7</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-surface)"></div><figcaption>卡面<code>#FFFFFF</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-line)"></div><figcaption>卡片边框<code>#E5E9E8</code></figcaption></figure>
+      <figure><div class="swatch" style="background:var(--cgj-divider)"></div><figcaption>行分隔线<code>#EEF2F1</code></figcaption></figure>
+    </div>
+  </section>
+  <div class="pair">
+    <section>
+      <div class="line"><h2>字体与数字</h2><small>金额、日期、数量等宽</small></div>
+      <div class="samples">
+        <div class="line"><span class="value">¥7,838.00</span><small>重点数字 · 22–28px</small></div>
+        <div class="line"><span class="heading">区块标题</span><small>16.5px · 700</small></div>
+        <div class="line"><span class="body-text">正文与字段名称</span><small>14px · 500</small></div>
+        <div class="line"><small>12-15 · 共 7 条记录</small><small>辅助文字 · 12px</small></div>
+      </div>
+    </section>
+    <section>
+      <div class="line"><h2>控件外观</h2><small>静态样本</small></div>
+      <div class="examples">
+        <span class="sample solid">主要按钮</span>
+        <span class="sample">次要按钮</span>
+        <span class="sample chosen">已选中</span>
+      </div>
+      <div class="fields">
+        <div class="field"><small>默认边框</small><span>1,280.00</span></div>
+        <div class="field"><small>聚焦光圈</small><span class="focus">1,280.00</span></div>
+      </div>
+      <small>卡片圆角 14px · 控件圆角 10px · 输入字号 16px</small>
+    </section>
+  </div>
+  <section>
+    <div class="line"><h2>标签配色</h2><small>上为文字色，下为底色。保留各端原有状态含义。</small></div>
+    <div class="states">
+      <figure><b style="color:var(--cgj-success);background:var(--cgj-success-bg)">已完成</b><figcaption><code>#15803D</code><code>#ECFDF5</code></figcaption></figure>
+      <figure><b style="color:var(--cgj-attention);background:var(--cgj-attention-bg)">待处理</b><figcaption><code>#B45309</code><code>#FEF3C7</code></figcaption></figure>
+      <figure><b style="color:var(--cgj-info);background:var(--cgj-info-bg)">提示</b><figcaption><code>#2563EB</code><code>#EAF2FC</code></figcaption></figure>
+      <figure><b style="color:var(--cgj-neutral);background:var(--cgj-neutral-bg)">中性</b><figcaption><code>#475569</code><code>#F1F5F9</code></figcaption></figure>
+      <figure><b style="color:var(--cgj-danger);background:var(--cgj-danger-bg)">异常</b><figcaption><code>#B91C1C</code><code>#FEE2E2</code></figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <div class="line"><h2>可复制的改版指令</h2><small>替换【角色 / 页面】即可使用</small></div>
+    <p class="brief">请参照 docs/ui/cs-fill/README.md 和 tokens.css，仅调整【角色 / 页面】的视觉样式。
+沿用客服填报端的浅灰绿底、白色表面、翡翠绿主色、深色文字、细边和轻阴影。按现有控件选择圆角与字重，金额、日期和数量使用等宽数字。
+保持原页面的布局、信息顺序、导航、操作位置、状态含义、交互流程和响应式规则。保留业务逻辑、权限、数据及接口。
+先对照本地 Demo 的改前与改后画面，检查桌面和 390px 下的可读性、焦点、文字截断与溢出。</p>
+  </section>
+</main>
+<footer class="line"><a href="README.md">查看视觉规范</a><a href="tokens.css">查看 CSS 变量</a></footer>
+</body>
+</html>
