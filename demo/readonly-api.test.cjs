@@ -1023,29 +1023,38 @@ test('客服小组软停用/恢复启用、反向校验及 BOSS 经营对比历�
   assert.equal(t3.isActive, false);
   assert.equal(t3.activeMemberCount, 0);
   assert.equal(t3.totalMemberCount, 1);
-  assert.equal(zw.isActive, true);
-  assert.equal(zw.activeMemberCount, 1);
+  assert.equal(zw.isActive, false);
+  assert.equal(zw.activeMemberCount, 0);
+  assert.equal(zw.totalMemberCount, 1);
 
-  // 反向校验 1：志伟组下仍有在职客服「演示客服·阿伟」，停用应返回 409 拦截
-  const blockedZw = await admin.json('/api/admin/teams/demo-team-zw/status', 'PATCH', { isActive: false });
-  assert.equal(blockedZw.status, 409);
-  assert.ok(blockedZw.body.error.includes('在职员工'));
-  assert.ok(blockedZw.body.error.includes('演示客服·阿伟'));
+  // 反向校验 1：演示二组下仍有 1 名在职客服「演示客服乙」，停用应返回 409 拦截
+  const blockedB = await admin.json('/api/admin/teams/demo-team-b/status', 'PATCH', { isActive: false });
+  assert.equal(blockedB.status, 409);
+  assert.ok(blockedB.body.error.includes('在职员工'));
+  assert.ok(blockedB.body.error.includes('演示客服乙'));
 
-  // 客服下单小组只返回启用中小组（隐藏客服三组）
+  // 客服下单小组只返回启用中小组（隐藏客服三组与志伟组）
   const cs = environment('cs', '', undefined, store);
   const perfBefore = await cs.json('/api/order-records/performance-teams?date=' + new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10));
   assert.equal(perfBefore.status, 200);
   assert.equal(perfBefore.body.teams.some(t => t.id === 'demo-team-c'), false);
+  assert.equal(perfBefore.body.teams.some(t => t.id === 'demo-team-zw'), false);
 
-  // 恢复启用客服三组后可在客服开单小组中看到，再次停用应顺利通过
+  // 恢复启用志伟组与客服三组后可在客服开单小组中看到，再次停用应顺利通过
+  const enabledZw = await admin.json('/api/admin/teams/demo-team-zw/status', 'PATCH', { isActive: true });
+  assert.equal(enabledZw.status, 200);
+  assert.equal(enabledZw.body.team.isActive, true);
   const enabledT3 = await admin.json('/api/admin/teams/demo-team-c/status', 'PATCH', { isActive: true });
   assert.equal(enabledT3.status, 200);
   assert.equal(enabledT3.body.team.isActive, true);
   const csAfterEnable = environment('cs', '', undefined, store);
   const perfAfterEnable = await csAfterEnable.json('/api/order-records/performance-teams?date=' + new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10));
+  assert.equal(perfAfterEnable.body.teams.some(t => t.id === 'demo-team-zw'), true);
   assert.equal(perfAfterEnable.body.teams.some(t => t.id === 'demo-team-c'), true);
 
+  const disabledZw = await admin.json('/api/admin/teams/demo-team-zw/status', 'PATCH', { isActive: false });
+  assert.equal(disabledZw.status, 200);
+  assert.equal(disabledZw.body.team.isActive, false);
   const disabledT3 = await admin.json('/api/admin/teams/demo-team-c/status', 'PATCH', { isActive: false });
   assert.equal(disabledT3.status, 200);
   assert.equal(disabledT3.body.team.isActive, false);
@@ -1055,13 +1064,15 @@ test('客服小组软停用/恢复启用、反向校验及 BOSS 经营对比历�
   assert.equal(blockedA.status, 409);
   assert.ok(blockedA.body.error.includes('2 名在职员工'));
 
-  // BOSS 看板：今日（0 数据）明细隐藏客服三组；历史区间（「全部小组」）完整计入 2200 元与 4 进粉并显示已停用行
+  // BOSS 看板：teams 标记志伟组为停用；今日（0 数据）明细隐藏客服三组与志伟组；历史区间（「全部小组」）完整计入 2200 元与 4 进粉并显示已停用行
   const boss = environment('boss', '', undefined, store);
   const todayStr = (await boss.json('/api/auth/me')).body.today;
   const shiftIso = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
   const bossToday = await boss.json(`/api/demo/boss-priority?from=${todayStr}&to=${todayStr}`);
   assert.equal(bossToday.status, 200);
+  assert.equal(bossToday.body.teams.find(t => t.id === 'demo-team-zw')?.isActive, false);
   assert.equal(bossToday.body.teamBreakdown.some(r => r.id === 'demo-team-c'), false);
+  assert.equal(bossToday.body.teamBreakdown.some(r => r.id === 'demo-team-zw'), false);
 
   const histFrom = shiftIso(todayStr, -10);
   const bossHist = await boss.json(`/api/demo/boss-priority?from=${histFrom}&to=${todayStr}`);

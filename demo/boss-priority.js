@@ -11,6 +11,20 @@
     return Array.from({length:count},(_,index)=>shift(from,index));
   };
   const ratioPercent=(numerator,denominator)=>denominator<=0n?0:Number((numerator*1000n)/denominator)/10;
+  function resolveComparisonPeriod(preset,from,to){
+    if(preset==='day'||(!preset&&from===to))return{from:shift(from,-1),to:shift(to,-1),label:'较昨日同期'};
+    if(preset==='week')return{from:shift(from,-7),to:shift(to,-7),label:'较上周同期'};
+    if(preset==='month'){
+      const[y,m,d]=from.split('-').map(Number);
+      const prevYear=m===1?y-1:y,prevMonth=m===1?12:m-1;
+      const prevPrefix=`${prevYear}-${String(prevMonth).padStart(2,'0')}`;
+      const prevMaxDay=new Date(Date.UTC(prevYear,prevMonth,0)).getUTCDate();
+      const startDay=Math.min(d,prevMaxDay),endDay=Math.min(Number(to.slice(8,10)),prevMaxDay);
+      return{from:`${prevPrefix}-${String(startDay).padStart(2,'0')}`,to:`${prevPrefix}-${String(Math.max(startDay,endDay)).padStart(2,'0')}`,label:'较上月同期'};
+    }
+    const span=Math.max(1,Math.round((Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000)+1);
+    return{from:shift(from,-span),to:shift(from,-1),label:'较上期'};
+  }
   function convertToCnyCents(amountText,currency='CNY',fxRate=null){
     const raw=cents(amountText||'0.00');
     if(currency==='CNY')return raw;
@@ -31,9 +45,14 @@
     return out;
   }
 
-  function build({from,to,orders=[],people=[],fans=[],expenses=[],charges=[],orderExpenses=[],settlementFees=[],adSpends=[],reimbursements=[],teams=[],selectedTeamId='',payroll=null,attention=null,fxUsdRate=7.24}){
+  function build({from,to,preset='',orders=[],people=[],fans=[],expenses=[],charges=[],orderExpenses=[],settlementFees=[],adSpends=[],reimbursements=[],teams=[],selectedTeamId='',payroll=null,prevPayroll=null,attention=null,fxUsdRate=7.24}){
     const inside=date=>date>=from&&date<=to;
-    const trendFrom=from===to?shift(to,-6):from;
+    const prevPeriod=resolveComparisonPeriod(preset,from,to);
+    const inPrev=date=>date>=prevPeriod.from&&date<=prevPeriod.to;
+    const prevTrendRange=from===to?{from:shift(to,-13),to:shift(to,-7)}:{from:prevPeriod.from,to:prevPeriod.to};
+    const sparkFrom=shift(to,-6);
+    const trendFrom=from===to?sparkFrom:from;
+    const fetchFrom=[from,prevPeriod.from,trendFrom,sparkFrom,prevTrendRange.from].sort()[0];
     const rawOrders=orders,rawFans=fans,rawOrderExpenses=orderExpenses,rawCharges=charges,rawReimbursements=reimbursements;
     const orderTeamById=new Map(rawOrders.map(o=>[o.id,o.teamId||'']));
     const teamFilter=selectedTeamId||'';
@@ -44,7 +63,7 @@
       charges=rawCharges.filter(c=>orderTeamById.get(c.orderId)===teamFilter);
       reimbursements=rawReimbursements.filter(r=>r.teamId===teamFilter);
     }
-    const validWindow=orders.filter(row=>row.date>=trendFrom&&row.date<=to&&!row.cancelled&&row.status!=='refunded');
+    const validWindow=orders.filter(row=>row.date>=fetchFrom&&row.date<=to&&!row.cancelled&&row.status!=='refunded');
     const valid=validWindow.filter(row=>inside(row.date));
     const amount=rows=>rows.reduce((n,row)=>n+cents(row.amount),0n);
     const stats=rows=>{
@@ -109,6 +128,39 @@
     const estimatedNetProfitCents=grossProfitCents-recordedSubtotalCents;
     const netMargin=ratioPercent(estimatedNetProfitCents,turnoverCents);
 
+    // Baseline comparison period totals (prior day / week / month / equal custom span)
+    const prevOrdersAll=orders.filter(row=>inPrev(row.date));
+    const prevValid=validWindow.filter(row=>inPrev(row.date));
+    const prevTurnoverCents=prevValid.reduce((s,r)=>s+cents(r.amount),0n);
+    let prevMaterialCostCents=0n;
+    for(const o of prevValid){prevMaterialCostCents+=materialCostForOrder(o).cents;}
+    const prevAfterSaleCostCents=validAfterSaleExps.filter(e=>inPrev(e.date)).reduce((s,e)=>s+cents(e.amount),0n);
+    const prevThirdPartyFeeCents=settlementFees.filter(f=>f&&!f.voided&&inPrev(f.date)).reduce((s,f)=>s+convertToCnyCents(f.amount,f.currency||'CNY',f.fxRate),0n);
+    const prevAdRows=adSpends.filter(a=>a&&inPrev(a.date)&&a.spendUsd!=null);
+    const prevAdSpendUsdCents=prevAdRows.reduce((s,a)=>s+cents(a.spendUsd),0n);
+    const prevAdSpendCnyCents=BigInt(Math.round(Number(prevAdSpendUsdCents)*(Number(fxUsdRate)||7.24)));
+    const prevGrossProfitCents=prevTurnoverCents-prevMaterialCostCents-prevAfterSaleCostCents-prevThirdPartyFeeCents-prevAdSpendCnyCents;
+    const prevExpenseRows=expenses.filter(row=>inPrev(row.date)&&!row.voided);
+    const prevDailyTotalCents=prevExpenseRows.reduce((n,row)=>n+cents(row.amount),0n);
+    const prevPeriodReims=reimbursements.filter(r=>r&&r.status==='approved'&&!r.postedExpenseId&&r.claimType!=='gift_purchase'&&inPrev(r.date));
+    const prevReimTotalCents=prevPeriodReims.reduce((n,r)=>n+cents(r.amount),0n);
+    const prevPayrollLocked=Boolean(prevPayroll&&prevPayroll.status==='ready'&&prevPayroll.amount!=null);
+    const prevPayrollTotalCents=prevPayrollLocked?cents(prevPayroll.amount):0n;
+    const prevOperatingCostCents=prevDailyTotalCents+prevReimTotalCents+prevPayrollTotalCents;
+    const comparison={
+      period:{from:prevPeriod.from,to:prevPeriod.to},
+      label:prevPeriod.label,
+      performance:money(prevTurnoverCents),
+      grossProfit:money(prevGrossProfitCents),
+      adSpendCny:money(prevAdSpendCnyCents),
+      adSpendUsd:money(prevAdSpendUsdCents),
+      operatingCost:money(prevOperatingCostCents),
+      hasPerformance:prevOrdersAll.length>0,
+      hasGrossProfit:prevOrdersAll.length>0||prevAdRows.length>0||prevAfterSaleCostCents>0n||prevThirdPartyFeeCents>0n,
+      hasAdSpend:prevAdRows.length>0,
+      hasOperatingCost:prevExpenseRows.length>0||prevPeriodReims.length>0||prevPayrollLocked
+    };
+
     const periodFans=fans.filter(f=>inside(f.date));
     const totalFansCount=periodFans.reduce((s,f)=>s+(f.total||0),0);
     const hasEffective=periodFans.some(f=>f.effective!=null);
@@ -153,6 +205,7 @@
         fans:fansCount,
         spendCny:money(spendCents),
         grossProfit:money(gpCents),
+        grossMargin:ratioPercent(gpCents,turnoverCents),
         _keep:team.isActive!==false||tValid.length>0||fansCount>0||spendCents>0n
       };
     }).filter(row=>row._keep).map(({_keep,...row})=>row);
@@ -213,7 +266,7 @@
       operatingCost:null
     }));
 
-    const trend=daysBetween(trendFrom,to).map(date=>{
+    const buildDayRow=date=>{
       const hasAnyOrder=orders.some(row=>row.date===date);
       const dayValid=validWindow.filter(row=>row.date===date);
       const dTurnover=dayValid.reduce((s,r)=>s+cents(r.amount),0n);
@@ -234,7 +287,10 @@
         adSpendUsd:dAdUsd>0n?money(dAdUsd):null,
         operatingCost:(dDaily>0n||dReim>0n||hasActivity)?money(dOp):null
       };
-    });
+    };
+    const trend=daysBetween(trendFrom,to).map(buildDayRow);
+    const prevTrend=daysBetween(prevTrendRange.from,prevTrendRange.to).map(buildDayRow);
+    const sparkline=daysBetween(sparkFrom,to).map(buildDayRow);
 
     return {
       version:'boss-priority/v1',
@@ -276,6 +332,9 @@
       },
       days,
       trend,
+      prevTrend,
+      sparkline,
+      comparison,
       rooms:rooms.filter(room=>room.id!=='unassigned'||room.count||room.members.length),
       channelProfits,
       expenses:{
@@ -299,6 +358,107 @@
     };
   }
 
+  function dayDetail({date,orders=[],orderExpenses=[],settlementFees=[],adSpends=[],expenses=[],reimbursements=[],teams=[],selectedTeamId='',fxUsdRate=7.24}){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))||Number.isNaN(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date){
+      throw Error('查询日期无效');
+    }
+    const teamFilter=selectedTeamId||'';
+    const orderTeamById=new Map(orders.map(o=>[o.id,o.teamId||'']));
+    const validOrderIds=new Set(orders.filter(r=>!r.cancelled&&r.status!=='refunded').map(r=>r.id));
+    const roomLabel=id=>id==='overseas-one'?'一号直播间':id==='overseas-two'?'二号直播间':id==='unassigned'?'归属待核对':id;
+    const matMap=new Map(),orderAfterSaleMap=new Map();
+    for(const exp of orderExpenses){
+      if(!exp||exp.voided)continue;
+      if(MATERIAL_CATEGORIES.has(exp.category)){
+        matMap.set(exp.orderId,(matMap.get(exp.orderId)||0n)+cents(exp.amount));
+      }else if(!exp.orderId||validOrderIds.has(exp.orderId)){
+        orderAfterSaleMap.set(exp.orderId,(orderAfterSaleMap.get(exp.orderId)||0n)+cents(exp.amount));
+      }
+    }
+    const scopedValid=orders.filter(o=>o.date===date&&!o.cancelled&&o.status!=='refunded'&&(!teamFilter||o.teamId===teamFilter));
+    let turnoverCents=0n,materialCostCents=0n,missingMaterialCostCount=0;
+    const ordersOut=scopedValid.map(o=>{
+      const amtCents=cents(o.amount);
+      turnoverCents+=amtCents;
+      const fbMat=matMap.get(o.id)||0n;
+      const hasMat=(o.materialCost!=null&&o.materialCost!=='')||fbMat>0n;
+      const matCents=o.materialCost!=null&&o.materialCost!==''?cents(o.materialCost):fbMat;
+      if(hasMat)materialCostCents+=matCents;
+      else missingMaterialCostCount+=1;
+      const afterCents=orderAfterSaleMap.get(o.id)||0n;
+      const gpCents=amtCents-matCents-afterCents;
+      const teamName=o.teamName||teams.find(t=>t.id===o.teamId)?.name||'未分小组';
+      return{
+        id:o.id,
+        orderRef:o.orderRef||o.id,
+        customerLabel:o.customerLabel||'未填客户',
+        channel:o.channel==='private'?'private':'live',
+        roomName:o.channel==='private'?'客服私推':roomLabel(o.room||'unassigned'),
+        teamName,
+        operatorName:o.operatorName||'—',
+        amount:money(amtCents),
+        materialCost:hasMat?money(matCents):null,
+        afterSaleCost:money(afterCents),
+        grossProfit:hasMat?money(gpCents):null,
+        grossMargin:hasMat?ratioPercent(gpCents,amtCents):null,
+        missingMaterialCost:!hasMat
+      };
+    });
+    const scopedAfterSaleCents=orderExpenses
+      .filter(e=>e&&!e.voided&&!MATERIAL_CATEGORIES.has(e.category)&&e.date===date&&(!e.orderId||validOrderIds.has(e.orderId))&&(!teamFilter||(e.teamId||orderTeamById.get(e.orderId))===teamFilter))
+      .reduce((s,e)=>s+cents(e.amount),0n);
+    const thirdPartyFeeCents=settlementFees.filter(f=>f&&!f.voided&&f.date===date).reduce((s,f)=>s+convertToCnyCents(f.amount,f.currency||'CNY',f.fxRate),0n);
+    let adSpendUsdCents=0n;
+    const adsOut=adSpends.filter(a=>a&&a.date===date&&a.spendUsd!=null).map((a,idx)=>{
+      const usdCents=cents(a.spendUsd);
+      adSpendUsdCents+=usdCents;
+      const cnyCents=BigInt(Math.round(Number(usdCents)*(Number(fxUsdRate)||7.24)));
+      const cplUsd=a.consultCount&&a.consultCount>0?money((usdCents+BigInt(a.consultCount)/2n)/BigInt(a.consultCount)):null;
+      return{
+        id:a.id||('ad-'+date+'-'+idx),
+        platform:a.platform||'未知平台',
+        adAccountRef:a.adAccountRef||'未填广告户',
+        personaName:a.personaName||'未关联人设',
+        spendUsd:money(usdCents),
+        spendCny:money(cnyCents),
+        consultCount:a.consultCount??null,
+        cplUsd,
+        balanceUsd:a.balanceUsd??null
+      };
+    });
+    const adSpendCnyCents=BigInt(Math.round(Number(adSpendUsdCents)*(Number(fxUsdRate)||7.24)));
+    const gpCents=turnoverCents-materialCostCents-scopedAfterSaleCents-thirdPartyFeeCents-adSpendCnyCents;
+    const dayDailyRows=expenses.filter(r=>!r.voided&&r.date===date);
+    const dayReimRows=reimbursements.filter(r=>r&&r.status==='approved'&&!r.postedExpenseId&&r.claimType!=='gift_purchase'&&r.date===date&&(!teamFilter||r.teamId===teamFilter));
+    const dailyCents=dayDailyRows.reduce((s,r)=>s+cents(r.amount),0n);
+    const reimCents=dayReimRows.reduce((s,r)=>s+cents(r.amount),0n);
+    const opCents=dailyCents+reimCents;
+    const opsRecords=[
+      ...dayDailyRows.map(r=>({id:r.id,kind:'daily',categoryLabel:categories[r.category]||'其他费用',purpose:r.purpose,operator:r.operator,proof:r.proof||'待补',amount:r.amount,scope:'company'})),
+      ...dayReimRows.map(r=>({id:r.id,kind:'reimbursement',categoryLabel:'已核报销',purpose:r.purpose||'已核报销',operator:r.claimant||'—',proof:r.receiptRef||'已核报销',amount:r.amount,scope:teamFilter?'team':'company'}))
+    ];
+    return{
+      version:'boss-day-detail/v1',
+      date,
+      isTeamScoped:Boolean(teamFilter),
+      summary:{
+        total:money(turnoverCents),
+        grossProfit:money(gpCents),
+        grossMargin:ratioPercent(gpCents,turnoverCents),
+        adSpendUsd:money(adSpendUsdCents),
+        adSpendCny:money(adSpendCnyCents),
+        feeRate:ratioPercent(adSpendCnyCents,turnoverCents),
+        roi:adSpendCnyCents>0n?Number((turnoverCents*100n)/adSpendCnyCents)/100:null,
+        operatingCost:money(opCents),
+        orderCount:ordersOut.length,
+        missingMaterialCostCount
+      },
+      orders:ordersOut,
+      ads:adsOut,
+      opsRecords
+    };
+  }
+
   function expense(input,today,actor,id){
     if(!['rent','utilities','hospitality','other'].includes(input.category))throw Error('工资由工资核算汇总，广告和业务费用不在此登记');
     const date=String(input.date||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(Date.parse(date))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||date>today)throw Error('费用日期无效');
@@ -306,5 +466,5 @@
     const purpose=String(input.purpose||'').trim(),operator=String(input.operator||'').trim(),proof=String(input.proof||'').trim();if(!purpose||purpose.length>300||!operator||operator.length>64||proof.length>200)throw Error('请核对用途、经办人和凭证编号');
     return{id,category:input.category,date,amount,purpose,operator,proof,actor,createdAt:new Date().toISOString(),voided:false};
   }
-  return{build,expense,categories};
+  return{build,dayDetail,expense,categories};
 });

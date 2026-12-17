@@ -1,9 +1,21 @@
 import { Router } from "express";
+import { writeAudit } from "../audit.js";
+import { queryOne } from "../db.js";
 import { liveRoomSql } from "../lib/liveRoomIdentity.js";
 import type { Pool, PoolClient } from "pg";
 import type { AppConfig } from "../config.js";
 import { HttpError } from "../types.js";
 import { addDays, businessToday, isIsoDate, resolvePeriod } from "../lib/dates.js";
+import {
+  BOSS_ALERT_SETTING,
+  buildWebhookPayload,
+  DEFAULT_BOSS_ALERT_CONFIG,
+  detectWebhookProvider,
+  parseBossAlertConfig,
+  toPublicBossAlertConfig,
+  validateAndMergeBossAlertPatch
+} from "../lib/bossAlerts.js";
+import { earliestIsoDate, resolveBossComparisonPeriod, resolveBossPrevTrendRange } from "../lib/bossComparison.js";
 import { centsToMoney, moneyToCents } from "../lib/money.js";
 import { bookingCancelledSql, depositCreditAtSql, depositPerformanceEventsSql, transferredAtSql } from "../lib/orderPerformance.js";
 import { shouldShowTeamInBreakdown } from "../lib/teamLifecycle.js";
@@ -192,10 +204,11 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
     let client: PoolClient | undefined;
     try {
       const today = businessToday(new Date(), config.businessTimezone);
+      const rawPreset = queryText(req.query.preset) || undefined;
       let period: { from: string; to: string };
       try {
         period = resolvePeriod(
-          queryText(req.query.preset) || undefined,
+          rawPreset === "custom" ? undefined : rawPreset,
           queryText(req.query.from) || undefined,
           queryText(req.query.to) || undefined,
           today
@@ -203,8 +216,13 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
       } catch (err) {
         throw new HttpError(400, err instanceof Error ? err.message : "日期范围无效");
       }
-      const trendFrom = period.from === period.to ? addDays(period.to, -6) : period.from;
+      const prevPeriod = resolveBossComparisonPeriod(rawPreset, period.from, period.to);
+      const prevTrendRange = resolveBossPrevTrendRange(period.from, period.to, prevPeriod);
+      const sparkFrom = addDays(period.to, -6);
+      const trendFrom = period.from === period.to ? sparkFrom : period.from;
+      const fetchFrom = earliestIsoDate(period.from, prevPeriod.from, trendFrom, sparkFrom, prevTrendRange.from);
       const inPeriod = (date: string) => date >= period.from && date <= period.to;
+      const inPrevPeriod = (date: string) => date >= prevPeriod.from && date <= prevPeriod.to;
       const selectedTeamId = queryText(req.query.teamId, 64);
       if (selectedTeamId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedTeamId)) {
         throw new HttpError(400, "小组筛选参数无效");
@@ -276,7 +294,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
                   NULL, b.deal_channel, b.room_code, b.operator_name, b.user_id, b.team_id, b.team_name, b.team_is_active, true
            FROM (${depositPerformanceEventsSql}) event JOIN bookings b ON b.id=event.source_order_id::text
            WHERE event.business_date BETWEEN $1 AND $2`,
-          [trendFrom, period.to]
+          [fetchFrom, period.to]
         )
       ).rows;
 
@@ -319,7 +337,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
              FROM daily_operating_expenses
             WHERE voided_at IS NULL AND business_date BETWEEN $1 AND $2
             ORDER BY business_date, created_at`,
-          [trendFrom, period.to]
+          [fetchFrom, period.to]
         )
       ).rows;
 
@@ -337,7 +355,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
               AND posted_expense_id IS NULL
               AND claim_type <> 'gift_purchase'
               AND expense_date BETWEEN $1 AND $2`,
-          [trendFrom, period.to]
+          [fetchFrom, period.to]
         )
       ).rows;
 
@@ -377,7 +395,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
              ) mem ON TRUE
             WHERE e.voided_at IS NULL
               AND (e.business_date BETWEEN $1 AND $2 OR e.order_id = ANY($3::uuid[]))`,
-          [trendFrom, period.to, orderIdsInWindow]
+          [fetchFrom, period.to, orderIdsInWindow]
         )
       ).rows;
 
@@ -405,7 +423,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
               AND o.status <> 'refunded'
               AND NOT ${bookingCancelledSql("o.id")}
               AND c.business_date BETWEEN $1 AND $2`,
-          [trendFrom, period.to]
+          [fetchFrom, period.to]
         )
       ).rows;
 
@@ -430,7 +448,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
                   fx_rate::text AS fx_rate
              FROM finance_settlements
             WHERE voided_at IS NULL AND settled_on BETWEEN $1 AND $2`,
-          [trendFrom, period.to]
+          [fetchFrom, period.to]
         )
       ).rows;
 
@@ -442,22 +460,27 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
           `SELECT business_date::text AS business_date, spend_usd::text AS spend_usd
              FROM ops_reports
             WHERE business_date BETWEEN $1 AND $2 AND spend_usd IS NOT NULL`,
-          [trendFrom, period.to]
+          [fetchFrom, period.to]
         )
       ).rows;
 
-      const payMonth = period.to.slice(0, 7);
-      const payrollRows = (
+      const currPayMonth = period.to.slice(0, 7);
+      const prevPayMonth = prevPeriod.to.slice(0, 7);
+      const payMonths = [...new Set([currPayMonth, prevPayMonth])];
+      const allPayrollRows = (
         await client.query<{
+          pay_month: string;
           status: string;
           locked_net: string | null;
         }>(
-          `SELECT status, locked_net::text AS locked_net
+          `SELECT pay_month, status, locked_net::text AS locked_net
              FROM payroll_months
-            WHERE pay_month = $1`,
-          [payMonth]
+            WHERE pay_month = ANY($1::text[])`,
+          [payMonths]
         )
       ).rows;
+      const payrollRows = allPayrollRows.filter((p) => p.pay_month === currPayMonth);
+      const prevPayrollRows = allPayrollRows.filter((p) => p.pay_month === prevPayMonth);
 
       const attentionCounts = (
         await client.query<{
@@ -567,6 +590,56 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
 
       const estimatedNetProfitCents = periodGrossProfitCents - recordedSubtotalCents;
       const netMargin = ratioPercent(estimatedNetProfitCents, periodTurnoverCents);
+
+      // Baseline comparison period totals (prior day / week / month / equal custom span)
+      const prevAllOrders = allOrders.filter((row) => inPrevPeriod(row.business_date));
+      const prevValidOrders = validWindowOrders.filter((row) => inPrevPeriod(row.business_date));
+      const prevTurnoverCents = prevValidOrders.reduce((sum, r) => sum + moneyToCents(r.booking_amount), 0n);
+      let prevMaterialCostCents = 0n;
+      for (const o of prevValidOrders) {
+        prevMaterialCostCents += materialCostForOrder(o).cents;
+      }
+      const prevAfterSaleCostCents = validAfterSaleExpenses
+        .filter((e) => inPrevPeriod(e.business_date))
+        .reduce((sum, e) => sum + moneyToCents(e.amount_cny), 0n);
+      const prevThirdPartyFeeCents = settlementRows
+        .filter((s) => inPrevPeriod(s.settled_on))
+        .reduce((sum, s) => sum + convertToCnyCents(s.fee_amount, s.fee_currency, s.fx_rate), 0n);
+      const prevAdRows = opsAdRows.filter((a) => inPrevPeriod(a.business_date) && a.spend_usd != null);
+      const prevAdSpendUsdCents = prevAdRows.reduce((sum, a) => sum + moneyToCents(a.spend_usd!), 0n);
+      const prevAdSpendCnyCents = convertToCnyCents(centsToMoney(prevAdSpendUsdCents), "USD", null);
+      const prevGrossProfitCents =
+        prevTurnoverCents -
+        prevMaterialCostCents -
+        prevAfterSaleCostCents -
+        prevThirdPartyFeeCents -
+        prevAdSpendCnyCents;
+      const prevDailyExpenses = expenseRows.filter((row) => inPrevPeriod(row.date));
+      const prevDailyTotalCents = prevDailyExpenses.reduce((sum, row) => sum + moneyToCents(row.amount), 0n);
+      const prevReimRows = approvedReimbursementRows.filter((row) => inPrevPeriod(row.date));
+      const prevReimTotalCents = prevReimRows.reduce((sum, row) => sum + moneyToCents(row.amount), 0n);
+      const prevHasLockedPayroll = prevPayrollRows.length > 0 && prevPayrollRows.every((p) => p.status === "locked");
+      const prevPayrollTotalCents = prevHasLockedPayroll
+        ? prevPayrollRows.reduce((sum, p) => sum + (p.locked_net ? moneyToCents(p.locked_net) : 0n), 0n)
+        : 0n;
+      const prevOperatingCostCents = prevDailyTotalCents + prevReimTotalCents + prevPayrollTotalCents;
+      const comparison = {
+        period: { from: prevPeriod.from, to: prevPeriod.to },
+        label: prevPeriod.label,
+        performance: centsToMoney(prevTurnoverCents),
+        grossProfit: centsToMoney(prevGrossProfitCents),
+        adSpendCny: centsToMoney(prevAdSpendCnyCents),
+        adSpendUsd: centsToMoney(prevAdSpendUsdCents),
+        operatingCost: centsToMoney(prevOperatingCostCents),
+        hasPerformance: prevAllOrders.length > 0,
+        hasGrossProfit:
+          prevAllOrders.length > 0 ||
+          prevAdRows.length > 0 ||
+          prevAfterSaleCostCents > 0n ||
+          prevThirdPartyFeeCents > 0n,
+        hasAdSpend: prevAdRows.length > 0,
+        hasOperatingCost: prevDailyExpenses.length > 0 || prevReimRows.length > 0 || prevHasLockedPayroll
+      };
 
       const fansByName = new Map<string, { total: number; effective: number | null; invalid: number | null; pendingInvalid: number }>();
       let totalFansCount = 0;
@@ -743,6 +816,8 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
       });
 
       const trend = daysBetween(trendFrom, period.to).map(buildDayRow);
+      const prevTrend = daysBetween(prevTrendRange.from, prevTrendRange.to).map(buildDayRow);
+      const sparkline = daysBetween(sparkFrom, period.to).map(buildDayRow);
 
       // Comparative breakdown across ALL teams for the selected period (regardless of selectedTeamId filter)
       const rawMaterialExpMap = new Map<string, bigint>();
@@ -788,6 +863,7 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
             fans,
             spendCny: centsToMoney(spendCents),
             grossProfit: centsToMoney(grossProfitCents),
+            grossMargin: ratioPercent(grossProfitCents, turnoverCents),
             _spendCents: spendCents
           };
         })
@@ -846,6 +922,9 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
         },
         days,
         trend,
+        prevTrend,
+        sparkline,
+        comparison,
         rooms,
         channelProfits,
         expenses: {
@@ -1259,6 +1338,444 @@ export function createBossAnalyticsRouter(db: Pool, config: AppConfig): Router {
       next(error);
     } finally {
       client?.release();
+    }
+  });
+
+  router.get("/boss-day-detail", async (req, res, next) => {
+    if (req.actor?.role !== "boss") {
+      next(new HttpError(403, "仅 BOSS 可查看当日经营明细"));
+      return;
+    }
+    let client: PoolClient | undefined;
+    try {
+      const date = queryText(req.query.date, 16);
+      if (!isIsoDate(date)) {
+        throw new HttpError(400, "查询日期无效");
+      }
+      const selectedTeamId = queryText(req.query.teamId, 64);
+      if (selectedTeamId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedTeamId)) {
+        throw new HttpError(400, "小组筛选参数无效");
+      }
+
+      client = await db.connect();
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+
+      const rawOrders = (
+        await client.query<{
+          id: string;
+          order_ref: string;
+          customer_label: string;
+          status: string;
+          cancelled: boolean;
+          booking_amount: string;
+          material_cost_cny: string | null;
+          deal_channel: string;
+          room_code: string;
+          operator_name: string;
+          team_id: string | null;
+          team_name: string;
+        }>(
+          `SELECT o.id::text AS id,
+                  o.order_ref,
+                  COALESCE(NULLIF(trim(o.customer_label), ''), d.customer_code, '') AS customer_label,
+                  o.status,
+                  ${bookingCancelledSql("o.id")} AS cancelled,
+                  CASE WHEN d.order_id IS NULL THEN o.amount
+                       ELSE COALESCE((SELECT SUM(i.price_cny + i.buying_fee_cny) FROM order_items i WHERE i.order_id = o.id), o.amount)
+                  END::text AS booking_amount,
+                  o.material_cost_cny::text AS material_cost_cny,
+                  COALESCE(NULLIF(trim(d.deal_channel), ''), 'live') AS deal_channel,
+                  COALESCE(NULLIF(trim(${liveRoomSql("d.live_room_code")}), ''), 'unassigned') AS room_code,
+                  COALESCE(NULLIF(trim(d.operator_name), ''), u.display_name, '') AS operator_name,
+                  t.id::text AS team_id,
+                  COALESCE(t.name, '') AS team_name
+             FROM orders o
+             LEFT JOIN order_details d ON d.order_id = o.id
+             LEFT JOIN users u ON u.id = o.user_id
+             LEFT JOIN LATERAL (
+               SELECT m.team_id
+                 FROM team_memberships m
+                WHERE m.user_id = o.user_id
+                  AND m.start_date <= o.business_date
+                  AND (m.end_date IS NULL OR m.end_date >= o.business_date)
+                ORDER BY m.start_date DESC
+                LIMIT 1
+             ) mem ON TRUE
+             LEFT JOIN teams t ON t.id = COALESCE(o.performance_team_id, mem.team_id)
+            WHERE o.business_date = $1
+            ORDER BY o.created_at DESC, o.order_ref`,
+          [date]
+        )
+      ).rows;
+
+      const scopedValidOrders = rawOrders.filter(
+        (r) => !r.cancelled && r.status !== "refunded" && (!selectedTeamId || r.team_id === selectedTeamId)
+      );
+      const dayOrderIds = rawOrders.map((r) => r.id);
+
+      const rawOrderExpenseRows = (
+        await client.query<{
+          order_id: string;
+          business_date: string;
+          category: string;
+          amount_cny: string;
+          order_cancelled: boolean;
+          order_status: string;
+          team_id: string | null;
+        }>(
+          `SELECT e.order_id::text AS order_id,
+                  e.business_date::text AS business_date,
+                  e.category,
+                  e.amount_cny::text AS amount_cny,
+                  ${bookingCancelledSql("o.id")} AS order_cancelled,
+                  o.status AS order_status,
+                  COALESCE(o.performance_team_id, mem.team_id)::text AS team_id
+             FROM order_expenses e
+             JOIN orders o ON o.id = e.order_id
+             LEFT JOIN LATERAL (
+               SELECT m.team_id
+                 FROM team_memberships m
+                WHERE m.user_id = o.user_id
+                  AND m.start_date <= o.business_date
+                  AND (m.end_date IS NULL OR m.end_date >= o.business_date)
+                ORDER BY m.start_date DESC
+                LIMIT 1
+             ) mem ON TRUE
+            WHERE e.voided_at IS NULL
+              AND (e.business_date = $1 OR e.order_id = ANY($2::uuid[]))`,
+          [date, dayOrderIds]
+        )
+      ).rows;
+
+      const opsRows = (
+        await client.query<{
+          id: string;
+          platform: string;
+          ad_account_ref: string;
+          persona_name: string;
+          spend_usd: string;
+          consult_count: number | null;
+          balance_usd: string | null;
+        }>(
+          `SELECT id::text AS id,
+                  COALESCE(platform, '') AS platform,
+                  COALESCE(ad_account_ref, '') AS ad_account_ref,
+                  COALESCE(persona_name, '') AS persona_name,
+                  spend_usd::text AS spend_usd,
+                  consult_count,
+                  balance_usd::text AS balance_usd
+             FROM ops_reports
+            WHERE business_date = $1 AND spend_usd IS NOT NULL
+            ORDER BY spend_usd DESC, ad_account_ref`,
+          [date]
+        )
+      ).rows;
+
+      const dailyOpsRows = (
+        await client.query<{
+          id: string;
+          category: string;
+          amount: string;
+          purpose: string;
+          operator: string;
+          proof: string;
+        }>(
+          `SELECT id::text AS id, category, amount_cny::text AS amount, purpose, operator_name AS operator, proof
+             FROM daily_operating_expenses
+            WHERE voided_at IS NULL AND business_date = $1
+            ORDER BY created_at`,
+          [date]
+        )
+      ).rows;
+
+      const rawReimRows = (
+        await client.query<{
+          id: string;
+          amount: string;
+          claim_type: string;
+          purpose: string;
+          claimant: string;
+          receipt_ref: string;
+          team_id: string | null;
+        }>(
+          `SELECT id::text AS id,
+                  amount_cny::text AS amount,
+                  claim_type,
+                  purpose,
+                  claimant,
+                  COALESCE(receipt_ref, '') AS receipt_ref,
+                  team_id::text AS team_id
+             FROM reimbursement_claims
+            WHERE status = 'approved'
+              AND posted_expense_id IS NULL
+              AND claim_type <> 'gift_purchase'
+              AND expense_date = $1
+            ORDER BY created_at`,
+          [date]
+        )
+      ).rows;
+
+      const settlementRows = (
+        await client.query<{
+          fee_amount: string;
+          fee_currency: string;
+          fx_rate: string | null;
+        }>(
+          `SELECT fee_amount::text AS fee_amount, fee_currency, fx_rate::text AS fx_rate
+             FROM finance_settlements
+            WHERE voided_at IS NULL AND settled_on = $1`,
+          [date]
+        )
+      ).rows;
+
+      await client.query("COMMIT");
+
+      const matMap = new Map<string, bigint>();
+      const orderAfterSaleMap = new Map<string, bigint>();
+      for (const exp of rawOrderExpenseRows) {
+        if (MATERIAL_EXPENSE_CATEGORIES.has(exp.category)) {
+          matMap.set(exp.order_id, (matMap.get(exp.order_id) ?? 0n) + moneyToCents(exp.amount_cny));
+        } else if (!exp.order_cancelled && exp.order_status !== "refunded") {
+          orderAfterSaleMap.set(exp.order_id, (orderAfterSaleMap.get(exp.order_id) ?? 0n) + moneyToCents(exp.amount_cny));
+        }
+      }
+
+      let turnoverCents = 0n;
+      let materialCostCents = 0n;
+      let missingMaterialCostCount = 0;
+
+      const orders = scopedValidOrders.map((o) => {
+        const amtCents = moneyToCents(o.booking_amount);
+        turnoverCents += amtCents;
+        const fallbackMat = matMap.get(o.id) ?? 0n;
+        const hasMat = o.material_cost_cny != null || fallbackMat > 0n;
+        const matCents = o.material_cost_cny != null ? moneyToCents(o.material_cost_cny) : fallbackMat;
+        if (hasMat) materialCostCents += matCents;
+        else missingMaterialCostCount += 1;
+        const afterSaleCents = orderAfterSaleMap.get(o.id) ?? 0n;
+        const gpCents = amtCents - matCents - afterSaleCents;
+        return {
+          id: o.id,
+          orderRef: o.order_ref,
+          customerLabel: o.customer_label || "未填客户",
+          channel: o.deal_channel === "private" ? "private" : "live",
+          roomName: o.deal_channel === "private" ? "客服私推" : o.room_code === "unassigned" ? "归属待核对" : o.room_code,
+          teamName: o.team_name || "未分小组",
+          operatorName: o.operator_name || "—",
+          amount: centsToMoney(amtCents),
+          materialCost: hasMat ? centsToMoney(matCents) : null,
+          afterSaleCost: centsToMoney(afterSaleCents),
+          grossProfit: hasMat ? centsToMoney(gpCents) : null,
+          grossMargin: hasMat ? ratioPercent(gpCents, amtCents) : null,
+          missingMaterialCost: !hasMat
+        };
+      });
+
+      const scopedAfterSaleCents = rawOrderExpenseRows
+        .filter(
+          (e) =>
+            !MATERIAL_EXPENSE_CATEGORIES.has(e.category) &&
+            !e.order_cancelled &&
+            e.order_status !== "refunded" &&
+            e.business_date === date &&
+            (!selectedTeamId || e.team_id === selectedTeamId)
+        )
+        .reduce((s, e) => s + moneyToCents(e.amount_cny), 0n);
+
+      const thirdPartyFeeCents = settlementRows.reduce(
+        (s, f) => s + convertToCnyCents(f.fee_amount, f.fee_currency, f.fx_rate),
+        0n
+      );
+
+      let adSpendUsdCents = 0n;
+      const ads = opsRows.map((a) => {
+        const usdCents = moneyToCents(a.spend_usd);
+        adSpendUsdCents += usdCents;
+        const cnyCents = convertToCnyCents(a.spend_usd, "USD", null);
+        const cplUsd =
+          a.consult_count && a.consult_count > 0
+            ? centsToMoney((usdCents + BigInt(a.consult_count) / 2n) / BigInt(a.consult_count))
+            : null;
+        return {
+          id: a.id,
+          platform: a.platform || "未知平台",
+          adAccountRef: a.ad_account_ref || "未填广告户",
+          personaName: a.persona_name || "未关联人设",
+          spendUsd: centsToMoney(usdCents),
+          spendCny: centsToMoney(cnyCents),
+          consultCount: a.consult_count,
+          cplUsd,
+          balanceUsd: a.balance_usd
+        };
+      });
+      const adSpendCnyCents = convertToCnyCents(centsToMoney(adSpendUsdCents), "USD", null);
+      const grossProfitCents =
+        turnoverCents - materialCostCents - scopedAfterSaleCents - thirdPartyFeeCents - adSpendCnyCents;
+
+      const scopedReimRows = selectedTeamId ? rawReimRows.filter((r) => r.team_id === selectedTeamId) : rawReimRows;
+      const dailyOpCents = dailyOpsRows.reduce((s, r) => s + moneyToCents(r.amount), 0n);
+      const reimOpCents = scopedReimRows.reduce((s, r) => s + moneyToCents(r.amount), 0n);
+      const operatingCostCents = dailyOpCents + reimOpCents;
+
+      const categoryLabel = (key: string) => EXPENSE_CATEGORIES.find((c) => c.key === key)?.label ?? "其他费用";
+      const opsRecords = [
+        ...dailyOpsRows.map((r) => ({
+          id: r.id,
+          kind: "daily" as const,
+          categoryLabel: categoryLabel(r.category),
+          purpose: r.purpose,
+          operator: r.operator,
+          proof: r.proof || "待补",
+          amount: r.amount,
+          scope: "company" as const
+        })),
+        ...scopedReimRows.map((r) => ({
+          id: r.id,
+          kind: "reimbursement" as const,
+          categoryLabel: "已核报销",
+          purpose: r.purpose,
+          operator: r.claimant,
+          proof: r.receipt_ref || "已核报销",
+          amount: r.amount,
+          scope: selectedTeamId ? ("team" as const) : ("company" as const)
+        }))
+      ];
+
+      res.set("Cache-Control", "private, no-store").json({
+        version: "boss-day-detail/v1",
+        date,
+        isTeamScoped: Boolean(selectedTeamId),
+        summary: {
+          total: centsToMoney(turnoverCents),
+          grossProfit: centsToMoney(grossProfitCents),
+          grossMargin: ratioPercent(grossProfitCents, turnoverCents),
+          adSpendUsd: centsToMoney(adSpendUsdCents),
+          adSpendCny: centsToMoney(adSpendCnyCents),
+          feeRate: ratioPercent(adSpendCnyCents, turnoverCents),
+          roi: adSpendCnyCents > 0n ? Number((turnoverCents * 100n) / adSpendCnyCents) / 100 : null,
+          operatingCost: centsToMoney(operatingCostCents),
+          orderCount: orders.length,
+          missingMaterialCostCount
+        },
+        orders,
+        ads,
+        opsRecords
+      });
+    } catch (error) {
+      if (client) await client.query("ROLLBACK").catch(() => {});
+      next(error);
+    } finally {
+      client?.release();
+    }
+  });
+
+  router.get("/boss-alerts", async (req, res, next) => {
+    if (req.actor?.role !== "boss") {
+      next(new HttpError(403, "仅 BOSS 可查看异常告警与推送配置"));
+      return;
+    }
+    try {
+      const row = await queryOne<{ value: string }>(
+        db,
+        "SELECT value FROM app_settings WHERE key = $1",
+        [BOSS_ALERT_SETTING]
+      );
+      res.set("Cache-Control", "private, no-store").json(toPublicBossAlertConfig(parseBossAlertConfig(row?.value)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.put("/boss-alerts", async (req, res, next) => {
+    if (!req.actor || req.actor.role !== "boss") {
+      next(new HttpError(403, "仅 BOSS 可修改异常告警与推送配置"));
+      return;
+    }
+    let client: PoolClient | undefined;
+    try {
+      client = await db.connect();
+      await client.query("BEGIN");
+      await client.query("INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING", [
+        BOSS_ALERT_SETTING,
+        JSON.stringify(DEFAULT_BOSS_ALERT_CONFIG)
+      ]);
+      const row = await queryOne<{ value: string }>(
+        client,
+        "SELECT value FROM app_settings WHERE key = $1 FOR UPDATE",
+        [BOSS_ALERT_SETTING]
+      );
+      const before = parseBossAlertConfig(row?.value);
+      const after = validateAndMergeBossAlertPatch(before, req.body);
+      await client.query("UPDATE app_settings SET value = $2 WHERE key = $1", [
+        BOSS_ALERT_SETTING,
+        JSON.stringify(after)
+      ]);
+      await writeAudit(client, {
+        actorId: req.actor.id,
+        action: "boss_alerts_update",
+        entityType: "app_settings",
+        entityId: BOSS_ALERT_SETTING,
+        before: toPublicBossAlertConfig(before),
+        after: toPublicBossAlertConfig(after),
+        ip: req.ip
+      });
+      await client.query("COMMIT");
+      res.set("Cache-Control", "private, no-store").json(toPublicBossAlertConfig(after));
+    } catch (error) {
+      if (client) await client.query("ROLLBACK").catch(() => {});
+      next(error);
+    } finally {
+      client?.release();
+    }
+  });
+
+  router.post("/boss-alerts/test", async (req, res, next) => {
+    if (req.actor?.role !== "boss") {
+      next(new HttpError(403, "仅 BOSS 可发送测试推送"));
+      return;
+    }
+    try {
+      const row = await queryOne<{ value: string }>(
+        db,
+        "SELECT value FROM app_settings WHERE key = $1",
+        [BOSS_ALERT_SETTING]
+      );
+      const stored = parseBossAlertConfig(row?.value);
+      if (!stored.webhookUrl) {
+        res.json({
+          ok: true,
+          simulated: true,
+          provider: "none",
+          message: "尚未绑定企微/飞书 Webhook，已完成站内模拟推送"
+        });
+        return;
+      }
+      const provider = detectWebhookProvider(stored.webhookUrl);
+      if (provider === "none") {
+        throw new HttpError(400, "已保存的 Webhook 地址无效");
+      }
+      const title = typeof req.body?.title === "string" ? req.body.title.slice(0, 80) : "翠管家 · 经营告警测试通知";
+      const lines = Array.isArray(req.body?.lines)
+        ? (req.body.lines as unknown[]).slice(0, 10).map((x) => String(x).slice(0, 160))
+        : ["这是一条来自 BOSS 经营总览的 Webhook 连通性测试消息。"];
+      const payload = buildWebhookPayload(provider, title, lines);
+      const response = await fetch(stored.webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(6000)
+      });
+      if (!response.ok) {
+        throw new HttpError(502, `机器人接口返回状态 ${response.status}，请检查 Webhook 地址`);
+      }
+      res.json({
+        ok: true,
+        simulated: false,
+        provider,
+        message: `测试消息已推送至${provider === "wecom" ? "企业微信" : "飞书"}群机器人`
+      });
+    } catch (error) {
+      next(error);
     }
   });
 

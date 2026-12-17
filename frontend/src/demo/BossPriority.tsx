@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { InfoTip } from "../InfoTip";
+import BossSparkline from "./BossSparkline";
+import { computeDelta, type SparklineInputPoint } from "./bossPhase1";
 import "./boss-priority.css";
 
 export type BossStats = {
@@ -60,12 +62,27 @@ export type BossTeamBreakdownRow = {
   fans: number;
   spendCny: string;
   grossProfit: string;
+  grossMargin?: number;
+};
+export type BossComparison = {
+  period: { from: string; to: string };
+  label: string;
+  performance: string;
+  grossProfit: string;
+  adSpendCny: string;
+  adSpendUsd: string;
+  operatingCost: string;
+  hasPerformance: boolean;
+  hasGrossProfit: boolean;
+  hasAdSpend: boolean;
+  hasOperatingCost: boolean;
 };
 export type BossPriorityData = {
   version: string;
   period: { from: string; to: string };
   teams?: BossTeamItem[];
   teamBreakdown?: BossTeamBreakdownRow[];
+  comparison?: BossComparison;
   performance: BossStats;
   grossProfit?: {
     amount: string;
@@ -95,6 +112,8 @@ export type BossPriorityData = {
   };
   days: { date: string; total: string | null; operatingCost: string | null }[];
   trend?: BossTrendRow[];
+  prevTrend?: BossTrendRow[];
+  sparkline?: BossTrendRow[];
   rooms: Room[];
   channelProfits?: ChannelProfitRow[];
   expenses: {
@@ -125,12 +144,54 @@ const pct1 = (v: number | null | undefined) => (v == null || !Number.isFinite(v)
 
 export const bossPriorityApi = import.meta.env.MODE === "demo" ? "/api/demo/boss-priority" : "/api/dashboard/boss-priority";
 
+function toSparkPoints(
+  rows: BossTrendRow[] | undefined,
+  pick: (row: BossTrendRow) => string | null | undefined
+): SparklineInputPoint[] {
+  return (rows ?? []).slice(-7).map((row) => {
+    const raw = pick(row);
+    if (raw == null || raw === "") return { date: row.date, value: null };
+    const num = Number(raw);
+    return { date: row.date, value: Number.isFinite(num) ? num : null };
+  });
+}
+
+function DeltaRow({
+  current,
+  previous,
+  hasPrevious,
+  label,
+  inverseGood = false
+}: {
+  current: string | null | undefined;
+  previous: string | null | undefined;
+  hasPrevious?: boolean;
+  label: string;
+  inverseGood?: boolean;
+}) {
+  const curNum = current != null && current !== "" && Number.isFinite(Number(current)) ? Number(current) : null;
+  const prevNum = previous != null && previous !== "" && Number.isFinite(Number(previous)) ? Number(previous) : null;
+  const delta = computeDelta(curNum, prevNum, { hasPrevious, inverseGood });
+  return (
+    <div className="bp-delta-row">
+      <span className={`bp-delta-pill is-${delta.tone}`}>{delta.text}</span>
+      <span className="bp-delta-label">
+        {label}
+        {delta.pct !== null && inverseGood ? "（越低越省）" : ""}
+      </span>
+    </div>
+  );
+}
+
 export default function BossPriority({
   from,
   to,
+  today,
   tick,
   priorityData,
   priorityError,
+  isTeamScoped = false,
+  compareFallbackLabel = "较上期",
   onRetry,
   onSalary,
   onProfitDetail,
@@ -139,14 +200,17 @@ export default function BossPriority({
 }: {
   from: string;
   to: string;
+  today?: string;
   tick: number;
   priorityData?: BossPriorityData | null;
   priorityError?: string;
+  isTeamScoped?: boolean;
+  compareFallbackLabel?: string;
   onRetry?: () => void;
   onSalary?: () => void;
   onProfitDetail?: () => void;
   receipts?: ReactNode;
-  ads?: (ctx: { total: string | undefined; data: BossPriorityData | null }) => ReactNode;
+  ads?: (ctx: { total: string | undefined; data: BossPriorityData | null; isTeamScoped: boolean }) => ReactNode;
 }) {
   const managed = priorityData !== undefined;
   const [localData, setLocalData] = useState<BossPriorityData | null>(null);
@@ -204,6 +268,9 @@ export default function BossPriority({
     : "0.0%";
   const payrollReady = data?.expenses.payrollStatus === "ready" && data?.expenses.payrollTotal != null;
   const gpNegative = gp ? Number(gp.amount) < 0 : false;
+  const sparkToday = today || to;
+  const sparkRows = data?.sparkline ?? data?.trend;
+  const compareLabel = data?.comparison?.label || compareFallbackLabel;
 
   return (
     <section className={"boss-priority" + (view !== "home" ? " bp-detail" : "")} aria-label="优先经营数据">
@@ -218,12 +285,39 @@ export default function BossPriority({
                 {data ? `有效 ${data.performance.count} 单 · 客单 ${yuan(data.performance.avgOrder ?? "0.00")}` : "读取中"}
               </span>
             </header>
-            <strong className="bp-main-number">{data ? yuan(data.performance.total) : "—"}</strong>
+            <div className="bp-kpi-hero-row">
+              <div className="bp-kpi-num-col">
+                <strong className="bp-main-number">{data ? yuan(data.performance.total) : "—"}</strong>
+                {data?.comparison && (
+                  <DeltaRow
+                    current={data.performance.total}
+                    previous={data.comparison.performance}
+                    hasPrevious={data.comparison.hasPerformance}
+                    label={compareLabel}
+                  />
+                )}
+              </div>
+              <BossSparkline
+                points={toSparkPoints(sparkRows, (row) => row.total)}
+                today={sparkToday}
+                caption="近 7 日走势"
+                tone="hero"
+                ariaLabel="总业绩近 7 日走势"
+                loading={!data}
+              />
+            </div>
             <div className="bp-mini">
               <span>直播间开单 <b>{data ? yuan(data.performance.live) : "—"}</b></span>
               <span>客服私推 <b>{data ? yuan(data.performance.private) : "—"}</b></span>
               <span>售后追加 <b>{data ? yuan(data.performance.afterSales ?? "0.00") : "—"}</b></span>
             </div>
+            {isTeamScoped && receipts && (
+              <div className="bp-scope-row">
+                <span className="bp-scope-badge is-company" title="资金实收按公司收款账户核对，暂不按客服小组拆分">
+                  全公司口径 · 资金按账户核对（不随小组变）
+                </span>
+              </div>
+            )}
             {receipts}
             <button type="button" className="bp-link" disabled={!data} onClick={() => open("rooms")}>
               按直播间与客服拆解业绩 →
@@ -239,13 +333,33 @@ export default function BossPriority({
                 毛利率 {gp ? pct1(gp.margin) : "—"}
               </span>
             </header>
-            <strong className={"bp-main-number" + (gpNegative ? " is-negative" : "")}>{gp ? yuan(gp.amount) : "—"}</strong>
+            <div className="bp-kpi-hero-row">
+              <div className="bp-kpi-num-col">
+                <strong className={"bp-main-number" + (gpNegative ? " is-negative" : "")}>{gp ? yuan(gp.amount) : "—"}</strong>
+                {data?.comparison && gp && (
+                  <DeltaRow
+                    current={gp.amount}
+                    previous={data.comparison.grossProfit}
+                    hasPrevious={data.comparison.hasGrossProfit}
+                    label={compareLabel}
+                  />
+                )}
+              </div>
+              <BossSparkline
+                points={toSparkPoints(sparkRows, (row) => row.grossProfit)}
+                today={sparkToday}
+                caption="近 7 日毛利"
+                tone="jade"
+                ariaLabel="经营毛利近 7 日走势"
+                loading={!data}
+              />
+            </div>
             <small className="bp-subline">
               {gp && gp.missingMaterialCostCount > 0 ? <span className="bp-warn-text">待补本价 {gp.missingMaterialCostCount} 单</span> : "料本已录齐"}
             </small>
             <dl className="bp-deductions">
               <div>
-                <dt>料子本钱（白条/库房价）</dt>
+                <dt>料子本钱（白条/库房价）{isTeamScoped && <span className="bp-scope-badge is-team">当前小组</span>}</dt>
                 <dd className="bp-neg">{gp ? `-${yuan(gp.materialCost)}` : "—"}</dd>
               </div>
               <div>
@@ -253,7 +367,7 @@ export default function BossPriority({
                 <dd className="bp-neg">{afterSaleAndFee != null ? `-${yuan(afterSaleAndFee)}` : "—"}</dd>
               </div>
               <div>
-                <dt>投流成本（折合人民币）</dt>
+                <dt>投流成本（折合人民币）{isTeamScoped && <span className="bp-scope-badge is-company">全公司口径</span>}</dt>
                 <dd className="bp-neg">{gp ? `-${yuan(gp.adSpendCny)}` : "—"}</dd>
               </div>
             </dl>
@@ -263,7 +377,7 @@ export default function BossPriority({
           </article>
 
           {/* 3. 投流成本 */}
-          {ads?.({ total: data?.performance.total, data })}
+          {ads?.({ total: data?.performance.total, data, isTeamScoped: Boolean(isTeamScoped) })}
 
           {/* 4. 公司运营成本 */}
           <article className="bp-ops-cost" aria-label="公司运营成本">
@@ -274,17 +388,38 @@ export default function BossPriority({
                 占业绩 {opsSharePct} · {payrollReady ? "含已核工资" : "工资待核"}
               </span>
             </header>
-            <strong className="bp-main-number">{!data ? "—" : yuan(recordedSubtotal)}</strong>
+            <div className="bp-kpi-hero-row">
+              <div className="bp-kpi-num-col">
+                <strong className="bp-main-number">{!data ? "—" : yuan(recordedSubtotal)}</strong>
+                {data?.comparison && (
+                  <DeltaRow
+                    current={recordedSubtotal}
+                    previous={data.comparison.operatingCost}
+                    hasPrevious={data.comparison.hasOperatingCost}
+                    inverseGood
+                    label={compareLabel}
+                  />
+                )}
+              </div>
+              <BossSparkline
+                points={toSparkPoints(sparkRows, (row) => row.operatingCost)}
+                today={sparkToday}
+                caption="近 7 日运营开支"
+                tone="slate"
+                ariaLabel="运营成本近 7 日走势"
+                loading={!data}
+              />
+            </div>
             <small className="bp-subline">
               {payrollReady ? "已含当期财务核定工资" : "已登记运营开支小计（不含待核工资）"}
             </small>
             <dl className="bp-ops-breakdown">
               <div>
-                <dt>日常运营（房租/水电/招待等）</dt>
+                <dt>日常运营（房租/水电/招待等）{isTeamScoped && <span className="bp-scope-badge is-company">全公司口径</span>}</dt>
                 <dd>{data ? yuan(data.expenses.dailyTotal ?? data.expenses.registered ?? "0.00") : "—"}</dd>
               </div>
               <div>
-                <dt>已核报销（含直播间费用）</dt>
+                <dt>已核报销（含直播间费用）{isTeamScoped && <span className="bp-scope-badge is-team">当前小组</span>}</dt>
                 <dd>{data ? yuan(data.expenses.approvedReimbursements ?? "0.00") : "—"}</dd>
               </div>
               <div>

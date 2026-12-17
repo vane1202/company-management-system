@@ -36,11 +36,11 @@
   const teams = [
     { id: "demo-team-a", name: "演示一组", isActive: true },
     { id: "demo-team-b", name: "演示二组", isActive: true },
-    { id: "demo-team-zw", name: "志伟组", isActive: true },
+    { id: "demo-team-zw", name: "志伟组", isActive: false },
     { id: "demo-team-c", name: "客服三组", isActive: false }
   ];
   let savedAdminTeams = null;
-  try { savedAdminTeams = JSON.parse(window.sessionStorage.getItem("cms-demo-admin-teams") || "null"); } catch { savedAdminTeams = null; }
+  try { savedAdminTeams = JSON.parse(window.sessionStorage.getItem("cms-demo-admin-teams-v2") || "null"); } catch { savedAdminTeams = null; }
   if (Array.isArray(savedAdminTeams)) {
     for (const row of savedAdminTeams) {
       const found = teams.find((team) => team.id === row?.id);
@@ -64,7 +64,7 @@
     { id: "demo-member-a2", displayName: "演示客服丙", teamIds: ["demo-team-a"], isActive: true },
     { id: "demo-member-a0", displayName: "演示前任客服", teamIds: ["demo-team-a"], isActive: false },
     { id: "demo-member-b1", displayName: "演示客服乙", teamIds: ["demo-team-b"], isActive: true },
-    { id: "demo-member-zw1", displayName: "演示客服·阿伟", teamIds: ["demo-team-zw"], isActive: true },
+    { id: "demo-member-zw1", displayName: "演示客服·阿伟", teamIds: ["demo-team-zw"], isActive: false },
     { id: "demo-member-c0", displayName: "演示前任客服·小陈", teamIds: ["demo-team-c"], isActive: false }
   ];
   const assetUsers = accounts.map((a) => ({ id: a.id, username: a.wechatId, displayName: a.wechatId, wechatId: a.wechatId, accountKind: "cs_service", role: "cs", isActive: true, currentTeam: { id: a.teamId, name: a.teamName } }));
@@ -73,7 +73,7 @@
       if (row?.id && row?.name && !teams.some((team) => team.id === row.id)) teams.push({ id: String(row.id), name: String(row.name).slice(0, 64), isActive: typeof row?.isActive === "boolean" ? row.isActive : true });
     }
   }
-  function saveAdminTeams() { window.sessionStorage.setItem("cms-demo-admin-teams", JSON.stringify(teams.map((team) => ({ id: team.id, name: team.name, isActive: team.isActive !== false })))); }
+  function saveAdminTeams() { window.sessionStorage.setItem("cms-demo-admin-teams-v2", JSON.stringify(teams.map((team) => ({ id: team.id, name: team.name, isActive: team.isActive !== false })))); }
   const fans = [
     { id:"demo-fan-1", userId:accounts[0].id, businessDate:today, pageName:"演示主页 A", msToday:4, wsToday:3, msMonth:120, wsMonth:48, validToday:5, commReplied:3, commReadNoReply:1, commUnread:1, commInvalid:1, addedCount:7 },
     { id:"demo-fan-2", userId:accounts[1].id, businessDate:today, pageName:"演示主页 B", msToday:3, wsToday:2, msMonth:96, wsMonth:35, validToday:4, commReplied:2, commReadNoReply:1, commUnread:1, commInvalid:1, addedCount:5 },
@@ -837,7 +837,75 @@
         }
       }
     }catch{/* Malformed browser trial data never replaces registered source records. */}
-    return window.CmsBossPriority.build({from:period.from,to:period.to,orders:sales,people,fans:daily,expenses:dailyExpenseRows(),charges,orderExpenses,settlementFees,adSpends,reimbursements:reims,teams:teams.map(t=>({id:t.id,name:t.name,isActive:t.isActive!==false})),selectedTeamId:q.get('teamId')||'',attention:{pendingPaymentVerifications:pendingVerifications,pendingExpensesAndWarehouse:pendingExpenses+pendingWarehouse}});
+    return window.CmsBossPriority.build({from:period.from,to:period.to,preset:q.get('preset')||(period.from===period.to?'day':'custom'),orders:sales,people,fans:daily,expenses:dailyExpenseRows(),charges,orderExpenses,settlementFees,adSpends,reimbursements:reims,teams:teams.map(t=>({id:t.id,name:t.name,isActive:t.isActive!==false})),selectedTeamId:q.get('teamId')||'',attention:{pendingPaymentVerifications:pendingVerifications,pendingExpensesAndWarehouse:pendingExpenses+pendingWarehouse}});
+  }
+  function bossDayDetail(q){
+    const date=q.get('date')||today;
+    const teamOfAccount=userId=>accounts.find(a=>a.id===userId)?.teamId||'';
+    const roomOfOrder=o=>o.dealChannel==='private'?'unassigned':o.liveRoomCode==='DEMO-LIVE-01'?'overseas-one':o.liveRoomCode==='DEMO-LIVE-02'?'overseas-two':'unassigned';
+    const detailOrders=orders.map(order=>({
+      id:order.id,orderRef:order.orderRef,customerLabel:order.customerLabel,date:order.businessDate,
+      amount:bookingAmount(order),materialCost:order.materialCost??null,
+      channel:order.dealChannel==='private'?'private':'live',room:roomOfOrder(order),
+      teamId:order.performanceTeamId||order.teamId||teamOfAccount(order.userId),
+      teamName:order.performanceTeamName||order.teamName||'',operatorName:order.operatorName||'',
+      cancelled:order.cancelled,status:order.status
+    }));
+    const orderExpenses=orders.flatMap(o=>{
+      const rec=orderRecord(o);
+      const teamId=o.performanceTeamId||o.teamId||teamOfAccount(o.userId);
+      return (rec.expenses||[]).filter(e=>!e.voided_at).map(e=>({orderId:o.id,date:e.business_date,category:e.category,amount:e.amount_cny,teamId,voided:false}));
+    });
+    const settlementFees=settlements.filter(s=>!s.voided_at).map(s=>({date:s.settled_on,amount:s.fee_amount,currency:s.fee_currency,fxRate:s.fx_rate,voided:false}));
+    const adSpends=ops.filter(r=>r.spendUsd!=null).map(r=>({id:r.id,date:r.businessDate,platform:r.platform,adAccountRef:r.adAccountRef,personaName:r.personaName,spendUsd:r.spendUsd,consultCount:r.consultCount,balanceUsd:r.balanceUsd}));
+    const reimState=reimbursementState();
+    const reims=reimState.claims.map(c=>({id:c.id,date:c.expenseDate,amount:c.amount,status:c.status,claimType:c.claimType||'',postedExpenseId:c.postedExpenseId||'',teamId:c.teamId||'',purpose:c.purpose,claimant:c.claimant,receiptRef:c.receiptRef||''}));
+    return window.CmsBossPriority.dayDetail({date,orders:detailOrders,orderExpenses,settlementFees,adSpends,expenses:dailyExpenseRows(),reimbursements:reims,teams:teams.map(t=>({id:t.id,name:t.name,isActive:t.isActive!==false})),selectedTeamId:q.get('teamId')||''});
+  }
+  const bossAlertsKey='cms-demo-boss-alerts-v1';
+  const defaultBossAlerts={version:0,rules:{feeRate:{enabled:true,threshold:15},minMargin:{enabled:true,threshold:25},missingCost:{enabled:true,threshold:3},pendingPay:{enabled:true,threshold:10}},schedule:{enabled:false,time:'22:00',template:'full',channelLabel:'企业微信 · 管理层群'},webhookUrl:''};
+  function detectDemoWebhook(url){
+    const s=String(url||'').trim();if(!s)return 'none';
+    try{const u=new URL(s);if(u.protocol!=='https:'||u.username||u.password||u.port)return 'none';
+      if(u.hostname==='qyapi.weixin.qq.com'&&u.pathname.startsWith('/cgi-bin/webhook/send'))return 'wecom';
+      if((u.hostname==='open.feishu.cn'||u.hostname==='open.larksuite.com')&&u.pathname.startsWith('/open-apis/bot/v2/hook/'))return 'feishu';
+    }catch{}return 'none';
+  }
+  function publicBossAlerts(stored){
+    const p=detectDemoWebhook(stored.webhookUrl),tail=p!=='none'?stored.webhookUrl.trim().slice(-4):'';
+    const masked=p==='wecom'?`qyapi.weixin.qq.com/cgi-bin/webhook/send?key=••••${tail}`:p==='feishu'?`open.feishu.cn/open-apis/bot/v2/hook/••••${tail}`:'';
+    return {version:stored.version,rules:stored.rules,schedule:stored.schedule,hasWebhook:p!=='none',webhookProvider:p,maskedWebhookUrl:masked};
+  }
+  function loadBossAlerts(){
+    try{const raw=JSON.parse(window.sessionStorage.getItem(bossAlertsKey)||'null');if(raw&&typeof raw==='object'&&Number.isInteger(raw.version))return raw;}catch{}
+    return JSON.parse(JSON.stringify(defaultBossAlerts));
+  }
+  function saveBossAlerts(body){
+    const cur=loadBossAlerts();
+    if(!body||typeof body!=='object')throw Error('告警配置请求体无效');
+    if(body.version!==cur.version){const err=Error('告警配置已被更新，请刷新后重试');err.status=409;throw err;}
+    const next=JSON.parse(JSON.stringify(cur));next.version=cur.version+1;
+    if(body.rules&&typeof body.rules==='object'){
+      for(const k of ['feeRate','minMargin','missingCost','pendingPay']){
+        const r=body.rules[k];if(!r)continue;
+        const th=Number(r.threshold);if(!Number.isFinite(th)||th<0||th>1000)throw Error('告警阈值须在 0 到 1000 之间');
+        next.rules[k]={enabled:Boolean(r.enabled),threshold:Math.round(th*10)/10};
+      }
+    }
+    if(body.schedule&&typeof body.schedule==='object'){
+      const t=String(body.schedule.time||'22:00').trim();
+      if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))throw Error('发送时间格式须为 HH:MM');
+      const tpl=['full','brief','action'].includes(body.schedule.template)?body.schedule.template:'full';
+      const ch=String(body.schedule.channelLabel||'').trim().slice(0,48);if(!ch)throw Error('请填写推送群名称');
+      next.schedule={enabled:Boolean(body.schedule.enabled),time:t,template:tpl,channelLabel:ch};
+    }
+    if(body.clearWebhook===true)next.webhookUrl='';
+    else if(typeof body.webhookUrl==='string'&&body.webhookUrl.trim()){
+      if(detectDemoWebhook(body.webhookUrl)==='none')throw Error('仅支持企业微信或飞书官方 HTTPS Webhook 地址');
+      next.webhookUrl=body.webhookUrl.trim();
+    }
+    window.sessionStorage.setItem(bossAlertsKey,JSON.stringify(next));
+    return publicBossAlerts(next);
   }
   window.fetch=async(input,options={})=>{
     const url=new URL(typeof input==="string"?input:input.url,window.location.origin);
@@ -999,6 +1067,24 @@
       if(role!=='boss'||!['GET','HEAD'].includes(method))return json({error:'Boss read only'},403);
       if(!window.CmsBossPriority)return json({error:'Overview unavailable'},503);
       try{return json(bossPriority(q));}catch(error){return json({error:error.message||'Overview failed'},400);}
+    }
+    if(path==='/api/demo/boss-day-detail'){
+      if(role!=='boss'||!['GET','HEAD'].includes(method))return json({error:'Boss read only'},403);
+      if(!window.CmsBossPriority||!window.CmsBossPriority.dayDetail)return json({error:'Day detail unavailable'},503);
+      try{return json(bossDayDetail(q));}catch(error){return json({error:error.message||'Day detail failed'},400);}
+    }
+    if(path==='/api/demo/boss-alerts'){
+      if(role!=='boss')return json({error:'Boss only'},403);
+      if(['GET','HEAD'].includes(method))return json(publicBossAlerts(loadBossAlerts()));
+      if(method==='PUT'){
+        try{return json(saveBossAlerts(JSON.parse(options.body||'{}')));}catch(error){return json({error:error.message||'Save failed'},error.status||400);}
+      }
+      return json({error:'Method not allowed'},405);
+    }
+    if(path==='/api/demo/boss-alerts/test'){
+      if(role!=='boss'||method!=='POST')return json({error:'Boss POST only'},403);
+      const cur=loadBossAlerts(),p=detectDemoWebhook(cur.webhookUrl);
+      return json({ok:true,simulated:true,provider:p,message:p==='none'?'演示环境已完成站内模拟推送（未绑定真实机器人）':'演示环境已模拟发送测试消息至'+(p==='wecom'?'企业微信':'飞书')+'机器人'});
     }
     if(path==='/api/demo/daily-expenses'){
       if(!['boss','finance'].includes(role))return json({error:'Finance or boss only'},403);

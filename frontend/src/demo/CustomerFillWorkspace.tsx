@@ -1050,8 +1050,7 @@ function CustomerDetail({ today, customer, actor, crm, account, activeTeams = []
 
 const fallbackDemoPerformanceTeams = [
   { id: "demo-team-a", name: "演示一组" },
-  { id: "demo-team-b", name: "演示二组" },
-  { id: "demo-team-zw", name: "志伟组" }
+  { id: "demo-team-b", name: "演示二组" }
 ];
 
 function InvalidRequest({ hasDeal, onSubmit }: { hasDeal: boolean; onSubmit: (reason: keyof typeof invalidReasons, note: string) => void }) {

@@ -1,6 +1,19 @@
 import BossPriority, { bossPriorityApi, type BossPriorityData, type BossTeamItem } from "./BossPriority";
+import BossSparkline from "./BossSparkline";
+import { buildBossShareUrl, computeDelta, readBossFilterFromUrl, syncBossUrl } from "./bossPhase1";
+import type { WaterfallStep } from "./bossPhase2";
+import {
+  bossAlertsApi,
+  DEFAULT_BOSS_ALERT_CONFIG,
+  evaluateBossAlerts,
+  type BossAlertConfig
+} from "./bossPhase3";
+import { BossAlertConfigDrawer } from "./BossAlertConfigDrawer";
+import { BossDayDetailDrawer, type DayDetailTab, type DayOrderFilter } from "./BossDayDetailDrawer";
+import { BossWechatBriefModal } from "./BossWechatBriefModal";
+import { toast } from "../Toast";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type FinanceData, type LiveBusinessData } from "../api";
+import { api, requestInner, type FinanceData, type LiveBusinessData } from "../api";
 import { InfoTip } from "../InfoTip";
 import type { Page } from "../access";
 import type { CashView } from "../cashNavigation";
@@ -12,6 +25,7 @@ import { convertAdSpend, referenceFxClient, FX_REFRESH_MS, type AdFxView } from 
 import { buildCashBoard, formatCashValue, formatPendingCash } from "./cashBoardData";
 import { loadCashOrderBalances, useBossCashPending, type CashOrderBalances } from "./useBossCashPending";
 import BossHomeTrend from "./BossHomeTrend";
+import BossProfitWaterfall from "./BossProfitWaterfall";
 import "./boss-estimate-board.css";
 import "./customer-payment-summary.css";
 import { useReferenceQuotes } from "./useReferenceQuotes";
@@ -25,14 +39,6 @@ const filters = { room: "", host: "", persona: "", operator: "" };
 const presets = [["day", "今日"], ["week", "本周"], ["month", "本月"]] as const;
 const spendTip = "广告消耗按消耗日统计。美元金额按消耗日参考汇率折算为人民币，原美元金额保留。";
 const presetKey = "cms-demo-boss-estimate-period";
-
-const structureColors: Record<string, string> = {
-  material: "#4e7c6f",
-  afterSaleAndFee: "#8f6b32",
-  ads: "#c58a2e",
-  operating: "#59738c",
-  netProfit: "#144e41"
-};
 
 function InlinePaymentAmount({ value }: { value: string }) {
   return <strong>{value.startsWith("约 ") ? <><span className="payment-inline-approximation">约{" "}</span>{value.slice(2)}</> : value}</strong>;
@@ -58,6 +64,8 @@ export default function BossEstimateBoard({
   onDrill?: (route: WorkspaceRoute) => void;
 }) {
   const [preset, setPreset] = useState<(typeof presets)[number][0]>(() => {
+    const fromUrl = typeof window !== "undefined" ? readBossFilterFromUrl(window.location.href, today) : null;
+    if (fromUrl?.preset) return fromUrl.preset;
     try {
       const saved = sessionStorage.getItem(presetKey);
       return saved === "week" || saved === "month" ? saved : "day";
@@ -65,8 +73,14 @@ export default function BossEstimateBoard({
       return "day";
     }
   });
-  const [custom, setCustom] = useState<{ from: string; to: string }>();
-  const [selectedTeamId, setSelectedTeamId] = useState("");
+  const [custom, setCustom] = useState<{ from: string; to: string } | undefined>(() => {
+    const fromUrl = typeof window !== "undefined" ? readBossFilterFromUrl(window.location.href, today) : null;
+    return fromUrl?.custom;
+  });
+  const [selectedTeamId, setSelectedTeamId] = useState(() => {
+    const fromUrl = typeof window !== "undefined" ? readBossFilterFromUrl(window.location.href, today) : null;
+    return fromUrl?.teamId ?? "";
+  });
   const [live, setLive] = useState<LiveBusinessData | null>(null);
   const [finance, setFinance] = useState<FinanceData | null>(null);
   const [cashOrders, setCashOrders] = useState<CashOrderBalances>();
@@ -89,9 +103,19 @@ export default function BossEstimateBoard({
   const [trendTick, setTrendTick] = useState(0);
   const [baseline, setBaseline] = useState<Partial<Record<TrendKey, string | null>>>({});
   const [baselineLoading, setBaselineLoading] = useState(true);
+  const [alertConfig, setAlertConfig] = useState<BossAlertConfig>(DEFAULT_BOSS_ALERT_CONFIG);
+  const [drillState, setDrillState] = useState<{
+    open: boolean;
+    date: string;
+    tab: DayDetailTab;
+    orderFilter: DayOrderFilter;
+  }>({ open: false, date: today, tab: "orders", orderFilter: "all" });
+  const [wechatOpen, setWechatOpen] = useState(false);
+  const [alertOpen, setAlertOpen] = useState(false);
   const revision = useReferenceQuotes();
   const view = buildEstimateView(live, legacy);
   const period = custom || dashboardPresetRange(today, preset);
+  const effectivePreset = custom ? "custom" : preset;
   const cash = useMemo(() => (finance ? buildCashBoard(finance, period) : null), [finance, period.from, period.to]);
   const pendingCash = useBossCashPending(period.to, cashOrders, cash?.pending);
   const receivedAmount = !cash && cashLoading ? "…" : !cash ? "—" : cash.totalCny === null ? "待核对" : `¥${formatCashValue(cash.totalCny)}`;
@@ -161,7 +185,7 @@ export default function BossEstimateBoard({
     setTrendTick((n) => n + 1);
   }
 
-  async function loadPriority(range = period, nextTeamId = selectedTeamId) {
+  async function loadPriority(range = period, nextTeamId = selectedTeamId, nextPreset = effectivePreset) {
     const ticket = priorityGate.next();
     priorityAbortRef.current?.abort();
     const controller = new AbortController();
@@ -169,7 +193,7 @@ export default function BossEstimateBoard({
     setPriorityLoading(true);
     setPriorityError("");
 
-    const priorityParams = new URLSearchParams({ from: range.from, to: range.to });
+    const priorityParams = new URLSearchParams({ from: range.from, to: range.to, preset: nextPreset });
     if (nextTeamId) priorityParams.set("teamId", nextTeamId);
 
     try {
@@ -200,7 +224,7 @@ export default function BossEstimateBoard({
 
   refreshAllRef.current = () => {
     void loadPeriod(preset, custom);
-    void loadPriority(period, selectedTeamId);
+    void loadPriority(period, selectedTeamId, effectivePreset);
   };
 
   const fallbackAdUsd = priorityData?.grossProfit?.adSpendUsd;
@@ -234,12 +258,26 @@ export default function BossEstimateBoard({
   }, [today, preset, custom?.from, custom?.to]);
 
   useEffect(() => {
-    void loadPriority({ from: period.from, to: period.to }, selectedTeamId);
+    void loadPriority({ from: period.from, to: period.to }, selectedTeamId, effectivePreset);
     return () => {
       priorityGate.next();
       priorityAbortRef.current?.abort();
     };
-  }, [period.from, period.to, selectedTeamId]);
+  }, [period.from, period.to, selectedTeamId, effectivePreset]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const nextUrl = syncBossUrl(window.location.href, { preset, custom, teamId: selectedTeamId });
+    if (!nextUrl) return;
+    const current = window.location.pathname + window.location.search;
+    if (nextUrl !== current) {
+      try {
+        window.history.replaceState(window.history.state, "", nextUrl);
+      } catch {
+        /* Ignore history update errors in sandboxed contexts */
+      }
+    }
+  }, [preset, custom?.from, custom?.to, selectedTeamId]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -255,6 +293,57 @@ export default function BossEstimateBoard({
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    void requestInner<BossAlertConfig>(bossAlertsApi)
+      .then((cfg) => {
+        if (active && cfg && typeof cfg.version === "number") {
+          setAlertConfig(cfg);
+        }
+      })
+      .catch(() => {
+        /* Fallback to default alert thresholds when endpoint is unavailable */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const evaluatedAlerts = useMemo(
+    () => evaluateBossAlerts(alertConfig, priorityData),
+    [alertConfig, priorityData]
+  );
+  const availableDrillDates = useMemo(
+    () => (priorityData?.trend ?? priorityData?.days ?? []).map((d) => d.date),
+    [priorityData]
+  );
+
+  function openDayDetail(
+    date: string,
+    tab: DayDetailTab = "orders",
+    orderFilter: DayOrderFilter = "all"
+  ) {
+    setDrillState({
+      open: true,
+      date: date || period.to,
+      tab,
+      orderFilter
+    });
+  }
+
+  function handleWaterfallInspect(stepKey: WaterfallStep["key"]) {
+    const targetDate = availableDrillDates[availableDrillDates.length - 1] || period.to;
+    if (stepKey === "ads") {
+      openDayDetail(targetDate, "ads", "all");
+    } else if (stepKey === "operating") {
+      openDayDetail(targetDate, "ops", "all");
+    } else if (stepKey === "material") {
+      openDayDetail(targetDate, "orders", "anomaly");
+    } else {
+      openDayDetail(targetDate, "orders", "all");
+    }
+  }
+
   const pendingVerificationCount =
     priorityData?.attention?.pendingPaymentVerifications ??
     (live?.operations?.orders.filter((order) => order.status === "unknown").length ?? 0);
@@ -263,14 +352,55 @@ export default function BossEstimateBoard({
   const hasAttention = pendingVerificationCount > 0 || missingCostCount > 0 || pendingExpAndWhCount > 0;
 
   const structure = priorityData?.structure;
-  const positiveItems = structure?.items.filter((item) => Number(item.amount) > 0) ?? [];
-  const barTotal = positiveItems.reduce((sum, item) => sum + Math.max(0, Number(item.amount)), 0);
   const channelProfits = priorityData?.channelProfits ?? [];
   const allBossTeams = priorityData?.teams ?? knownTeams;
   const activeBossTeams = allBossTeams.filter((t) => t.isActive);
-  const selectedTeamName = allBossTeams.find((t) => t.id === selectedTeamId)?.name ?? "";
+  const selectedTeamObj = selectedTeamId ? allBossTeams.find((t) => t.id === selectedTeamId) : undefined;
+  const selectedTeamName = selectedTeamObj?.name ?? "";
+  const pillTeams = [
+    ...activeBossTeams,
+    ...(selectedTeamObj && !selectedTeamObj.isActive ? [selectedTeamObj] : [])
+  ];
   const teamBreakdown = priorityData?.teamBreakdown ?? [];
+  const totalBreakdownTurnover = teamBreakdown.reduce((sum, r) => sum + Math.max(0, Number(r.turnover) || 0), 0);
   const scopeLabel = selectedTeamName || "全公司";
+  const isTeamScoped = Boolean(selectedTeamId && selectedTeamObj);
+  const compareFallbackLabel = effectivePreset === "day" ? "较昨日同期" : effectivePreset === "week" ? "较上周同期" : effectivePreset === "month" ? "较上月同期" : "较上期";
+
+  useEffect(() => {
+    if (allBossTeams.length > 0 && selectedTeamId && !allBossTeams.some((t) => t.id === selectedTeamId)) {
+      setSelectedTeamId("");
+    }
+  }, [allBossTeams, selectedTeamId]);
+
+  async function copyShareUrl() {
+    if (typeof window === "undefined") return;
+    const shareUrl = buildBossShareUrl(window.location.href, { preset, custom, teamId: selectedTeamId });
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success("已复制当前视角链接");
+        return;
+      }
+    } catch {
+      /* Fall through to textarea fallback */
+    }
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = shareUrl;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      if (copied) toast.success("已复制当前视角链接");
+      else toast.error("复制失败，请手动复制地址栏链接");
+    } catch {
+      toast.error("复制失败，请手动复制地址栏链接");
+    }
+  }
 
   return (
     <section
@@ -296,19 +426,59 @@ export default function BossEstimateBoard({
         custom={custom}
         onPreset={pickPreset}
         onCustom={(next) => setCustom(next)}
+        filters={
+          isTeamScoped ? (
+            <span className="be-active-filter-chip">
+              <span>
+                当前筛选：{selectedTeamName}
+                {selectedTeamObj && !selectedTeamObj.isActive ? "（已停用）" : ""}
+              </span>
+              <button
+                type="button"
+                className="be-active-filter-clear"
+                aria-label="清除小组筛选"
+                onClick={() => setSelectedTeamId("")}
+              >
+                ×
+              </button>
+            </span>
+          ) : undefined
+        }
         caption={view ? `${scopeLabel} · ${view.period.from} 至 ${view.period.to} · 今日未结束` : `${scopeLabel} · ${period.from} 至 ${period.to}`}
-        actions={<button type="button" className="secondary" onClick={() => refreshAllRef.current()}>刷新</button>}
+        actions={
+          <>
+            <button
+              type="button"
+              className="secondary bp-wechat-btn"
+              onClick={() => setWechatOpen(true)}
+            >
+              微信简报
+            </button>
+            <button
+              type="button"
+              className="secondary bp-alert-btn"
+              onClick={() => setAlertOpen(true)}
+            >
+              告警规则
+              {evaluatedAlerts.triggered.length > 0 && (
+                <span className="bp-alert-count-badge">{evaluatedAlerts.triggered.length}</span>
+              )}
+            </button>
+            <button type="button" className="secondary" onClick={() => void copyShareUrl()}>复制视角</button>
+            <button type="button" className="secondary" onClick={() => refreshAllRef.current()}>刷新</button>
+          </>
+        }
         ariaLabel="经营总览日期筛选"
       />
 
-      {activeBossTeams.length > 1 && (
+      {(activeBossTeams.length > 1 || Boolean(selectedTeamObj)) && (
         <div className="be-team-bar" role="group" aria-label="按客服小组筛选">
           <span className="be-team-bar-label">客服小组</span>
           <div className="be-team-pills">
             <button type="button" className="secondary" aria-pressed={!selectedTeamId} onClick={() => setSelectedTeamId("")}>
               全部小组
             </button>
-            {activeBossTeams.map((team) => (
+            {pillTeams.map((team) => (
               <button
                 type="button"
                 key={team.id}
@@ -317,15 +487,34 @@ export default function BossEstimateBoard({
                 onClick={() => setSelectedTeamId(team.id)}
               >
                 {team.name}
+                {!team.isActive && <span className="be-team-pill-tag">已停用</span>}
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {hasAttention && (
+      {(hasAttention || evaluatedAlerts.triggered.length > 0) && (
         <section className="bh-attention" aria-label="经营待关注">
           <strong>经营待关注</strong>
+          {evaluatedAlerts.triggered
+            .filter(
+              (a) =>
+                a.key === "feeRate" ||
+                a.key === "minMargin" ||
+                (a.key === "missingCost" && missingCostCount === 0) ||
+                (a.key === "pendingPay" && pendingVerificationCount === 0)
+            )
+            .map((a) => (
+              <button
+                type="button"
+                key={a.key}
+                className="is-alert"
+                onClick={() => openDayDetail(a.targetDate || period.to, a.targetTab, a.targetFilter || "all")}
+              >
+                {a.pillText} ›
+              </button>
+            ))}
           {pendingVerificationCount > 0 && (
             <button type="button" onClick={() => onOpen?.("finance", { ...period, metric: "receipts", scope: "company" })}>
               待财务确认收款 <b>{pendingVerificationCount}</b> 笔 ›
@@ -347,13 +536,16 @@ export default function BossEstimateBoard({
       <BossPriority
         from={period.from}
         to={period.to}
+        today={today}
         tick={trendTick}
         priorityData={priorityData}
         priorityError={priorityError}
-        onRetry={() => void loadPriority(period, selectedTeamId)}
+        isTeamScoped={isTeamScoped}
+        compareFallbackLabel={compareFallbackLabel}
+        onRetry={() => void loadPriority(period, selectedTeamId, effectivePreset)}
         onSalary={() => onOpen?.("salaries")}
         onProfitDetail={() => drill("expenses")}
-        ads={({ total, data }) => {
+        ads={({ total, data, isTeamScoped: teamScoped }) => {
           const adCnyStr = adFx?.cny != null && !adFx.missingDates.length ? adFx.cny : (data?.grossProfit?.adSpendCny ?? null);
           const adCnyNum = adCnyStr != null ? Number(adCnyStr) : null;
           const totalNum = total != null ? Number(total) : 0;
@@ -361,22 +553,57 @@ export default function BossEstimateBoard({
           const roiText = adCnyNum != null && adCnyNum > 0 ? (totalNum / adCnyNum).toFixed(2) : "—";
           const acq = data?.acquisition;
           const usdStr = view?.adUsd ?? data?.grossProfit?.adSpendUsd ?? "—";
+          const adsCurrUsd = data?.grossProfit?.adSpendUsd != null && Number.isFinite(Number(data.grossProfit.adSpendUsd))
+            ? Number(data.grossProfit.adSpendUsd)
+            : null;
+          const adsPrevUsd = data?.comparison?.adSpendUsd != null && Number.isFinite(Number(data.comparison.adSpendUsd))
+            ? Number(data.comparison.adSpendUsd)
+            : null;
+          const adsDelta = data?.comparison
+            ? computeDelta(adsCurrUsd, adsPrevUsd, { inverseGood: true, hasPrevious: data.comparison.hasAdSpend })
+            : null;
+          const adSparkPoints = (data?.sparkline ?? data?.trend ?? []).slice(-7).map((row) => ({
+            date: row.date,
+            value: row.adSpendCny != null && row.adSpendCny !== "" && Number.isFinite(Number(row.adSpendCny)) ? Number(row.adSpendCny) : null
+          }));
           return (
-            <article className="bp-ads" aria-label="投流成本">
+            <article className={"bp-ads" + (teamScoped ? " is-company-scope" : "")} aria-label="投流成本">
               <header>
                 <h2>投流成本</h2>
                 <InfoTip scrollable label="广告消耗口径" text={spendTip} />
+                {teamScoped && <span className="bp-scope-badge is-company">全公司口径</span>}
                 <span className="bp-chip bp-gold">费比 {feeRateText} · ROI {roiText}</span>
               </header>
-              <strong className="bp-main-number">
-                {loading && adCnyStr == null ? "…" : fxLoading && adCnyStr == null ? <span className="fx-pending">折算中…</span> : adCnyStr != null ? `约 ${moneyText(adCnyStr)}` : "待折算"}
-              </strong>
+              <div className="bp-kpi-hero-row">
+                <div className="bp-kpi-num-col">
+                  <strong className="bp-main-number">
+                    {loading && adCnyStr == null ? "…" : fxLoading && adCnyStr == null ? <span className="fx-pending">折算中…</span> : adCnyStr != null ? `约 ${moneyText(adCnyStr)}` : "待折算"}
+                  </strong>
+                  {adsDelta && (
+                    <div className="bp-delta-row">
+                      <span className={`bp-delta-pill is-${adsDelta.tone}`}>{adsDelta.text}</span>
+                      <span className="bp-delta-label">
+                        {data?.comparison?.label || compareFallbackLabel}
+                        {adsDelta.pct !== null ? "（越低越省）" : ""}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <BossSparkline
+                  points={adSparkPoints}
+                  today={today}
+                  caption="近 7 日消耗"
+                  tone="gold"
+                  ariaLabel="投流成本近 7 日走势"
+                  loading={!data}
+                />
+              </div>
               <small className="bp-subline">
                 原币 {loading && usdStr === "—" ? "…" : usdStr} USD{adFx?.stale ? " · 行情延迟" : ""} · {benchmark("ads")}
               </small>
               <div className="bp-efficiency">
                 <div>
-                  <span>总进粉</span>
+                  <span>总进粉{teamScoped && <span className="bp-scope-badge is-team">本组</span>}</span>
                   <b>{acq ? `${acq.totalFans}` : "—"}</b>
                 </div>
                 <div>
@@ -410,45 +637,15 @@ export default function BossEstimateBoard({
         }
       />
 
-      {structure && (
-        <section className="bp-structure-card" aria-label="本期收支结构与预估净利">
-          <header className="bp-structure-head">
-            <h2>本期收支结构与预估净利</h2>
-            <span className={"bp-net-summary " + (Number(structure.estimatedNetProfit) < 0 ? "is-negative" : "")}>
-              预估净利 <strong>{moneyText(structure.estimatedNetProfit)}</strong>
-              <small>
-                （净利率 {structure.netMargin.toFixed(1)}%{structure.includesPayroll ? "" : "，不含待核工资"}）
-              </small>
-            </span>
-          </header>
-          <div className="bp-stacked-bar" role="img" aria-label="收支结构占比条">
-            {barTotal > 0 ? (
-              positiveItems.map((item) => {
-                const widthPct = (Math.max(0, Number(item.amount)) / barTotal) * 100;
-                return (
-                  <span
-                    key={item.key}
-                    className="bp-bar-seg"
-                    style={{ width: `${Math.max(widthPct, 1.5)}%`, background: structureColors[item.key] || "#7d8b85" }}
-                    title={`${item.label}：${moneyText(item.amount)} (${item.ratio.toFixed(1)}%)`}
-                  />
-                );
-              })
-            ) : (
-              <span className="bp-bar-empty">暂无可占比收支数据</span>
-            )}
-          </div>
-          <ul className="bp-structure-legend">
-            {structure.items.map((item) => (
-              <li key={item.key}>
-                <i style={{ background: Number(item.amount) < 0 && item.key === "netProfit" ? "#b54738" : structureColors[item.key] || "#7d8b85" }} />
-                <span>{item.label}</span>
-                <b>{moneyText(item.amount)}</b>
-                <small>{item.ratio.toFixed(1)}%</small>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {structure && priorityData?.grossProfit && (
+        <BossProfitWaterfall
+          turnover={priorityData.performance.total}
+          grossProfit={priorityData.grossProfit}
+          expenses={priorityData.expenses}
+          structure={structure}
+          isTeamScoped={isTeamScoped}
+          onInspectStep={handleWaterfallInspect}
+        />
       )}
 
       {liveFailed && <p className="notice">开单、收款和售后费用暂不可用。</p>}
@@ -460,10 +657,12 @@ export default function BossEstimateBoard({
               各客服小组经营对比
               <InfoTip
                 label="小组汇总口径"
-                text="「全部小组」汇总计入已停用小组在所选时间段内的历史成交、进粉、成本与毛利；明细表中若已停用小组在当前所选时间段内成交、花费、进粉全为 0 则自动隐藏。"
+                text="「全部小组」汇总计入已停用小组在所选时间段内的历史成交、进粉、成本与毛利；明细表中若已停用小组在当前所选时间段内成交、花费、进粉全为 0 则自动隐藏。点击任意行可联动筛选上方经营看板。"
               />
             </h2>
-            <span className="be-team-breakdown-note">「全部小组」含已停用小组历史数据；当期全为 0 自动隐藏</span>
+            <span className="be-team-breakdown-note">
+              点击任意小组行可原地联动上方看板，再次点击恢复全公司 · 「全部小组」含已停用小组历史数据
+            </span>
           </header>
           <div className="bp-channel-table-wrap">
             <table className="bp-channel-table be-team-table">
@@ -472,25 +671,65 @@ export default function BossEstimateBoard({
                   <th>客服小组</th>
                   <th>有效单数</th>
                   <th>进粉数</th>
-                  <th>有效业绩</th>
+                  <th>有效业绩（占比）</th>
                   <th>料本+售后+报销</th>
                   <th>小组毛利</th>
+                  <th>毛利率</th>
+                  <th>交叉筛选</th>
                 </tr>
               </thead>
               <tbody>
-                {teamBreakdown.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <strong>{row.name}</strong>
-                      {!row.isActive && <span className="admin-status-badge is-inactive be-team-inactive-badge">已停用</span>}
-                    </td>
-                    <td>{row.orderCount}</td>
-                    <td>{row.fans}</td>
-                    <td>{moneyText(row.turnover)}</td>
-                    <td>{moneyText(row.spendCny)}</td>
-                    <td className={Number(row.grossProfit) < 0 ? "is-neg" : "is-pos"}>{moneyText(row.grossProfit)}</td>
-                  </tr>
-                ))}
+                {teamBreakdown.map((row) => {
+                  const isSelected = selectedTeamId === row.id;
+                  const sharePct =
+                    totalBreakdownTurnover > 0
+                      ? (Math.max(0, Number(row.turnover) || 0) / totalBreakdownTurnover) * 100
+                      : 0;
+                  const rowMargin =
+                    row.grossMargin ??
+                    (Number(row.turnover) > 0 ? (Number(row.grossProfit) / Number(row.turnover)) * 100 : 0);
+                  const toggleRow = () => setSelectedTeamId((prev) => (prev === row.id ? "" : row.id));
+                  return (
+                    <tr
+                      key={row.id}
+                      className={"be-team-row" + (isSelected ? " is-selected" : selectedTeamId ? " is-dimmed" : "")}
+                      tabIndex={0}
+                      aria-selected={isSelected}
+                      onClick={toggleRow}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          toggleRow();
+                        }
+                      }}
+                    >
+                      <td>
+                        <strong>{row.name}</strong>
+                        {!row.isActive && <span className="admin-status-badge is-inactive be-team-inactive-badge">已停用</span>}
+                      </td>
+                      <td>{row.orderCount}</td>
+                      <td>{row.fans}</td>
+                      <td>
+                        <div className="be-share-bar-cell">
+                          <span>
+                            {moneyText(row.turnover)} <small className="be-share-pct">{sharePct.toFixed(1)}%</small>
+                          </span>
+                          <span className="be-mini-bar-track" aria-hidden="true">
+                            <span className="be-mini-bar-fill" style={{ width: `${Math.min(100, Math.max(0, sharePct))}%` }} />
+                          </span>
+                        </div>
+                      </td>
+                      <td>{moneyText(row.spendCny)}</td>
+                      <td className={Number(row.grossProfit) < 0 ? "is-neg" : "is-pos"}>{moneyText(row.grossProfit)}</td>
+                      <td>
+                        <span className={"bp-margin-pill " + (rowMargin < 0 ? "is-neg" : "")}>{rowMargin.toFixed(1)}%</span>
+                      </td>
+                      <td>
+                        <span className="be-row-filter-pill">{isSelected ? "✓ 已筛选" : "筛选此组"}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -498,7 +737,18 @@ export default function BossEstimateBoard({
       )}
 
       <div className="bp-bottom-grid">
-        <BossHomeTrend today={today} from={period.from} to={period.to} tick={trendTick} live={live} priorityData={priorityData} />
+        <BossHomeTrend
+          today={today}
+          from={period.from}
+          to={period.to}
+          tick={trendTick}
+          live={live}
+          priorityData={priorityData}
+          isTeamScoped={isTeamScoped}
+          compareLabel={priorityData?.comparison?.label || compareFallbackLabel}
+          onDrillDay={(d) => openDayDetail(d, "orders", "all")}
+          alertDates={evaluatedAlerts.alertDates}
+        />
 
         <section className="bp-channel-card" aria-label="直播间与渠道毛利速览">
           <header>
@@ -561,6 +811,54 @@ export default function BossEstimateBoard({
           )}
         </section>
       </div>
+
+      <BossDayDetailDrawer
+        open={drillState.open}
+        date={drillState.date}
+        availableDates={availableDrillDates}
+        teamId={selectedTeamId}
+        scopeLabel={scopeLabel}
+        initialTab={drillState.tab}
+        initialOrderFilter={drillState.orderFilter}
+        feeRateThreshold={alertConfig.rules.feeRate.threshold}
+        minMarginThreshold={alertConfig.rules.minMargin.threshold}
+        onChangeDate={(nextDate) => setDrillState((s) => ({ ...s, date: nextDate }))}
+        onClose={() => setDrillState((s) => ({ ...s, open: false }))}
+        onOpenOrder={
+          onDrill
+            ? (orderId) => {
+                setDrillState((s) => ({ ...s, open: false }));
+                onDrill({ page: "orders", orderId });
+              }
+            : undefined
+        }
+      />
+
+      <BossWechatBriefModal
+        open={wechatOpen}
+        priorityData={priorityData}
+        period={period}
+        scopeLabel={scopeLabel}
+        cashReceived={receivedAmount}
+        cashPending={unconfirmedAmount}
+        cashUnpaid={outstandingAmount}
+        evaluatedAlerts={evaluatedAlerts.triggered}
+        onClose={() => setWechatOpen(false)}
+      />
+
+      <BossAlertConfigDrawer
+        open={alertOpen}
+        config={alertConfig}
+        priorityData={priorityData}
+        period={period}
+        scopeLabel={scopeLabel}
+        cashReceived={receivedAmount}
+        cashPending={unconfirmedAmount}
+        cashUnpaid={outstandingAmount}
+        onSaved={(next) => setAlertConfig(next)}
+        onJumpDay={(date, tab, filter) => openDayDetail(date, tab, filter)}
+        onClose={() => setAlertOpen(false)}
+      />
     </section>
   );
 }
