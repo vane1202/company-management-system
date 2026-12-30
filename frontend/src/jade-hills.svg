@@ -1,0 +1,17 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 510" preserveAspectRatio="none">
+ <defs>
+  <linearGradient id="wash" x2="0" y2="1">
+   <stop stop-color="#60b29b" stop-opacity=".22"/><stop offset="1" stop-color="#0e2c27" stop-opacity="0"/>
+  </linearGradient>
+  <path id="ridge" d="M-60 148 Q32 78 155 167 T339 210 C460 193 480 89 568 114 S707 211 835 135 S990 20 1156 112 S1385 131 1470 70 T1710 100"/>
+  <g id="fold" fill="none" stroke="#82c7ad" stroke-opacity=".18" stroke-width="1">
+    <use href="#ridge"/><use href="#ridge" y="8"/><use href="#ridge" y="16"/><use href="#ridge" y="24"/>
+  </g>
+ </defs>
+ <path fill="url(#wash)" d="M0 30 Q54 93 150 110 T340 170 Q390 170 500 91 T698 128 T921 68 T1130 106 T1360 82 T1600 15 V510H0Z"/>
+ <use href="#fold"/><use href="#fold" transform="translate(-6 28) scale(1.01 1.04)"/>
+ <use href="#fold" transform="translate(-15 55) scale(1.03 1.09)"/>
+ <use href="#fold" transform="translate(-26 84) scale(1.055 1.12)"/>
+ <path fill="#0c302b" opacity=".68" d="M0 245Q150 140 325 245T687 230T1000 212T1300 201T1600 170V510H0Z"/>
+ <path stroke="#d4b47a" stroke-opacity=".7" fill="none" d="M0 245Q150 140 325 245T687 230T1000 212T1300 201T1600 170"/>
+</svg>

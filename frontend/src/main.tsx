@@ -13,10 +13,19 @@ import "./styles.css";
 import "./theme.css";
 import "./mobile-polish.css";
 import "./fill-ui.css";
+import "./login.css";
+import { LoginPage, PublicInfo } from "./LoginPage";
+
+const path = window.location.pathname.replace(/\/$/, "");
+const page = path === "/privacy" || path === "/about"
+  ? <PublicInfo privacy={path === "/privacy"} />
+  : import.meta.env.MODE === "demo" && path === "/login"
+    ? <LoginPage preview />
+    : <App />;
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    {page}
     <ToastHost />
   </React.StrictMode>
 );

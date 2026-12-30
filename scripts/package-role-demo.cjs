@@ -14,6 +14,8 @@ const priorManifest=path.join(root,'artifacts','role-demo-manifest.json');
 if(fs.existsSync(priorManifest))for(const entry of JSON.parse(fs.readFileSync(priorManifest,'utf8'))){const target=path.resolve(destination,entry.file);if(!target.startsWith(destination+path.sep))throw Error('Unexpected artifact path');if(fs.existsSync(target)&&fs.statSync(target).isFile())fs.unlinkSync(target);}
 function copy(from,to){fs.mkdirSync(to,{recursive:true});for(const entry of fs.readdirSync(from,{withFileTypes:true})){const input=path.join(from,entry.name),output=path.join(to,entry.name);if(entry.isDirectory())copy(input,output);else if(/\.(html|css|js|svg|png|ico)$/.test(entry.name))fs.writeFileSync(output,fs.readFileSync(input));}}
 copy(source,destination);
+const brandMark=path.join(source,'nanzhao-mark.jpg');
+if(fs.existsSync(brandMark))fs.copyFileSync(brandMark,path.join(destination,'nanzhao-mark.jpg'));
 fs.writeFileSync(path.join(destination,'reimbursements.js'),fs.readFileSync(path.join(root,'demo/reimbursements.js')));
 fs.writeFileSync(path.join(destination,'warehouse-settlements.js'),fs.readFileSync(path.join(root,'demo/warehouse-settlements.js')));
 fs.writeFileSync(path.join(destination,'demo-preview.js'),fs.readFileSync(path.join(root,'demo/readonly-api.js')));

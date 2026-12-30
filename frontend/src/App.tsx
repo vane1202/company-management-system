@@ -1,3 +1,4 @@
+import { LoginPage } from "./LoginPage";
 import ReimbursementWorkspace from "./demo/ReimbursementWorkspace";
 import "./admin-layout.css";
 import WarehouseWorkspace from "./demo/WarehouseWorkspace";
@@ -211,7 +212,7 @@ export function App() {
   }, []);
 
   if (!ready) return <BootSkeleton />;
-  if (!user) return <Login onLogin={hydrateUser} entry={entry} />;
+  if (!user) return <LoginPage onLogin={hydrateUser} entry={entry} />;
   if (!today) return <BootSkeleton />;
   if (user.mustChangePassword) {
     return <ChangePassword user={user} onDone={() => setUser({ ...user, mustChangePassword: false })} />;
@@ -412,56 +413,6 @@ export function App() {
   );
 }
 
-
-function Login({ onLogin, entry }: { onLogin: (user: User, extras?: SessionMeta) => void | Promise<void>; entry: keyof typeof fillEntries | null }) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setPending(true);
-    setError("");
-    try {
-      await api.loadCsrf();
-      const data = await api.login(username, password);
-      await onLogin(data.user, data);
-    } catch (err) {
-      setError(toErrorMessage(err, "登录失败"));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <div className="login-wrap">
-      <form className="card login-card" onSubmit={submit}>
-        <div className="brand">
-          <b>{entry ? fillEntries[entry].title : "翠管家"}</b>
-          <span>{entry ? fillEntries[entry].description : "账号由行政开通，不能自行注册"}</span>
-        </div>
-        <div className="row">
-          <label htmlFor="username">登录名</label>
-          <input id="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
-        </div>
-        <div className="row">
-          <label htmlFor="password">密码</label>
-          <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-        </div>
-        {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={pending}>{pending ? "登录中…" : "登录"}</button>
-      </form>
-      {import.meta.env.MODE !== "demo" && (
-        <footer className="login-icp-footer">
-          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
-            滇ICP备2026026754号-1
-          </a>
-        </footer>
-      )}
-    </div>
-  );
-}
 
 function ChangePassword({ user, onDone }: { user: User; onDone: () => void }) {
   const [currentPassword, setCurrent] = useState("");
